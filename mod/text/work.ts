@@ -101,7 +101,10 @@ export const workTexts = {
   /** For a work that somebody has checked by now, whose further check `end` asks for. */
   wasChecked: (reports: readonly string[]): string =>
     `It was checked before, and what was found stands in ${reports.join(', ')}: correct what of it is true and still stands. What is still to be checked end says.`,
-  /** The same for a review. */
+  /** For a work that nobody has checked yet since the last wish. */
+  wasFound: (reports: readonly string[]): string =>
+    `An agent has already looked at one side of what is built, and what it found stands in ${reports.join(', ')}: correct first what of it is true and still stands, and commit.`,
+  /** For a review. */
   wasReviewed: (reports: readonly string[]): string =>
     `What was found so far stands in ${reports.join(', ')}: read it before you give the answer.`,
   needsBuild: 'It changes nothing, as a review or an answer. Where they want it built after all, call open again with "build" in kind.',

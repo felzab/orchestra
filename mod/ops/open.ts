@@ -2,7 +2,7 @@
 // this conversation. Only the first two set `wishAt`, `from` and the level anew.
 import type { EngineInterface } from 'claude-code'
 import type { Said } from '../../types/index.d.ts'
-import { looksAtWish, reportsOf, unreadShares, wholeLooks } from '../core/check.ts'
+import { isAtWish, looksAtWish, reportsOf, unreadShares, wholeLooks } from '../core/check.ts'
 import { numberedName, refuseName } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
 import { answersFile, type Check, holderOf, type Level, type Work } from '../core/work.ts'
@@ -237,14 +237,18 @@ async function sayReview($: EngineInterface, work: Work, checking: readonly Chec
   ]
 }
 
-/** Who checks what is built next: a new agent, or one who knows the work, by a message. */
+/**
+ * Who checks what is built next: a new agent, or one who knows the work, by a message. Before that stands what was found on the
+ * way, such as by whoever read how it is made: a conversation that takes the work over has not seen it.
+ */
 async function sayCheck($: EngineInterface, work: Work): Promise<string | null> {
   if (work.level === 'unchecked') return null
-  const last = wholeLooks(work).at(-1)
-  const isUnseen = looksAtWish(work).length === 0
-  // A stage is far larger than a wish that somebody who knows the work looks at.
-  if (last === undefined || (isUnseen && work.isStage)) return checkTexts.makeCall(await callForAll($, work, work.from))
-  if (isUnseen) return sayLook($, work, last.agentId)
   const folder = await workFolder($, work.name)
-  return workTexts.wasChecked(reportsOf(folder, work.checks))
+  if (looksAtWish(work).length > 0) return workTexts.wasChecked(reportsOf(folder, work.checks))
+  const found = reportsOf(folder, work.checks, (look) => isAtWish(work, look))
+  const last = wholeLooks(work).at(-1)
+  // A stage is far larger than a wish that somebody who knows the work looks at.
+  const isWhole = last === undefined || work.isStage
+  const next = isWhole ? checkTexts.makeCall(await callForAll($, work, work.from)) : await sayLook($, work, last.agentId)
+  return found.length === 0 ? next : `${workTexts.wasFound(found)}\n${next}`
 }

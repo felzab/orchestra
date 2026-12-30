@@ -114,6 +114,21 @@ test('a stage stays one until somebody has looked at it, whoever goes on with it
   expect(await reopen({ endedAt: later, checks: looked })).toMatchObject({ isStage: false })
 })
 
+test('what one agent found before the check is named to whoever goes on, ahead of the call', async () => {
+  const opened = async (errand: Check['errand'], work: Partial<Work> = {}) => {
+    const checks = [...(work.checks ?? []), checkRecord({ errand, looks: [lookRecord({ askedAt: later, answeredAt: later })] })]
+    return (await open(inProject(makeCaller({ work: { from: 'c1', conversations: ['another'], ...work, checks } })).$, { work: 'shop' })).text
+  }
+  const found = workTexts.wasFound([`${data}/works/shop/reports/a1.1.md`])
+  for (const errand of ['made', 'harm'] as const) {
+    const text = await opened(errand)
+    expect([errand, text.includes(`${found}\n${checkTexts.makeCall('')}`)]).toEqual([errand, true])
+  }
+  // What was found before the last wish has been seen, and behind a whole check all reports are named together.
+  expect(await opened('made', { wishAt: new Date(now + 7_200_000).toISOString() })).not.toContain(found)
+  expect(await opened('all')).toContain(workTexts.wasChecked([`${data}/works/shop/reports/a1.1.md`]))
+})
+
 test('a review is sent out at once, without a state before, and an answer needs nobody', async () => {
   const { text } = await open(inProject(makeCaller()).$, { work: 'shop', kind: 'question' })
   expect(text).toContain(checkTexts.callForReview('{').slice(0, -1))
