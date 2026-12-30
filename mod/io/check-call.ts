@@ -1,6 +1,6 @@
 // The call that sends somebody to check a work, and whether that is somebody fresh or one who knows it.
 import type { EngineInterface } from 'claude-code'
-import { isAnswered, isSeen, reportsOf } from '../core/check.ts'
+import { isAnswered, reportsOf } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import { answersFile, type Check, messageFile, type Work } from '../core/work.ts'
 import { checkTexts } from '../text/check.ts'
@@ -41,11 +41,11 @@ export async function callToCheck(
 }
 
 /**
- * The call that has all looked at which came since the last wish, and behind it the line for what stood there before. A later
- * stage is one that can break what stood before it, where that was checked.
+ * The call that has all looked at which came since the last wish, and behind it the line for what stood there before. A stage is
+ * one that can break what stood before it.
  */
 export async function callForAll($: EngineInterface, work: Work, from: string | null): Promise<string> {
-  const call = await callToCheck($, work, from, work.isStage && isSeen(work) ? [checkTexts.furtherPart] : [])
+  const call = await callToCheck($, work, from, work.isStage ? [checkTexts.furtherPart] : [])
   const older = await sayOlder($, work)
   return older === null ? call : `${call}\n${older}`
 }
