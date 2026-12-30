@@ -16,9 +16,10 @@ Leave what you do not know, and say so.
 
 1. **Look, and change nothing.** `${CLAUDE_PLUGIN_ROOT}/docs/state.md` says under "Where the files are" where orchestra
    keeps its files and what each is. Of one work goes its folder in `works/`. Of everything goes all that the page names.
-   - Work may still be under way where `workedAt` in a work's `work.json` is less than five minutes old, or where a look
-     of a check there has no `answeredAt`. Then delete nothing: the person first types `/orchestra:stop` in the conversation
-     of that work. Where that look was asked for more than an hour ago, say in the question that you cannot tell.
+   - Work may still be under way where a work's `work.json` has `null` in `endedAt` and in `stoppedAt` and a `workedAt` less
+     than five minutes old, or where a look of a check there has no `answeredAt` and its `status` is neither `failed` nor
+     `stopped`. Then delete nothing: the person first types `/orchestra:stop` in the conversation of that work. Where that
+     look was asked for more than an hour ago, say in the question that you cannot tell.
    - Copies of the project that agents worked in, and Git branches, stay. `folder` in `work.json` is the project's folder.
      Look there with Git which copies still stand under `.claude/worktrees/`, whether the work's branch does, and which of
      them hold commits that the main branch lacks, or changes in no commit. Where the project's folder is gone, say that
