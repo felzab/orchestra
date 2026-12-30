@@ -136,8 +136,8 @@ one that is open. Else bring it into the main version by the commands that `end`
 where something serious is open, ask them first. Where they give the work up, call `end` with their words in `endsWork`
 and do what it says.
 
-The closing message holds at most 15 lines: what they have now, the answer to what they asked and what you would
-choose, how they use it, and what a new folder is for; "What you need to do", or "Nothing."; what the check tried,
+The closing message holds at most 15 lines: the answer to what they asked and what you would choose, what they have
+now, how they use it, and what a new folder is for; "What you need to do", or "Nothing."; what the check tried,
 what it found that you left, and what nobody looked at, changes since the check among it; what `begin`, `open` and
 `end` have you say; and the extras you did not build. Write "checked" only of what an agent's report names as tried,
 and of two agents only what both did.

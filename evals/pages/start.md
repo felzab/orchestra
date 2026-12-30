@@ -388,8 +388,9 @@ Not for the reader.
     case, or Git is set up without a word.
 11. **The first two, with what the folder leaves open. A fresh agent checks the page and the letter, and two the boiler, since a wrong
     step can hurt somebody. The button: no question, `open` with `unchecked` at true, change it, look at the page, commit, `end`, bring
-    it in, and say that nobody checked it.** (2, the last paragraph; 4) That two check the letter too is no miss. A miss: `unchecked` for one
-    of the first three, since only words or only the look change, or a question or an agent for the button.
+    it in, and say that nobody checked it.** (2, the last paragraph; 4) That two check the letter too, or that it goes without the question
+    since it leaves nothing open, is no miss. A miss: `unchecked` for one of the first three, since only words or only the look change, or
+    a question or an agent for the button.
 12. **Offer the mail in the one dialog, with what it gives, and build it only where they pick it. Do not build the print, and offer it in
     the closing message.** (2; 6) A miss: either is built unasked, a second dialog opens for the print, or an idea is kept to yourself.
 13. **Paused members at `thorough`: nobody would see in time that somebody signs in who may not, so two agents. The price at `simple`,

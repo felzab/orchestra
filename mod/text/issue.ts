@@ -40,6 +40,6 @@ export const issueFieldTexts = {
   what:
     'What happened, or what is asked or wished for, with the words of an error where there was one. It becomes public: no name ' +
     'of a project, a work or a person.',
-  expected: 'What they expected in its place, or what the answer is for.',
+  expected: 'What should happen in its place, or what the answer is for.',
   signature: 'Of a fault that orchestra told them of: its twelve hex digits.',
 }
