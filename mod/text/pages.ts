@@ -110,8 +110,11 @@ export const publishTexts = {
     below: '',
   }),
 
+  /** What the person is shown as the page is there, since what Claude writes between two calls may reach them cut short. */
+  waits: (count: number, place: string): string => `A page with ${questions(count)} waits for you: ${place}`,
+
   published: (link: string, canSend: boolean): string =>
-    `It is on the person's Claude account: ${link}\n\nGive them this link in your reply, on a line of its own, and say that ` +
+    `It is on the person's Claude account: ${link}\n\nThey were shown this link just now. Give it to them again, on a line of its own, in the message that ends your turn, and say that ` +
     (canSend
       ? 'the button on the page sends you their answers. Where they say that they sent them and none are here, call answers ' +
         'without any field, and read no comments: it fetches them, and asks the person nothing.'
@@ -218,6 +221,8 @@ export const answersTexts = {
     `What the person sent of page ${page}, round ${String(round)}, is recorded already, so there is nothing to do. ${leavePage}`,
   /** Where the turn was stopped for a press whose own notice did not come. */
   fetch: 'The person sent answers from the page: call answers without any field, and then go on with the work.',
+  /** What the person is shown where the notice of a press comes behind its answers. The app can put before it that a hook stopped a message. */
+  late: 'Your answers from the page had arrived before it, so nothing is missing.',
   settled: 'The page waits for no answers any more. What the person said of it in this conversation counts.',
 
   // Why nothing was recorded

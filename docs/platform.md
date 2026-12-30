@@ -662,6 +662,13 @@ an open question of the ask tool did, by Claude Code itself (2.1.358). Used in: 
   began goes on to its end, and only a `consent` no longer counts.
 - **While a dialog is open,** of the ask tool or for a permission, the terminal hides the row with the button.
 - **`$.ui.log`** shows the signs of Markdown as they are.
+- **What the model writes between two calls** can reach the person as a short summary of it alone: in the desktop app a
+  link in such a text was gone, twice of two. It stands in the transcript as a block of thinking with `thinkingDisplay`
+  at `updates`. So `show` tells them the link by `$.ui.log`, which the app draws as a notice in the conversation, by its
+  own code (2.1.358 on Windows, app 20.3155).
+- **A prompt that a hook drops** begins no turn, a notice of Claude Code's too. The person reads the reason: alone in the
+  app's Code tab, and else behind "A hook stopped a message, so Claude didn't reply to it", by the app's own code. Seen in
+  a run on Windows with the stand-in (2.1.358). Used in: `mod/events/page-answers.ts`.
 
 Seen with 2.1.358 in a terminal in WSL, with the stand-in. Used in: `mod/events/button.ts`,
 `mod/ops/away.ts`, `mod/text/away.ts`.

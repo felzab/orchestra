@@ -101,9 +101,10 @@ export const register: Register = (on) => {
     return isAnswered(e.command) ? { text: faultTexts.noAnswer, exitCode: 1 } : undefined
   })
 
-  on('prompt.submit', async ($, e, next) =>
-    next(await guard($, placeOf(e, next), next.signal, () => takePrompt($, e))),
-  ).catch(noted)
+  on('prompt.submit', async ($, e, next) => {
+    const prompt = await guard($, placeOf(e, next), next.signal, () => takePrompt($, e))
+    return 'drop' in prompt ? prompt : next(prompt)
+  }).catch(noted)
 
   on('classic.UserPromptSubmit', async ($, e, next) => {
     await guard($, placeOf(e, next), next.signal, () => noteTitle($, e))

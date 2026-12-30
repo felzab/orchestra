@@ -13,15 +13,16 @@ import { beginTurn } from './session.ts'
  * know before it changes a file would come with the second. The person's words are written down as they came, and what a page
  * sends is no word they typed.
  */
-export async function takePrompt($: EngineInterface, e: PromptSubmitInput): Promise<PromptSubmitInput> {
+export async function takePrompt($: EngineInterface, e: PromptSubmitInput): Promise<PromptSubmitInput | { readonly drop: string }> {
   const place = { event: 'prompt.submit' }
   await orFault($, place, () => beginTurn($))
   if (findBlock(e.text) === null) await orFault($, place, () => noteWords($, e))
-  const text = await orFault($, place, () => takePageAnswers($, e))
+  const answers = await orFault($, place, () => takePageAnswers($, e))
+  if (answers !== null && 'drop' in answers) return answers
   const isFromPerson = e.origin.kind === 'composer' || e.origin.kind === 'bridge'
   if (isFromPerson) await orFault($, place, () => noteUnheard($))
   const reminder = isFromPerson ? await orFault($, place, () => remindAway($)) : null
-  return { ...e, text: text ?? e.text, ...(reminder === null ? {} : { context: [...(e.context ?? []), reminder] }) }
+  return { ...e, text: answers?.text ?? e.text, ...(reminder === null ? {} : { context: [...(e.context ?? []), reminder] }) }
 }
 
 /** `classic.UserPromptSubmit` comes behind this one, and takes it back where it comes at all. */

@@ -26,8 +26,8 @@ test('what nobody typed goes on as it came, and so does a prompt to somebody who
 test('where their words cannot be written down, all else of a prompt is still done', async () => {
   const { $ } = makeCaller({ work: { awaySince: since } })
   const messages = () => Promise.reject(new Error('planted'))
-  const { context } = await takePrompt(standIn($, { session: { messages } }), typed)
-  expect(context).toEqual([awayTexts.forClaude(since)])
+  const prompt = await takePrompt(standIn($, { session: { messages } }), typed)
+  expect(prompt).toMatchObject({ context: [awayTexts.forClaude(since)] })
 })
 
 test("a page's answers are none of the person's typed words", async () => {

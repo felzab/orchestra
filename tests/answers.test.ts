@@ -121,8 +121,11 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
       page.documents[`sent/${String(round)}`] = { block: `orchestra answers k3f2 round ${String(round)}\n${block}`, at: sentAt }
     },
     answer: async (input: AnswersInput = {}) => (await answers($, input)).text,
-    hear: async (text: string, kind: PromptSubmitInput['origin']['kind'] = 'composer', own = $) =>
-      (await takePrompt(own, { text, wait: false, origin: { kind } } as PromptSubmitInput)).text,
+    /** What Claude reads of it, or what the person does where it goes on to nobody. */
+    hear: async (text: string, kind: PromptSubmitInput['origin']['kind'] = 'composer', own = $) => {
+      const prompt = await takePrompt(own, { text, wait: false, origin: { kind } } as PromptSubmitInput)
+      return 'drop' in prompt ? prompt.drop : prompt.text
+    },
     lines,
     words: () => lines().map(({ question, words }) => [question, words]),
     record: () => findPage($, 'shop'),
@@ -176,11 +179,11 @@ test('a press that nobody read before a further round was built is taken in by t
   expect(await one.answer()).toBe(texts.notSent(2, 0))
 })
 
-test('the notice that comes behind it records nothing twice and is one line, and so is the call behind a notice', async () => {
+test('the notice that comes behind it records nothing twice and reaches the person alone, and a call behind a notice gets one line', async () => {
   const late = await desk()
   late.press('1 B\n2 as recommended')
   await late.answer()
-  expect(await late.hear(noticeOf(), 'task-notification')).toBe(texts.again('k3f2', 1))
+  expect(await late.hear(noticeOf(), 'task-notification')).toBe(texts.late)
   expect(late.words()).toEqual(both)
 
   const first = await desk()
@@ -198,7 +201,7 @@ test('a press within a turn reaches Claude with the call under way, and its late
   const [text, ...others] = await one.look()
   expect([text?.startsWith(texts.opening('k3f2', 1, said, true)), text?.endsWith(texts.endingWithin), others]).toEqual([true, true, [null]])
   expect([one.used, one.words()]).toEqual([['db_get'], both])
-  expect(await one.hear(noticeOf(), 'task-notification')).toBe(texts.again('k3f2', 1))
+  expect(await one.hear(noticeOf(), 'task-notification')).toBe(texts.late)
   // For an hour a further press is found too, by which they correct one.
   one.press('1 A\n2 as recommended')
   expect((await one.look(59 * 60_000))[0]).toContain(texts.openingAgain('k3f2', 1, said, true))

@@ -12,22 +12,26 @@ import { isTheirs } from './answers.ts'
 import { turnNow } from './turn.ts'
 
 /**
- * Records them, and gives the text that goes on to Claude in the prompt's place, or `null` for any other prompt. Behind a
- * comment Claude Code orders the model to change the page and to answer there, so the text takes the place of all of it, also
+ * Records them, and gives the text that goes on to Claude in the prompt's place, or `null` for any other prompt. The notice of a
+ * press whose answers came before it goes on to nobody, and the person reads what stands in `drop`. Behind
+ * a comment Claude Code orders the model to change the page and to answer there, so the text takes the place of all of it, also
  * where the recording breaks. What the person wrote around a paste stands behind it.
  */
-export async function takePageAnswers($: EngineInterface, e: PromptSubmitInput): Promise<string | null> {
+export async function takePageAnswers(
+  $: EngineInterface,
+  e: PromptSubmitInput,
+): Promise<{ readonly text: string } | { readonly drop: string } | null> {
   const block = await findSent($, e)
   if (block === null) return null
   const { isDone, text } = (await orFault($, { event: 'prompt.submit' }, () => takeAnswers($, block))) ?? {
     isDone: false,
     text: answersTexts.broke,
   }
+  if (e.origin.kind === 'task-notification' && text === answersTexts.again(block.page, block.round)) return { drop: answersTexts.late }
   const isBelow = !isDone && block.lines.length > 0
   if (block.words !== '') await orFault($, { event: 'prompt.submit' }, () => keepWords($, [{ by: 'prompt', question: null, words: block.words }]))
-  return [text, isBelow ? answersTexts.asSent((await maskWords($, block.text)).text) : '', block.words]
-    .filter((one) => one !== '')
-    .join('\n\n')
+  const parts = [text, isBelow ? answersTexts.asSent((await maskWords($, block.text)).text) : '', block.words]
+  return { text: parts.filter((one) => one !== '').join('\n\n') }
 }
 
 /** The block that a prompt brings, or `null`. Of nobody but the person it is their answers. */

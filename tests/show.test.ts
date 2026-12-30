@@ -263,6 +263,7 @@ test('one call puts the page on the account, lets its button send and gives the 
   const [link = ''] = Object.keys(one.account)
   expect(one.done).toEqual(['publish_files', 'declare_capabilities'])
   expect(text).toContain(texts.published(link, true))
+  expect(one.logged.map((line) => line.text)).toEqual([texts.waits(1, link)])
   const { file, title, capabilities } = one.account[link] ?? {}
   expect([file?.startsWith(head), title]).toEqual([true, 'The header'])
   // Nobody but the person reads what they answered, also where they share the page.
