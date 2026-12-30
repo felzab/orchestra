@@ -805,6 +805,9 @@ hosted Linux and macOS:
   320 to 1,280 pixels. With `--window-size` a page below about 500 is laid out at 492.
 - **`--disable-features=msImplicitSignin`:** without it Edge signs a new profile in to the person's Windows account by
   itself.
+- **`--disable-features=msWindowTabManagerPublic`:** Edge names each tab to Windows, which shows it in Alt-Tab, a headless
+  one too. One that is ended by force leaves its entry there until Explorer starts anew, with no window behind it: 4 of 4
+  without the switch and none of 4 with it. Edge documents neither switch.
 - **`--disable-gpu`:** a fault of the graphics card's driver can bring down the whole computer.
 - **A page gets no network:** `--host-resolver-rules=MAP * ~NOTFOUND` holds for names and for numbers. WebRTC passes it
   by, and `--webrtc-ip-handling-policy=disable_non_proxied_udp` stops that. A path to a folder shared in the network has

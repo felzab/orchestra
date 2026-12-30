@@ -47,9 +47,9 @@ export const browserFlags = (profile: string, width: number, height: number): re
   '--no-first-run',
   '--no-default-browser-check',
   '--disable-extensions',
-  // Without the first, Edge signs the new profile in to the person's Windows account. The other two keep the browser from
-  // asking for the person's store of passwords.
-  ...(isWindows ? ['--disable-features=msImplicitSignin'] : ['--password-store=basic', '--use-mock-keychain']),
+  // Without the first two, Edge signs the new profile in to the person's Windows account, and leaves entries without a
+  // window in Alt-Tab. The other two keep the browser from asking for the person's store of passwords.
+  ...(isWindows ? ['--disable-features=msImplicitSignin,msWindowTabManagerPublic'] : ['--password-store=basic', '--use-mock-keychain']),
   '--hide-scrollbars',
   `--screen-info={${String(width)}x${String(height)} devicePixelRatio=1}`,
   '--start-fullscreen',

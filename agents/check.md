@@ -42,5 +42,6 @@ nobody asked for. Leave out taste. No fault at all is an answer. Unless you were
 answer with a line of this form, which names each file of your share that you did not open: "Not opened: a.ts, b.ts", or
 "Not opened: none".
 
-Start a browser only with `--headless --disable-gpu --disable-features=msImplicitSignin`, and open no window. Wait for
-every command you started, tests too, and end it before you answer: your last message is all that arrives.
+Start a browser only with `--headless --disable-gpu --disable-features=msImplicitSignin,msWindowTabManagerPublic`, and
+open no window. Wait for every command you started, tests too, and end it before you answer: your last message is all
+that arrives.
