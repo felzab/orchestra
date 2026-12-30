@@ -11,6 +11,8 @@ const steps = [
   'To go on with this account after all, type /orchestra:start.',
 ].join('\n')
 
+const canChangeNow = 'The last agent has ended, so you can change the account now.'
+
 export const stopTexts = {
   noWork: "No work of orchestra's is open in this folder, so nothing was stopped or changed.",
   elsewhere: (work: string, title: string | null): string =>
@@ -36,11 +38,17 @@ export const stopTexts = {
   /** With `finish`. */
   finishing: (count: number): string =>
     `Nothing new starts now. ${counted(count, 'agent')} still ${count === 1 ? 'works and finishes by itself' : 'work, and each finishes by itself'}: ` +
-    'keep this conversation open. To learn whether you can change the account, type /orchestra:stop finish once more. You need not wait if your usage limit comes first: nothing saved is lost. ' +
+    'keep this conversation open. You are told once you can change the account. You need not wait if your usage limit comes first: nothing saved is lost. ' +
     `To end ${count === 1 ? 'it' : 'them'} at once, type /orchestra:stop. Then:\n${steps}`,
   canChange: `Nothing new starts now, and no agent of orchestra's is running, so you can change the account now.\n${steps}`,
 
+  /** At the end of the last agent. */
+  canChangeNow,
+
   /** Read by Claude. */
+  canChangeForModel:
+    "That was the last agent at work, and the person's stop still stands, since they want to change the Claude account. Start nothing and correct nothing now: what it found is kept for when they go on. " +
+    `End this turn with these words to them:\n${canChangeNow}\n${steps}`,
   refused: (work: string): string =>
     `The person stopped the work "${work}", so no agent starts until they go on. Where they have told you to go on, call open with "${work}" in work, and make the same call again.`,
 }

@@ -13,8 +13,8 @@ const staysFor = 5 * 60_000
 /** The tokens of a conversation up to which waking it costs no more than what a new agent has to read. */
 const mostToWake = 100_000
 
-/** The order as `open` and `end` give it. `from` is the state before what is to be checked. */
-export async function orderOf($: EngineInterface, { name }: Work, from: string | null): Promise<string> {
+/** The order as `open` and `end` give it. `from` is the state before what is to be checked, and left out where nothing is built. */
+export async function orderOf($: EngineInterface, { name }: Work, from?: string | null): Promise<string> {
   return checkTexts.order(answersFile(await workFolder($, name)), from)
 }
 
@@ -25,7 +25,7 @@ export async function orderOf($: EngineInterface, { name }: Work, from: string |
 export async function callToCheck(
   $: EngineInterface,
   work: Work,
-  from: string | null,
+  from: string | null | undefined,
   behind: readonly string[] = [],
 ): Promise<string> {
   const { agentModel: model } = (await readSettings($, work.folder, work)).values
@@ -39,6 +39,11 @@ export async function callToCheck(
   return JSON.stringify(call, null, 2)
 }
 
+/** The call that has all looked at which came since the last wish. A stage is one that later breaks what stood before it. */
+export function callForAll($: EngineInterface, work: Work, from: string | null): Promise<string> {
+  return callToCheck($, work, from, work.isStage ? [checkTexts.furtherPart] : [])
+}
+
 /**
  * Whether somebody fresh goes out in place of an agent that has checked: where it costs more to wake or cannot be reached, or
  * where it reviewed files without Git, and so would try things out among the person's own.
@@ -49,10 +54,11 @@ export async function isToBeReplaced(
   { errand, startedIn, looks }: Check,
 ): Promise<boolean> {
   const { answeredAt = null, tokens = null, commit = null } = looks.at(-1) ?? {}
-  // Whoever read how the work is made is asked about their own points, which nobody else knows.
-  if (errand === 'made' || answeredAt === null) return false
+  // Whoever read how the work is made is asked about their own points, which nobody else knows, and who never answered found none.
+  if (errand === 'made' || !looks.some(isAnswered)) return false
+  // Also where a further look was cut off, and nobody can be asked for that one any more.
   if (startedIn !== (await $.session.id()) || (kind === 'build' && commit === null)) return true
-  return (tokens ?? 0) > mostToWake && (await $.clock.now()) - Date.parse(answeredAt) > staysFor
+  return answeredAt !== null && (tokens ?? 0) > mostToWake && (await $.clock.now()) - Date.parse(answeredAt) > staysFor
 }
 
 /** The call of somebody fresh in place of one who has checked, who takes its reports. `hasMessage` is whether a message to that one was kept. */

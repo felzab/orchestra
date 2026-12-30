@@ -3,10 +3,13 @@ import type { EngineInterface, SessionCompactInput, SessionLoadInput } from 'cla
 import { answersFile, holderOf } from '../core/work.ts'
 import { hasEnded, stopOne } from '../io/agents.ts'
 import { findWaitingPage } from '../io/asked.ts'
+import { seeBranch } from '../io/branches.ts'
 import { settleLooks } from '../io/looks.ts'
 import { setOffered } from '../io/offered.ts'
+import { beginWords } from '../io/said.ts'
 import { changeWork, FileTrouble, findOwnWork, noteCleared, readWork, workFolder } from '../io/store.ts'
 import { tellModel } from '../io/tell-model.ts'
+import { tellCanChange } from '../ops/stop.ts'
 import { sessionTexts, workTexts } from '../text/work.ts'
 
 /**
@@ -35,7 +38,7 @@ export async function keepWork($: EngineInterface, { id, messages }: SessionLoad
 
 /**
  * Run at the start of each turn: writes down which looks are answered (`settleLooks`), and where another conversation went on
- * with the work it says so once, to the person and to Claude, and stops the agents of this one.
+ * with the work, or took the folder for another one, it says so once, to the person and to Claude, and stops the agents of this one.
  */
 export async function beginTurn($: EngineInterface): Promise<void> {
   const { value: name = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
@@ -46,6 +49,7 @@ export async function beginTurn($: EngineInterface): Promise<void> {
   const own = await $.session.id()
   if (holderOf(work) === own) {
     if (work.endedAt === null) await settleLooks($, work)
+    await tellCanChange($, work)
     return
   }
   if ((await $.state.get({ plugin: 'orchestra', key: 'isReplaced' })).value === true) return
@@ -54,20 +58,24 @@ export async function beginTurn($: EngineInterface): Promise<void> {
   const isOwn = (id: string): boolean => work.checks.some(({ agentId, startedIn }) => agentId === id && startedIn === own)
   const running = (await $.agent.list()).filter(({ id, status }) => isOwn(id) && !hasEnded(status))
   for (const { id } of running) await stopOne($, id)
-  const said = sessionTexts.wentOn(name, work.title, running.length)
+  // Nothing of theirs is lost where it answers what this work had asked: it waits for the next `open`.
+  await beginWords($)
+  const said =
+    work.gaveWayTo === null ? sessionTexts.wentOn(name, work.title, running.length) : sessionTexts.gaveWay(name, work.gaveWayTo, running.length)
   $.ui.log(said, { to: 'transcript' })
   await tellModel($, sessionTexts.wentOnForModel(said))
 }
 
 const minute = 60_000
 
-/** Run at each tool call: keeps `workedAt` of the work this conversation holds, at most once a minute. */
+/** Run at each tool call: keeps `workedAt` of the work this conversation holds, and its branch, at most once a minute. */
 export async function noteWorking($: EngineInterface): Promise<void> {
   const work = await findOwnWork($)
   if (work === null) return
   const now = await $.clock.now()
   if (now - Date.parse(work.workedAt) < minute) return
-  await changeWork($, work.name, () => ({ workedAt: new Date(now).toISOString() }))
+  const branch = work.kind === 'build' ? await seeBranch($, work) : work.branch
+  await changeWork($, work.name, () => ({ workedAt: new Date(now).toISOString(), branch }))
 }
 
 /**

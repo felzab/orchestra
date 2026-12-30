@@ -1,6 +1,6 @@
 ---
 name: away
-description: Say that you are leaving. The task goes on, and questions wait until you are back.
+description: Say that you are leaving. The task goes on, and questions wait until you are back. What you type behind it goes to Claude. While Claude is working it counts only after that turn; the button "I'm leaving" counts at once.
 disable-model-invocation: true
 ---
 

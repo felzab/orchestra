@@ -1,8 +1,8 @@
 // What the program does by itself while the person is away.
 import type { EngineInterface, ToolCallInput, TurnCompleteInput } from 'claude-code'
-import { areAgentsAtWork, findAwayWork, noteNews, noteRefused, notify } from '../io/away.ts'
+import { areAgentsAtWork, findAwayWork, findFullWindow, goOnBy, noteNews, noteRefused, notify, tellWaits } from '../io/away.ts'
 import { orFault } from '../io/fault.ts'
-import { findOpenQuestions, keepWords, type Words } from '../io/said.ts'
+import { keepWords, type Words } from '../io/said.ts'
 import { readStand } from '../io/usage.ts'
 import { maskWords } from '../io/words.ts'
 import { awayTexts } from '../text/away.ts'
@@ -92,18 +92,14 @@ export async function tellNothingRuns($: EngineInterface, { agentId, reason }: T
   if (work.endedAt !== null) return notify($, work, 'ended', awayTexts.ended(work.name))
   const stand = await readStand($, work)
   if (stand?.isHeld === true) return notify($, work, 'week', weekTexts.phone(work.name, stand))
-  // At the five-hour limit Claude Code may go on by itself after the reset.
-  const limit =
-    reason === 'answer'
-      ? undefined
-      : (await $.session.usage()).rateLimits.find(({ kind, percentUsed }) => kind === 'five_hour' && percentUsed >= 100)
-  if (limit !== undefined) return notify($, work, 'limit', awayTexts.atLimit(work.name, limit.resetsAt ?? null))
+  const limit = reason === 'answer' ? undefined : await findFullWindow($)
+  if (limit !== undefined) return notify($, work, 'limit', awayTexts.atLimit(work.name, limit.resetsAt))
   if (reason === 'answer' && !work.told.includes('alone')) {
     await noteNews($, work, ['alone'])
     // Not awaited: the answer comes as the new turn starts, and this handler would stay open until then.
     // https://code.claude.com/docs/en/plugins/mods/api, "Start a turn from a background job"
-    void orFault($, { event: 'turn.complete' }, () => $.prompt.submit({ text: `${opening} ${awayTexts.alone}` }))
+    void orFault($, { event: 'turn.complete' }, () => goOnBy($, { text: `${opening} ${awayTexts.alone}` }))
     return
   }
-  return notify($, work, 'waits', awayTexts.waits(work.name, (await findOpenQuestions($, work.name)).length))
+  return tellWaits($, work)
 }

@@ -8,7 +8,7 @@ import type { Answer, ToolForm } from '../core/types.ts'
 import { answersFile, holderOf, type Level, type Work } from '../core/work.ts'
 import { runs } from '../io/agents.ts'
 import { isBranch, placeWork } from '../io/branches.ts'
-import { callToCheck, sayLook } from '../io/check-call.ts'
+import { callForAll, callToCheck, sayLook } from '../io/check-call.ts'
 import { askCredits } from '../io/credits.ts'
 import { excludeCopies } from '../io/exclude-line.ts'
 import { judgeFolder } from '../io/folder.ts'
@@ -18,12 +18,13 @@ import { settleLooks } from '../io/looks.ts'
 import { writeSaidBefore } from '../io/said.ts'
 import { findFolder, readTime } from '../io/scope.ts'
 import { readSettings } from '../io/settings.ts'
-import { addLines, FileTrouble, findLastWork, readWork, takeWork, workFolder } from '../io/store.ts'
+import { addLines, FileTrouble, findLastWork, readWork, takeFolder, takeWork, workFolder } from '../io/store.ts'
 import { readWeek } from '../io/usage.ts'
 import { maskWords } from '../io/words.ts'
 import { awayTexts } from '../text/away.ts'
 import { checkTexts } from '../text/check.ts'
 import { workTexts } from '../text/work.ts'
+import { sayUnasked } from './gate.ts'
 
 export const openForm: ToolForm = {
   name: 'open',
@@ -38,7 +39,7 @@ export const openForm: ToolForm = {
       },
       kind: {
         enum: ['build', 'question'],
-        description: 'A review or an answer, which changes nothing, is `question`. Without it, `build`.',
+        description: 'A review or an answer, which changes nothing, is `question`. Without it, what the work was, and `build` for a new one.',
       },
       way: {
         enum: ['simple', 'thorough'],
@@ -54,7 +55,7 @@ export const openForm: ToolForm = {
         type: 'string',
         minLength: 1,
         description:
-          'What they said yes to and did not write themselves, whole, such as a plan or the list of parts, also in a work that is open.',
+          'What is not written down by itself, whole: what they wrote before they typed the start and still want, in their own words, and what they said yes to and did not write, such as a plan or the list of parts. Also in a work that is open.',
       },
       notSynced: { type: 'boolean', description: 'True once they said that no service syncs this folder.' },
     },
@@ -109,10 +110,10 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
   const isWish = isOpen && (input.wish === true || isFirstBuilt)
   const isBegun = !isOpen || isFirstBuilt
   // The branch of the work itself, on which a later wish finds the folder, is none that it goes back to.
-  const stoodOn = old !== null && (!isBegun || here === name) ? old.stoodOn : here === '' ? null : here
+  const stoodOn = old !== null && (!isBegun || here === (old.branch ?? name)) ? old.stoodOn : here === '' ? null : here
   const begins = isFirstBuilt ? 'new' : isBegun ? 'again' : 'no'
-  const place = kind === 'build' ? await placeWork($, { folder, name, stoodOn }, begins) : null
-  const start = { from: place?.from ?? (await commitAt($, folder, 'HEAD')), stoodOn }
+  const place = kind === 'build' ? await placeWork($, { folder, name, stoodOn, branch: old?.branch ?? null }, begins) : null
+  const start = { from: place?.from ?? (await commitAt($, folder, 'HEAD')), stoodOn, branch: place?.branch ?? null }
   const work = await takeWork($, name, (was) => {
     const taken = { kind, workedAt: now, stoppedAt: null, ...(was !== null && holderOf(was) === own ? {} : { title: null }) }
     if (was?.endedAt === null)
@@ -122,6 +123,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
       ...start,
       level: levelOf(input, set),
       wishAt: now,
+      isStage: was !== null && was.nextStage !== null,
       // What they said for the work alone ends with it, and a next stage is the same work.
       settings: was !== null && was.nextStage !== null ? was.settings : {},
       awaySince,
@@ -129,14 +131,14 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
       mayUseCredits: null,
       weekAt: week.kind === 'read' ? week.percent : null,
       endedAt: null,
-      isGivenUp: false,
       nextStage: null,
       leftToDo: null,
     }
     if (was !== null) return { ...was, ...begun }
     const unlooked = { checks: [], gateAt: null, gateSeconds: null }
-    return { format: 2, name, folder, conversations: [], title: null, beganAt: now, ...unlooked, ...begun }
+    return { format: 2, name, folder, conversations: [], gaveWayTo: null, title: null, beganAt: now, ...unlooked, ...begun }
   })
+  await takeFolder($, folder, name)
   await writeSaidBefore($, name)
   const path = answersFile(await workFolder($, name))
   if (input.agreed !== undefined) {
@@ -162,8 +164,8 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     workTexts.answers(path),
     place === null ? workTexts.needsBuild : place.said,
     await askCredits($, work),
-    // A stage is far larger than a wish that somebody who knows the work looks at.
-    isChecking ? checkTexts.isChecking : await sayCheck($, work, old !== null && old.nextStage !== null),
+    isChecking ? checkTexts.isChecking : await sayCheck($, work),
+    kind === 'build' ? await sayUnasked($, work) : null,
     isTakenOver && work.awaySince !== null ? awayTexts.forClaude(work.awaySince) : null,
   )
   return { isDone: true, text: said.filter((one) => one !== null).join('\n') }
@@ -191,6 +193,7 @@ function takeWish(work: Work, input: OpenInput, set: Level, now: string): Partia
   const isGiven = input.way !== undefined || level === 'unchecked'
   return {
     wishAt: now,
+    isStage: work.isStage && seen === undefined,
     from: seen?.commit ?? work.from,
     level: isFree && isGiven ? level : higherOf(work.level, level),
   }
@@ -228,11 +231,14 @@ async function isWholeChecked($: EngineInterface, { checks }: Work): Promise<boo
 }
 
 /** Who checks what is built next: a new agent, or one who knows the work, by a message. */
-async function sayCheck($: EngineInterface, work: Work, isStage: boolean): Promise<string | null> {
+async function sayCheck($: EngineInterface, work: Work): Promise<string | null> {
   if (work.level === 'unchecked') return null
   const last = wholeLooks(work).at(-1)
-  if (last === undefined || isStage) return checkTexts.makeCall(await callToCheck($, work, work.from))
-  if (looksAtWish(work).length === 0) return sayLook($, work, last.agentId)
+  if (last === undefined && work.kind === 'question') return checkTexts.callForReview(await callToCheck($, work, undefined))
+  const isUnseen = looksAtWish(work).length === 0
+  // A stage is far larger than a wish that somebody who knows the work looks at.
+  if (last === undefined || (isUnseen && work.isStage)) return checkTexts.makeCall(await callForAll($, work, work.from))
+  if (isUnseen) return sayLook($, work, last.agentId)
   const folder = await workFolder($, work.name)
   return workTexts.wasChecked(reportsOf(folder, work.checks))
 }

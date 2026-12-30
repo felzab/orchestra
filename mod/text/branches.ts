@@ -28,6 +28,8 @@ export const branchTexts = {
   /** For a work that goes on in a folder that stands elsewhere by now. */
   returns: (branch: string, here: string | null): string =>
     `This work's Git branch is "${branch}", and this folder stands on ${here === null ? 'no branch' : `"${here}"`}: ${commands([`${switchTo} ${branch}`])} first.`,
+  /** Behind it before a check and at the end, since commits may have gone elsewhere meanwhile. */
+  andBringOver: 'Bring over by `git cherry-pick` what of this work was committed elsewhere since, and make the same call again.',
   /** What brings in what is new before the check. */
   bringsIn: (from: string, remote: string | null): string =>
     `Before the check, bring in what is new, and run all again: ${commands([...fetched(remote), `git merge ${from}`])}.`,
@@ -64,9 +66,11 @@ export const branchTexts = {
         ? '.'
         : `. Then: ${commands([`${switchTo} ${base}`, `git pull --ff-only ${remote} ${base}`, `git branch -D ${branch}`, `git push ${remote} --delete ${branch}`])}, the last one only where the server still has it.`
     }`,
+  /** Behind `givesUp`, with what is said of a work that was not given up. */
+  goodEnough: (brings: string): string => `Where they call it good enough: ${brings}`,
   /** `back` is where the folder stood, or `null` where the work stands on that very branch. */
   givesUp: (branch: string | null, back: string | null): string =>
-    'Where their words give the work up, and do not call it good enough, merge nothing. Commit what is still open of yours, and put their folder back by ' +
+    'Where their words give the work up, merge nothing. Commit what is still open of yours, and put their folder back by ' +
     (back === null
       ? '`git revert --no-edit <your first commit>^..HEAD`; where they made commits of their own since, revert yours alone. The earlier commits keep what was built.'
       : `\`${switchTo} ${back}\`. The Git branch "${branch ?? ''}" keeps what was built.`),

@@ -57,6 +57,8 @@ test('a small wish goes to whoever checked the work last, and one of its own siz
   expect(due(wish, 300)).toEqual({ kind: 'wish', agentId: 'y' })
   expect(due(wish, 301)).toEqual(fresh)
   expect(due({ wishAt: at(5), checks: [check('x', 'all', [[1, 'b'], [6, 'd']])] }, 0)).toBe(null)
+  // A stage is no wish, however small it is.
+  expect(due({ ...wish, isStage: true }, 300)).toEqual(fresh)
 })
 
 test('a correction of more than 50 lines, or one that Git cannot count, gets one further look and no second', () => {

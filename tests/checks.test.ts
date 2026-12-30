@@ -8,9 +8,10 @@ import { answerIsolate } from '../mod/events/isolate.ts'
 import { placeWork } from '../mod/io/branches.ts'
 import { settleLooks } from '../mod/io/looks.ts'
 import { end } from '../mod/ops/end.ts'
+import { branchTexts } from '../mod/text/branches.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { stopTexts } from '../mod/text/stop.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, workRecord } from './caller.ts'
 import { settle } from './engine.ts'
 
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
@@ -265,7 +266,7 @@ test('a check without a copy of the project gets the right call, and one with no
   files.set('/shop/hers.ts', 'one')
   made.run('/shop', ['add', '-A'])
   made.run('/shop', ['commit', '-m', 'hers'])
-  const { said, from: start } = await placeWork($, { folder: '/shop', name: 'shop', stoodOn: 'hers' }, 'new')
+  const { said, from: start } = await placeWork($, { folder: '/shop', name: 'shop', stoodOn: 'hers', branch: null }, 'new')
   const line = /"(Nobody has checked[^"]+)"/.exec(said ?? '')?.[1] ?? ''
   expect(line).toContain(from)
   files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), from: start }))
@@ -275,6 +276,114 @@ test('a check without a copy of the project gets the right call, and one with no
   await sendAgent($, { ...spawned, prompt: `${order}\n${line}` }, started)
   expect(record().checks[0]).toMatchObject({ errand: 'all', inPlaceOf: null })
   expect(await refuseCall(makeCaller({ work: {} }).$, given as unknown as ToolCallInput)).toBe(null)
+})
+
+/** A work on a branch of its own, with one new file of so many lines. `call` gives why a check of it does not go out, or `null`. */
+function built(lines: number, change: Partial<Work> = {}) {
+  const engine = checked()
+  const { $, files, made } = engine
+  const from = made.commitOf('main')
+  const add = (name: string, count: number) => {
+    files.set(`/shop/${name}.ts`, 'a line\n'.repeat(count))
+    made.run('/shop', ['add', '-A'])
+    made.run('/shop', ['commit', '-m', name])
+  }
+  made.run('/shop', ['switch', '-c', 'shop'])
+  add('till', lines)
+  files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...engine.record(), from, stoodOn: 'main', ...change }))
+  const order = checkTexts.order(`${data}/works/shop/answers.jsonl`, from)
+  const call = (prompt = order) =>
+    refuseCall($, { tool: 'Agent', subagent_type: 'orchestra:check', prompt, isolation: 'worktree' } as unknown as ToolCallInput)
+  return { ...engine, add, call, order }
+}
+
+test('above 5,000 lines the first check waits once for somebody who reads how the work is made', async () => {
+  // Each its own wish, since a call that is made again goes out.
+  const wishAt = (minute: number): string => `2026-01-02T04:${String(minute).padStart(2, '0')}:00.000Z`
+  expect(await built(4900, { wishAt: wishAt(1) }).call()).toBe(null)
+
+  const large = built(5001, { wishAt: wishAt(2) })
+  const refusal = (await large.call()) ?? ''
+  const { prompt } = JSON.parse(refusal.slice(refusal.indexOf('{\n'))) as { readonly prompt: string }
+  expect([refusal.startsWith(checkTexts.unread('')), prompt]).toEqual([true, `${large.order}\n${errandLines.made}`])
+  const harm = `${large.order}\n${errandLines.harm} the till loses money.`
+  expect([await large.call(prompt), await large.call(), (await large.call(harm)) === null, await large.call(harm)]).toEqual([null, null, false, null])
+
+  // Behind an answer the check goes out at its first call, as long as not as much again was built since.
+  const read = async (minute: number, status: 'completed' | 'failed', more: number) => {
+    const work = built(5001, { wishAt: wishAt(minute) })
+    await work.$.clock.sleep(2 * 3_600_000)
+    const start = () => {
+      work.made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', '/shop/.claude/worktrees/agent-a1'])
+      return started()
+    }
+    await sendAgent(work.$, { ...spawned, prompt: `${work.order}\n${errandLines.made}` }, start)
+    await work.report('Ten points.', { status })
+    work.add('more', more)
+    return (await work.call()) === null
+  }
+  expect([await read(3, 'completed', 100), await read(4, 'failed', 100), await read(5, 'completed', 5001)]).toEqual([true, false, false])
+  expect(await built(5001, { wishAt: wishAt(6), kind: 'question' }).call()).toBe(null)
+  // A correction of what a check found is no first check.
+  const seen = built(5001, { wishAt: wishAt(7) })
+  const looks = [lookRecord({ askedAt: wishAt(8), commit: seen.made.commitOf('main') })]
+  seen.files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...seen.record(), checks: [checkRecord({ looks })] }))
+  expect(await seen.call(`${seen.order}\n${placeLine('a1')}`)).toBe(null)
+})
+
+test('nobody checks a folder that has left the branch of the work: it is brought back first', async () => {
+  const { $, made, call, record, files, looks } = built(3)
+  files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), checks: [checkRecord()] }))
+  made.run('/shop', ['switch', 'main'])
+  const left = `${branchTexts.returns('shop', 'main')} ${branchTexts.andBringOver}`
+  expect([await call(), await sendAgent($, messaged, started), looks().length]).toEqual([left, { deny: left }, 1])
+  made.run('/shop', ['switch', 'shop'])
+  expect(await call()).toBe(null)
+})
+
+test('an answer goes to the work it was asked for, also where another one was opened here since', async () => {
+  const { $, files, state, report, filed, looks } = checked()
+  await sendAgent($, spawned, started)
+  files.set(`${data}/works/till/work.json`, JSON.stringify(workRecord({ name: 'till' })))
+  state.set('heldWork', 'till')
+  await report('The till is right.')
+  expect([filed(), looks()[0]?.status]).toEqual(['The till is right.\n', 'completed'])
+})
+
+test('what an answer names as not opened, or does not say, is told to Claude and holds the end once', async () => {
+  const told = async (answers: readonly string[], line = '') => {
+    const { $, agents, report, appended, record } = checked({ kind: 'question' })
+    for (const [index, answer] of answers.entries()) {
+      const again = index === 0 ? {} : { resume: { agentId: 'a1' } }
+      await sendAgent($, { ...spawned, ...again, prompt: `Look at it.${line}` }, started)
+      await report(answer)
+      agents.splice(0, 1, { id: 'a1', type: 'orchestra:check', status: 'idle' })
+      await settleLooks($, record())
+    }
+    const first = await end($, {})
+    return { told: appended.map(({ text }) => text), first, second: first.isDone ? first : await end($, {}) }
+  }
+  for (const [answer, files] of [
+    ['One fault.\n\nNot opened: b.test.ts, docs/c.md', 'b.test.ts, docs/c.md'],
+    ['One fault.\n\n**Not opened:** `b.test.ts`.', '`b.test.ts`'],
+    ['One fault.', ''],
+  ] as const) {
+    const text = checkTexts.notOpened('a1', files)
+    const { told: said, first, second } = await told([answer])
+    expect([said, first, second.isDone]).toEqual([[text], { isDone: false, text: checkTexts.leftUnread([text]) }, true])
+  }
+  const isQuiet = async (...given: Parameters<typeof told>) => {
+    const { told: said, first } = await told(...given)
+    return said.length === 0 && first.isDone
+  }
+  expect(await isQuiet(['One fault.\n\nNot opened: none.'])).toBe(true)
+  expect(await isQuiet(['It loses money.'], `\n${errandLines.harm} the till loses money.`)).toBe(true)
+  // A further message is answered in short. Where files were left, its answer has to say what became of them.
+  expect(await isQuiet(['One fault.\nNot opened: none', 'It holds now.'])).toBe(true)
+  const both = await told(['One fault.\nNot opened: b.ts', 'Nothing in it.'])
+  expect(both.told).toEqual([checkTexts.notOpened('a1', 'b.ts'), checkTexts.notOpened('a1', '')])
+  const read = await told(['One fault.\nNot opened: b.ts', 'Nothing in it.\nNot opened: none'])
+  expect([read.told.length, read.first.isDone]).toEqual([1, true])
 })
 
 test('neither an answer nor a message that is kept holds a key', async () => {

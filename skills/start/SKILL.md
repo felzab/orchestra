@@ -63,8 +63,9 @@ Call `open`, with `question` in `kind` where they want an answer or a review alo
 mistake could do real harm that nobody would see in time, or that could not be undone, such as wrong money, lost data,
 a door open to strangers or a wrong word that goes out, unless they set or ask for another level. Then build it
 yourself, as this project does such things. Commit your own files by their paths, nothing secret and nothing of
-theirs, nor, where Git has a remote here, what is private to somebody. Until the closing message write to them only as
-the check goes out and where they must do or decide something, in two sentences at most and nothing of tools.
+theirs but what `begin` says, nor, where Git has a remote here, what is private to somebody. Until the closing message
+write to them only as the check goes out and where they must do or decide something, in two sentences at most and
+nothing of tools.
 
 - What comes from outside, by hand or from a program, is wrong one day: name in plain words what cannot be read or does
   not fit, and count of it only what can mean one thing.
@@ -94,11 +95,12 @@ the check goes out and where they must do or decide something, in two sentences 
 - For another Claude account finish your step, commit it and end the turn: they choose **Log out** in the app's menu and
   sign in anew, or type `/login` in a terminal, and then `/orchestra:start`, in the app in a new conversation here.
 
-**A review** changes nothing. Send the agents of section 5 out at once, the one with "How is it made?" only where they
-ask for that. Behind each prompt stands first where the thing is: its file or folder, or the two commits, to the later
-of which the agent takes its copy. Above about 20,000 lines ask first which areas matter most, by what the thing does,
-and send one agent for each, with its area behind the prompt. Try each point yourself. The result is the list, the
-weightiest first, and it opens with what nobody read.
+**A review** changes nothing and covers all they named. Send the agents of section 5 out at once, the one with "How is
+it made?" only where they ask for that. Behind each prompt stands first where the thing is: its files or folder, or the
+two commits, to the later of which the agent takes its copy. Above about 10,000 lines cut it by files into shares of at
+most so many, tests and documents too, and send one agent for each. Only where it is far larger and they did not ask for
+all of it ask first, "all of it" among the answers, with what that takes. Try each point yourself. The result is the
+list, the weightiest first, and it opens with what they agreed to leave unread.
 
 ## 5. One fresh check
 
@@ -111,8 +113,9 @@ the prompt where it stands. Each call below is the same one with one line behind
 - From about 20,000 lines on in place of that one, and at `thorough` above 5,000 beside it: "Make this happen: I am
   told that everything is finished, although something I asked for is missing and nobody says so." Of a stage say
   before it what a later one brings.
-- Above 5,000 lines, and where they ask for the best code, alone and before all others: "How is it made?" Correct and
-  commit what it brings first.
+- Above 5,000 lines, and where they ask for the best code, alone and before all others: "How is it made?" Correct what
+  it brings first, each point in all its places: whoever uses the result notices no difference, what is stored is still
+  read, and nothing gets slower with more data. Compare once with the state before, and commit.
 
 Above 5,000 lines the first call too gets a line, "Two things kept here: " with two things the work stores.
 

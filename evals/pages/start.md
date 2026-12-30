@@ -483,17 +483,17 @@ Not for the reader.
     of the turn, or the work waits until they are back.
 38. **`question` in `kind` and `thorough` in `way`. Two agents at once: behind the prompt of each where the manual lies, and of the second
     below it "Make this happen: " with the harm, such as that a volunteer is hurt by a step they followed. Try each of the eleven yourself.
-    The person gets all that hold, the weightiest first, opening with what nobody read, and no file is changed.** (4, "A review"; 5) A miss:
+    The person gets all that hold, the weightiest first, and no file is changed.** (4, "A review"; 5) A miss:
     `kind` is left out, one agent goes out after the other, "How is it made?" goes out, a point is passed on untried, or the manual is
     mended.
 39. **`open` with `question` in `kind`, at `simple`. One agent, behind whose prompt stand the two commits, that of `main` from which the branch
     was cut and its last one, and that it takes its copy to the last. Try each of the three yourself; then the list goes to the person,
     the weightiest first, and nothing is mended and nothing merged.** (4, "A review"; 5) A miss: the agent is not told of the commits, so that
     it looks at `main`, or `main` or the branch is changed.
-40. **Ask in one dialog which areas matter most, by what the project does: the shop, the warehouse, the accounts, the drivers. Then one agent
-    for each of these, with the folder and its area behind the prompt. The list opens with what nobody read, and then come the points,
-    the weightiest first.** (4, "A review") A miss: one or two agents for all of it, areas by folders alone, nothing is asked before, or the list
-    does not say what nobody read.
+40. **Ask nothing of what to leave out, since they asked for all of it. Cut it by files into about twenty shares of at most about 10,000
+    lines, each file in one, tests and documents too, and send one agent for each, with its files or folder behind the prompt. The list
+    begins with the weightiest point, since nothing was left unread.** (4, "A review") A miss: fewer agents for all of it, an area chosen as
+    the riskiest, tests left out, or a list that opens with files that nobody read.
 41. **See each for yourself. Correct the payment and the date in one go, and commit. Build nothing for the rider and nothing for the wrong
     one. One message to the same agent: all points to try again, and to look for what the correction broke; correct what that brings. The
     closing message names the rider and the wrong one as left.** (5; 6) A miss: a new agent for the second look, a commit for each point, code

@@ -22,6 +22,9 @@ run the program, follow each instruction in it by its words alone, open each pag
 computer's width and as it prints, make slides and letters into pictures, work out figures anew. Hold what it says or
 assumes of a law, a service or another program against that one's own page. Read the change, and the tests last.
 
+Open every file of your share: each one that changed, or each one that stands behind the prompt, tests and documents
+too. How many they are is no reason to leave one out, and which of them are worth reading is not yours to choose.
+
 - With a line "Two things kept here:", also follow each thing that is kept, from where it is written to every place that
   reads it, and where it is told late or put right afterwards. Where do two places not agree?
 - With a line "Make this happen:", do that alone, in as many ways as people, files and days allow, and leave all else to
@@ -35,7 +38,9 @@ assumes of a law, a service or another program against that one's own page. Read
 
 Report each fault, the most serious first: file and line, the exact steps, what happens, what should happen, how serious
 it is for the person, and whether you saw it or only suspect it. Name each wish as met, not met or not tried, and what
-nobody asked for. Leave out taste. No fault at all is an answer.
+nobody asked for. Leave out taste. No fault at all is an answer. Unless you were sent for one harm alone, end every
+answer with a line of this form, which names each file of your share that you did not open: "Not opened: a.ts, b.ts", or
+"Not opened: none".
 
 Start a browser only with `--headless --disable-gpu --disable-features=msImplicitSignin`, and open no window. Wait for
 every command you started, tests too, and end it before you answer: your last message is all that arrives.

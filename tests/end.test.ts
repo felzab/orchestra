@@ -1,10 +1,12 @@
 // What keeps a work open at its end, what the end does in its order, and the facts it gives the closing message.
 import { expect, test } from 'claude-code/testing'
+import { placeLine } from '../mod/core/check.ts'
 import type { Check, Work } from '../mod/core/work.ts'
 import { end } from '../mod/ops/end.ts'
+import { branchTexts } from '../mod/text/branches.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { endTexts } from '../mod/text/end.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, recordPath, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 0, 2, 4, minute)).toISOString()
@@ -84,6 +86,28 @@ test('whoever knows the work gets one message, and somebody fresh goes in the pl
   }
 })
 
+test('where a further look was cut off, somebody fresh goes in the place of an agent of another conversation', async () => {
+  const cutOff = (startedIn: string, isFirst = false) =>
+    built([3, 80], ([, one, two]) => {
+      const [first, second] = [lookRecord({ askedAt: at(0), commit: one ?? '' }), lookRecord({ askedAt: at(1), commit: two ?? '', answeredAt: null, status: null })]
+      return { checks: [checkRecord({ startedIn, looks: isFirst ? [second] : [first, second] })] }
+    })
+  expect((await end(cutOff('another').$, {})).text).toContain(placeLine('a1'))
+  expect((await end(cutOff(me).$, {})).text).toBe(checkTexts.correctionNotSeen('a1', 80))
+  // Of one that never answered nobody takes the place: all of it is still to be checked.
+  expect((await end(cutOff('another', true).$, {})).text.startsWith(checkTexts.notChecked(''))).toBe(true)
+})
+
+test('a work ends only on its own branch, or by their word', async () => {
+  const { $, made, record } = built([3], ([, one]) => ({ checks: [check('a1', {}, one)] }))
+  made.run('/shop', ['switch', 'main'])
+  const { isDone, text } = await end($, {})
+  expect([isDone, text, record().endedAt]).toEqual([false, `${branchTexts.returns('shop', 'main')} ${branchTexts.andBringOver}`, null])
+  made.run('/shop', ['switch', 'shop'])
+  made.run('/shop', ['switch', '-c', 'feature/till'])
+  expect([(await end($, {})).isDone, record().branch]).toEqual([true, 'feature/till'])
+})
+
 test('while an agent still checks, or waits for a command of its own, nothing ends, not even at their word', async () => {
   const { $, agents, record } = built([3])
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'waiting' })
@@ -110,13 +134,13 @@ test('a checked work ends with who checked it, what they found and what nobody h
     expect(text).toContain(part)
   }
   expect([isDone, record().endedAt === null]).toEqual([true, false])
-  expect(record()).toMatchObject({ isGivenUp: false, nextStage: 'The letters.', leftToDo: 'Print the list.' })
+  expect(record()).toMatchObject({ nextStage: 'The letters.', leftToDo: 'Print the list.' })
 })
 
 test('what the person ends without a check is told as unchecked, and one whose check stands on the last commit as whole', async () => {
   const given = built([3])
   const { text } = await end(given.$, { endsWork: 'Enough.' })
-  expect([text.includes(endTexts.notChecked), given.record().isGivenUp]).toEqual([true, true])
+  expect([text.includes(endTexts.notChecked), given.record().endedAt === null]).toEqual([true, false])
   const whole = built([3], ([, one]) => ({ checks: [check('a1', {}, one)] }))
   expect((await end(whole.$, {})).text).toContain(endTexts.nothingSince)
 })
@@ -158,6 +182,12 @@ test('a page and a question that they have not answered are named at the end, an
   for (const [path, page] of Object.entries(pageThatWaits)) files.set(path, page)
   const key = `ghp_${'a1B2'.repeat(9)}`
   const { text } = await end($, { leftToDo: `Take back ${key}.`, nextStage: `Use ${key}.` })
-  expect(text).toContain(endTexts.waiting([endTexts.page('The shop', 'https://claude.ai/artifact/k3f2'), 'Which colour?']))
+  const waiting = [endTexts.page('The shop', 'https://claude.ai/artifact/k3f2'), 'Which colour?']
+  expect(text).toContain(endTexts.waiting(waiting))
+  // The next start names them too, with what is theirs to do and without that.
+  expect(record().leftToDo?.endsWith(`. ${endTexts.unanswered(waiting)}`)).toBe(true)
+  files.set(recordPath, JSON.stringify({ ...record(), endedAt: null }))
+  await end($, {})
+  expect(record().leftToDo).toBe(endTexts.unanswered(waiting))
   expect(JSON.stringify(record()).includes(key)).toBe(false)
 })

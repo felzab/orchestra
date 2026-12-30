@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { wordWaiting } from '../mod/io/away.ts'
 import { status } from '../mod/ops/status.ts'
+import { awayTexts } from '../mod/text/away.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { checkRecord, data, lookRecord, me, pageThatWaits, withWorks, workRecord } from './caller.ts'
 
@@ -35,7 +36,10 @@ test('a stop stands among what the person has to do, and an agent at work among 
   const looks = [lookRecord({ answeredAt: null, status: null })]
   const { agents, say } = folder([{ checks: [checkRecord({ looks })] }])
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'running' })
-  expect((await say()).at(-1)).toBe(statusTexts.checking(1))
+  expect((await say()).at(-1)).toBe(statusTexts.checking(1, false))
+  const both = folder([{ stoppedAt: at, checks: [checkRecord({ looks })] }])
+  both.agents.push({ id: 'a1', type: 'orchestra:check', status: 'running' })
+  expect((await both.say()).at(-1)).toBe(statusTexts.checking(1, true))
 })
 
 test('who checked the work is said with what changed since, and a check that found nobody as none', async () => {
@@ -86,10 +90,15 @@ test('what waits is named one by one, and somebody who is away reads what `/orch
   const said = await folder([{}], { ...answers, ...pageThatWaits }).say()
   expect(said).toContain(`1. ${statusTexts.page(1, 'https://claude.ai/artifact/k3f2')}`)
   expect(said).toContain(`2. ${statusTexts.question('Which colour?')}`)
-  for (const change of [{}, { endedAt: at }]) {
+  for (const change of [{ endedAt: null }, { endedAt: at }]) {
     const { $, state, say } = folder([{ ...change, awaySince: at }], answers)
     state.set('heldWork', 'shop')
     const [words = ''] = await wordWaiting($, { ...workRecord(change), awaySince: at })
-    expect([words === '', (await say()).join('\n').includes(`1. ${words}`)]).toEqual([false, true])
+    const said = await say()
+    expect([words === '', said.join('\n').includes(`1. ${words}`), said[change.endedAt === null ? 2 : 1]]).toEqual([
+      false,
+      true,
+      awayTexts.stillAway(at),
+    ])
   }
 })

@@ -25,7 +25,7 @@ export const statusTexts = {
   needs: '**What I need from you**',
   nothing: 'Nothing.',
   need: (text: string, index: number): string => `${String(index + 1)}. ${text.replaceAll('\n', '\n   ')}`,
-  page: (count: number, at: string): string => `${counted(count, 'question waits', 'questions wait')} for you on this page: ${at}`,
+  page: (count: number, at: string): string => `${counted(count, 'question waits', 'questions wait')} for you on this page, unless you have already answered them in the chat: ${at}`,
   question: (question: string): string => `Answer this: ${question}`,
   isStopped: 'Type /orchestra:start to go on: you stopped the work, and nothing new starts before.',
 
@@ -34,10 +34,13 @@ export const statusTexts = {
     `The work belongs to ${inConversation(title)}. To see whether an agent is at work, type /orchestra:status there. To go on in this one, type /orchestra:start.`,
   goesOn: 'The work goes on with your next message.',
   onceDone: 'Once you have seen to that, the work goes on.',
-  checking: (count: number): string =>
-    count === 1
-      ? 'One agent is at work: it looks at the work. Once it has answered, Claude goes on by itself.'
-      : `${String(count)} agents are at work: they look at the work. Once they have answered, Claude goes on by itself.`,
+  checking: (count: number, isStopped: boolean): string => {
+    const [who, once] =
+      count === 1
+        ? ['One agent is at work: it looks at the work.', 'Once it has answered']
+        : [`${String(count)} agents are at work: they look at the work.`, 'Once they have answered']
+    return isStopped ? who : `${who} ${once}, Claude goes on by itself.`
+  },
 
   week: (share: number, stop: number): string =>
     `${String(share)} % of your weekly limit is used, and no new work begins from ${String(stop)} % on.`,

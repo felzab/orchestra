@@ -15,7 +15,7 @@ const linesToLookAt = 50
 const fewestInPart = 2500
 
 /** Above so many that one check looks at, one more agent goes out beside it: section 5 of the start page. */
-const linesOfLargeCheck = 5000
+export const linesOfLargeCheck = 5000
 
 /**
  * Up to so many that one looks for this work's own harm, and above them for what is missing. At about 7,000 lines the first
@@ -28,6 +28,15 @@ const linesForOwnHarm = 20_000
 export const errandLines = { made: 'How is it made?', harm: 'Make this happen:' } as const
 /** What the line opens with that has it take somebody's place. */
 export const placeLine = (agentId: string): string => `This check takes the place of ${agentId}.`
+
+/** What the last line of every answer opens with, but that of who was sent for one harm alone. */
+export const notOpenedLine = 'Not opened:'
+
+/** The files behind that line, an empty text where the answer has no such line, or `null` for none. */
+export function notOpenedIn(answer: string): string | null {
+  const said = [...answer.matchAll(new RegExp(`^[ \\t*_-]*${notOpenedLine}[ \\t*_]*(.*?)[\\s*_.]*$`, 'gim'))].at(-1)?.[1] ?? ''
+  return said.toLowerCase() === 'none' ? null : said
+}
 
 /** What keeps a work open until somebody has looked. */
 export type Due =
@@ -85,6 +94,14 @@ export const uncheckedFrom = (work: Work): string | null => {
   return last === undefined ? work.from : last.commit
 }
 
+/** The commit since which nobody was sent to read how the work is made, for a work whose last wish nobody has looked at. */
+export function unreadFrom(work: Work): string | null {
+  const before = wholeLooks(work).at(-1)?.askedAt ?? ''
+  const readers = work.checks.filter(({ errand }) => errand === 'made').flatMap(({ looks }) => looks)
+  const isRead = ({ askedAt, status }: Look): boolean => askedAt > before && status !== 'failed' && status !== 'stopped'
+  return readers.findLast(isRead)?.commit ?? work.from
+}
+
 /** What the last fresh check had to look at. */
 interface Span {
   /** The commit of the check before it, or the state before. */
@@ -120,7 +137,7 @@ export function dueOf(work: Work, since: Changes | null, checked: number | null)
     // Whoever read how it is made may have named nothing worth a change, and a check would have nothing to look at.
     if (since?.files === 0 && checks.some((check) => check.errand === 'made' && sinceWish(check))) return null
     const known = wholeLooks(work).at(-1)
-    return known === undefined || since === null || size > linesOfOwnSize
+    return known === undefined || work.isStage || since === null || size > linesOfOwnSize
       ? { kind: 'all', from }
       : { kind: 'wish', agentId: known.agentId }
   }

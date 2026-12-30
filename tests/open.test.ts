@@ -1,12 +1,16 @@
 // What `open` does to a record that stands, by which the check knows what it has to look at.
 import { expect, test } from 'claude-code/testing'
+import { placeLine } from '../mod/core/check.ts'
 import type { Check, Work } from '../mod/core/work.ts'
+import { askFor } from '../mod/io/approval.ts'
+import { end } from '../mod/ops/end.ts'
 import { open, type OpenInput } from '../mod/ops/open.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { checkTexts } from '../mod/text/check.ts'
+import { approvalTexts, gateTexts } from '../mod/text/gate.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, me, shownIn, workRecord } from './caller.ts'
-import { now } from './engine.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, recordPath, shownIn, workRecord } from './caller.ts'
+import { now, standIn } from './engine.ts'
 
 const later = new Date(now + 3_600_000).toISOString()
 const looked: readonly Check[] = [checkRecord({ looks: [lookRecord({ askedAt: later, commit: 'c2', answeredAt: later })] })]
@@ -15,8 +19,8 @@ const looked: readonly Check[] = [checkRecord({ looks: [lookRecord({ askedAt: la
 async function reopen(work: Partial<Work>, input: Omit<OpenInput, 'work'> = {}) {
   const { $, made, record } = inProject(makeCaller({ now: now + 7_200_000, work: { from: 'c1', ...work } }))
   const { isDone } = await open($, { work: 'shop', ...input })
-  const { wishAt, from, level, conversations, endedAt } = record()
-  return { isDone, isMoved: wishAt !== workRecord().wishAt, from, level, conversations, endedAt, head: made.commitOf('main') }
+  const { wishAt, from, level, conversations, endedAt, isStage } = record()
+  return { isDone, isMoved: wishAt !== workRecord().wishAt, from, level, conversations, endedAt, isStage, head: made.commitOf('main') }
 }
 
 test('a wish on the way moves the wish, and the state before stays until somebody has looked at all of it', async () => {
@@ -63,6 +67,55 @@ test('while an agent checks all of the work, a wish sends nobody else out', asyn
   }
   expect(await wish('all')).toEqual([true, false])
   expect(await wish('harm')).toEqual([false, true])
+})
+
+test('whoever opens a work takes the folder from every other conversation, and gives none of its own away', async () => {
+  const other = (name: string, change: Partial<Work>) => ({ [`${data}/works/${name}/work.json`]: JSON.stringify(workRecord({ name, ...change })) })
+  const theirs = { conversations: ['another'] }
+  const files = { ...other('till', theirs), ...other('old', { ...theirs, endedAt: later }), ...other('mine', {}), ...other('far', { ...theirs, folder: '/far' }) }
+  const { $, record } = inProject(makeCaller({ files }))
+  await open($, { work: 'shop' })
+  expect(['till', 'old', 'mine', 'far', 'shop'].map((name) => record(name).gaveWayTo)).toEqual(['shop', null, null, null, null])
+  await open($, { work: 'till' })
+  expect([record('till').gaveWayTo, record('till').conversations]).toEqual([null, ['another', me]])
+})
+
+test('a stage stays one until somebody has looked at it, whoever goes on with it and whatever they wish on the way', async () => {
+  const stage = { endedAt: later, nextStage: 'The letters.', checks: looked }
+  const isWhole = (text: string): boolean => text.includes(checkTexts.furtherPart) && !text.includes(placeLine('a1'))
+  const begun = async () => {
+    const engine = inProject(makeCaller({ now: now + 7_200_000, work: { from: 'c1', ...stage } }))
+    return { ...engine, text: (await open(engine.$, { work: 'shop' })).text }
+  }
+  const { $, text, state, files, record } = await begun()
+  expect([isWhole(text), isWhole((await open($, { work: 'shop', wish: true })).text)]).toEqual([true, true])
+  expect((await end($, {})).text).toContain(checkTexts.furtherPart)
+  files.set(recordPath, JSON.stringify({ ...record(), conversations: ['another'] }))
+  state.delete('heldWork')
+  expect(isWhole((await open($, { work: 'shop' })).text)).toBe(true)
+  // A wish behind the check of the stage is a small one again, and so is a later wish behind a work without stages.
+  const askedAt = new Date(now + 7_300_000).toISOString()
+  const seen = [checkRecord({ looks: [lookRecord({ askedAt, commit: 'c3', answeredAt: askedAt })] })]
+  files.set(recordPath, JSON.stringify({ ...record(), checks: seen }))
+  expect([isWhole((await open($, { work: 'shop', wish: true })).text), record().isStage]).toEqual([false, false])
+  expect(await reopen({ endedAt: later, checks: looked })).toMatchObject({ isStage: false })
+})
+
+test('a review is sent out at once, without a state before, and an answer needs nobody', async () => {
+  const { text } = await open(inProject(makeCaller()).$, { work: 'shop', kind: 'question' })
+  expect(text).toContain(checkTexts.callForReview('{').slice(0, -1))
+  expect([text.includes('Once all is built'), text.includes('The state before')]).toEqual([false, false])
+})
+
+test("the yes to the project's own check is asked for as the work opens, and of nobody who said it or is away", async () => {
+  const says = async (work?: Partial<Work>, command: string | null = 'make test') => {
+    const files = { '/shop/.claude/orchestra/config.json': JSON.stringify(command === null ? {} : { gate: command }) }
+    const { $ } = inProject(makeCaller({ files, ...(work === undefined ? {} : { work }) }))
+    if (command === 'make all') await askFor(standIn($, { ui: { ask: () => Promise.resolve(approvalTexts.yes) } }), { folder: '/shop', awaySince: null }, command)
+    return (await open($, { work: 'shop' })).text.includes(gateTexts.notAsked(command ?? ''))
+  }
+  expect([await says(), await says(undefined, 'make all'), await says(undefined, null)]).toEqual([true, false, false])
+  expect(await says({ awaySince: later })).toBe(false)
 })
 
 test('going on after a break changes no more than whose work it is', async () => {

@@ -1,7 +1,7 @@
 // The Git commands that `begin`, `open` and `end` give, for each way a folder can stand. What each command does was seen in the
 // real git; here it is held that the right one is given.
 import { expect, test } from 'claude-code/testing'
-import { placeWork, sayEnding, sayStanding } from '../mod/io/branches.ts'
+import { placeWork, sayEnding, sayReturn, sayStanding, seeBranch } from '../mod/io/branches.ts'
 import type { Work } from '../mod/core/work.ts'
 import { data, inProject, makeCaller, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
@@ -149,12 +149,16 @@ test('a branch that GitHub merged as one commit is merged only where that pull r
     ])
     expect([pull, await sayStanding(engine, '/shop', work)]).toEqual([pull, isIn ? null : expect.stringContaining('"shop"')])
   }
-  // A branch that the server never had, or that is in already, is asked about nowhere.
-  asked.splice(0)
-  const local = project([...server, 'switch -c shop', '+till.ts'])
-  const run: typeof $.process.run = (argv, init) => (asked.push(argv), local.$.process.run(argv, init))
-  await placeWork(standIn(local.$, { process: { run } }), local.work, 'again')
-  expect(asked.filter(([program]) => program === 'gh')).toEqual([])
+  // It is asked too once Git has forgotten that the server had the branch, and not of one that is in already or without a server.
+  const asksGh = async (calls: readonly string[]) => {
+    asked.splice(0)
+    const one = project(calls)
+    const run: typeof $.process.run = (argv, init) => (asked.push(argv), one.$.process.run(argv, init))
+    await placeWork(standIn(one.$, { process: { run } }), one.work, 'again')
+    return asked.some(([program]) => program === 'gh')
+  }
+  const local = ['switch -c shop', '+till.ts']
+  expect([await asksGh([...server, ...local]), await asksGh([...server, 'switch -c shop']), await asksGh(local)]).toEqual([true, false, false])
 })
 
 test("on a branch of the person's own a work begins with what it holds, and goes back into it", async () => {
@@ -230,9 +234,50 @@ test('the end brings the branch in and takes it away, or leaves that to a pull r
   expect(await sayEnding(merged.$, merged.work, false)).toBe(null)
 })
 
-test('a work that is given up is merged nowhere, and the folder goes back to where it stood', async () => {
+test('a work named its own way is found again on that branch, and a folder that left it is brought back', async () => {
+  const given = { work: { branch: 'feature/till' } }
+  const built = ['switch -c feature/till', '+till.ts', 'switch main']
+  expect((await opening(built, 'no', given)).commands[0]).toBe('git switch feature/till')
+  expect((await opening(built, 'again', given)).commands[0]).toBe('git switch feature/till')
+  const away = project(built, given)
+  expect(await sayStanding(away.$, '/shop', away.work)).toContain('"feature/till" of the last work is not merged')
+  // Once it is merged, the next wish begins on a branch of the work's name, as long as nobody else has that one.
+  const anew = await opening([...built, 'merge --no-ff feature/till', 'switch -c shop', 'switch main'], 'again', given)
+  expect(anew.commands[0]).toBe('git switch --no-track -c shop main')
+
+  const said = async (calls: readonly string[], work: Partial<Work> = {}) => {
+    const engine = project(calls, { work })
+    return commandsIn(await sayReturn(engine.$, engine.work))
+  }
+  const own = ['switch -c shop', '+till.ts']
+  expect(await said([...own, 'switch main'])).toEqual(['git switch shop', 'git cherry-pick'])
+  expect(await said(built, given.work)).toEqual(['git switch feature/till', 'git cherry-pick'])
+  expect(await said(own)).toEqual([])
+  expect(await said([...own, 'switch -c more', '+more.ts'])).toEqual([])
+  expect(await said([...own, 'switch main', 'merge --no-ff shop'])).toEqual([])
+  expect(await said([...own, 'switch main'], { kind: 'question' })).toEqual([])
+})
+
+test('the branch on which a work is built is kept, but never one that the folder was led to elsewhere', async () => {
+  const seen = async (calls: readonly string[], work: Partial<Work> = {}) => {
+    const engine = project(calls, { work })
+    return seeBranch(engine.$, engine.work)
+  }
+  expect(await seen(['switch -c feature/till', '+till.ts'])).toBe('feature/till')
+  expect(await seen(['switch -c shop', '+till.ts'])).toBe(null)
+  expect(await seen(['switch -c shop', '+till.ts', 'switch main', 'switch -c hers'])).toBe(null)
+  expect(await seen(['switch -c shop', '+till.ts', 'switch -c more'])).toBe('more')
+  expect(await seen([])).toBe(null)
+  expect(await seen(['switch -c old', 'switch main'], { stoodOn: 'old', branch: 'gone' })).toBe('gone')
+  expect(await seen(['switch --detach main'], { branch: 'gone' })).toBe('gone')
+})
+
+test('what the person ends by their words is put back where they give it up, and brought in where it is good enough', async () => {
   const built = project(['switch -c shop', '+till.ts'])
-  expect(commandsIn(await sayEnding(built.$, built.work, true))).toEqual(['git switch main'])
+  const both = ['git switch main', 'git switch main', 'git merge shop', 'git branch -d shop']
+  expect(commandsIn(await sayEnding(built.$, built.work, true)).slice(0, 4)).toEqual(both)
+  built.made.run('/shop', ['switch', 'main'])
+  expect(commandsIn(await sayEnding(built.$, built.work, true)).slice(0, 4)).toEqual(both)
   const own = project(['+till.ts'])
   expect(commandsIn(await sayEnding(own.$, own.work, true))).toEqual(['git revert --no-edit <your first commit>^..HEAD'])
 })
@@ -253,5 +298,9 @@ test('a Git worktree keeps its branch, and where another folder has the main ver
 
 test('without a commit there is no branch to name', async () => {
   const { $, work } = { ...makeCaller({ work: {} }), work: workRecord() }
-  expect([await placeWork($, work, 'new'), await sayStanding($, '/shop', null), await sayEnding($, work, false)]).toEqual([{ from: null, said: null }, null, null])
+  expect([await placeWork($, work, 'new'), await sayStanding($, '/shop', null), await sayEnding($, work, false)]).toEqual([
+    { from: null, branch: null, said: null },
+    null,
+    null,
+  ])
 })

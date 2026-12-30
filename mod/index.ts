@@ -29,7 +29,7 @@ import { beginTurn, keepWork, nameFiles, noteWorking, takeUp } from './events/se
 import { judgeCommand } from './events/shell.ts'
 import { titleOf } from './events/title.ts'
 import { answerTool, nameOf, registerTools } from './events/tools.ts'
-import { noteWeek, waitForReset } from './events/week.ts'
+import { noteTurn, noteWeek, waitForReset } from './events/week.ts'
 import { afterFault, type FaultPlace, guard, onward, orFault } from './io/fault.ts'
 import { isOffered, setOffered } from './io/offered.ts'
 import { findOwnWork } from './io/store.ts'
@@ -116,6 +116,7 @@ export const register: Register = (on) => {
   // A turn
 
   on('turn.start', async ($, e, next) => {
+    noteTurn(e)
     await guard($, placeOf(e, next), next.signal, () => beginTurn($))
     return next(e)
   }).catch(noted)

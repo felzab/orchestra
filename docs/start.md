@@ -77,9 +77,9 @@ agents check all of it once, after the last part.
 Claude begins the next one right after it. What has to wait, such as for an answer from somebody else, is a stage too: once
 it can go on, type `/orchestra:start`, which finds what comes next.
 
-**A review** of something you have, such as a program or a manual, gives you a list of what is wrong, the weightiest first,
-and what was not read. Nothing is changed before you say so. Of a very large project Claude first asks which areas matter
-most.
+**A review** of something you have, such as a program or a manual, gives you a list of what is wrong, the weightiest first. It
+covers all that you name, tests and documents too, with as many agents as that takes. Nothing is changed before you say so.
+Where a project is very large and you did not ask for all of it, Claude first asks whether all of it is to be read.
 
 ## How thoroughly it is checked
 
@@ -136,10 +136,12 @@ without you, as long as this computer stays awake and the conversation stays ope
   afterwards.
 - **Requests for permission** are refused and listed. Only where the settings of an organization keep orchestra from
   answering them do they wait for you.
+- **Your five-hour limit** ends a turn wherever it is. The work goes on by itself a few minutes after the reset.
 - **You count as away until you press I'm back,** whatever you write, and also when the work has ended.
 
-The button acts at once. `/orchestra:away` and `/orchestra:back` do the same, but wait while Claude is working. Orchestra
-starts nothing at a set hour; Claude Code's own [scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks) do.
+The button acts at once. `/orchestra:away` and `/orchestra:back` do the same, but wait while Claude is working. What you type
+behind either goes to Claude. Orchestra starts nothing at an hour you set; Claude Code's own
+[scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks) do.
 
 To hear on your phone when nothing goes on without you, use Claude Code's
 [messages to your phone](https://code.claude.com/docs/en/remote-control#mobile-push-notifications). The answer to the button
@@ -167,9 +169,9 @@ place there, [write the new one into the work](state.md#the-projects-folder-was-
 
 **With another Claude account** the work stays yours:
 
-1. Type `/orchestra:stop finish`. Agents that run finish, and nothing new begins. The answer says whether you can change now;
-   where an agent still ran, type the same once more to learn it. While Claude is working, write "finish this step, I want to
-   change the account" instead, since a command waits.
+1. Type `/orchestra:stop finish`. Agents that run finish, and nothing new begins. The answer says whether you can change now,
+   and where an agent still ran, a notice and Claude tell you once it has ended. While Claude is working, write "finish this
+   step, I want to change the account" instead, since a command waits.
 2. In the desktop app choose **Log out** in the app's menu and sign in anew. In a terminal type `/login`.
 3. Type `/orchestra:start`, in the app in a new conversation in the same folder.
 

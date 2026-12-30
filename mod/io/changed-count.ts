@@ -6,7 +6,7 @@ import type { Work } from '../core/work.ts'
 import { ask } from './git.ts'
 
 /** What changed between two commits, or `null` where Git does not know one of them. */
-async function countChanges($: EngineInterface, folder: string, from: string | null, to: string): Promise<Changes | null> {
+export async function countChanges($: EngineInterface, folder: string, from: string | null, to: string): Promise<Changes | null> {
   if (from === null) return null
   // A moved file is told as one whatever the person set for git's own output.
   const printed = await ask($, folder, ['diff', '--numstat', '-z', '--find-renames', from, to])

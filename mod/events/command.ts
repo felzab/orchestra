@@ -1,11 +1,13 @@
 // The command pages a person types. The program answers `status`, `stop`, `away` and `back`; the others go to Claude.
 import type { CommandRunInput, EngineInterface } from 'claude-code'
 import type { Answer } from '../core/types.ts'
+import { orFault } from '../io/fault.ts'
 import { setOffered } from '../io/offered.ts'
 import { comeBack, leave } from '../ops/away.ts'
 import { status } from '../ops/status.ts'
 import { stop } from '../ops/stop.ts'
 import { commandTexts } from '../text/command.ts'
+import { noteWords } from './answers.ts'
 
 /** As a program at a shell ends: 1 where it could not do it, and 2 where it was called wrongly. */
 export interface Ended {
@@ -33,8 +35,9 @@ export async function answerCommand($: EngineInterface, { command, args, origin 
     return endedBy(await stop($, word === 'finish'))
   }
   if (command === 'orchestra:status') return endedBy(await status($))
-  if (word !== '') return { text: commandTexts.noWords(command), exitCode: 2 }
-  return endedBy(await (command === 'orchestra:away' ? leave($) : comeBack($)))
+  // Such a command raises no `prompt.submit`, at which the person's words are written down.
+  if (word !== '') await orFault($, { event: 'command.run' }, () => noteWords($, { text: word, origin, wait: false }))
+  return endedBy(await (command === 'orchestra:away' ? leave($, undefined, word) : comeBack($, undefined, word)))
 }
 
 const endedBy = ({ isDone, text }: Answer): Ended => ({ text, exitCode: isDone ? 0 : 1 })

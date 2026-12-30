@@ -3,12 +3,12 @@ import type { EngineInterface } from 'claude-code'
 import { type Due, isAtWish, looksAtWish, reportsOf, spanOfCheck } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
-import type { Work } from '../core/work.ts'
+import { changeLastLooks, type Work } from '../core/work.ts'
 import { hasEnded } from '../io/agents.ts'
 import { findWaitingPage } from '../io/asked.ts'
-import { sayEnding } from '../io/branches.ts'
+import { sayEnding, sayReturn, seeBranch } from '../io/branches.ts'
 import { readUnchecked, type Unchecked } from '../io/changed-count.ts'
-import { callInPlace, callToCheck, isToBeReplaced, sayLook } from '../io/check-call.ts'
+import { callForAll, callInPlace, callToCheck, isToBeReplaced, sayLook } from '../io/check-call.ts'
 import { commitAt, looseFiles } from '../io/git.ts'
 import { settleLooks } from '../io/looks.ts'
 import { removeCopies } from '../io/remove-tree.ts'
@@ -62,16 +62,29 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
   if (ofStage !== undefined && endsWork !== undefined && ofStage !== held?.name) return dropStage($, ofStage)
   if (held === null) return refuse(endTexts.noWork)
   const work = await settleLooks($, held)
-  const isGivenUp = endsWork !== undefined
+  const isByTheirWords = endsWork !== undefined
   const isChecking = (await $.agent.list()).some(({ type, status }) => type === checkType && !hasEnded(status))
   if (isChecking) return refuse(endTexts.stillChecking)
   const unchecked = await readUnchecked($, work)
-  if (!isGivenUp && work.kind === 'build') {
+  if (!isByTheirWords && work.kind === 'build') {
     const bar =
-      unchecked.due === null
+      (await sayReturn($, work)) ??
+      (unchecked.due === null
         ? await whyUngated($, work, await commitAt($, work.folder, 'HEAD'))
-        : await sayDue($, work, unchecked.due, unchecked)
+        : await sayDue($, work, unchecked.due, unchecked))
     if (bar !== null) return refuse(bar)
+  }
+
+  const [page, questions] = await Promise.all([findWaitingPage($, work.name), findOpenQuestions($, work.name)])
+  const waiting = [...(page === null ? [] : [endTexts.page(page.title, page.at)]), ...questions.flatMap(({ question }) => question ?? [])]
+
+  const left = work.checks.flatMap(({ agentId, looks }) => {
+    const files = looks.at(-1)?.notOpened ?? null
+    return files === null ? [] : [checkTexts.notOpened(agentId, files)]
+  })
+  if (!isByTheirWords && left.length > 0) {
+    await changeWork($, work.name, ({ checks }) => ({ checks: changeLastLooks(checks, () => true, { notOpened: null }) }))
+    return refuse(checkTexts.leftUnread(left))
   }
 
   // Before the end is recorded: a call that was cut off here is made good by the next one, which finds the work open.
@@ -81,14 +94,12 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
     words === undefined ? null : (await maskWords($, words)).text
   const fields = {
     endedAt: await readTime($),
-    isGivenUp,
+    branch: await seeBranch($, work),
     nextStage: await kept(nextStage),
-    leftToDo: await kept(leftToDo),
+    // No later start would name what they have not answered.
+    leftToDo: await kept(waiting.length === 0 ? leftToDo : [leftToDo ?? '', endTexts.unanswered(waiting)].join(' ').trim()),
   }
   if ((await changeWork($, work.name, () => fields)) === null) return refuse(endTexts.takenOver)
-
-  const [page, questions] = await Promise.all([findWaitingPage($, work.name), findOpenQuestions($, work.name)])
-  const waiting = [...(page === null ? [] : [endTexts.page(page.title, page.at)]), ...questions.flatMap(({ question }) => question ?? [])]
 
   const week = await readWeek($)
   const said = [
@@ -99,7 +110,7 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
     // Below the share it began with stands another week.
     week.kind === 'read' && work.weekAt !== null && week.percent >= work.weekAt ? endTexts.ofWeek(week.percent - work.weekAt) : null,
     ...copies,
-    work.kind === 'build' ? await sayEnding($, work, isGivenUp) : null,
+    work.kind === 'build' ? await sayEnding($, work, isByTheirWords) : null,
     nextStage === undefined ? null : endTexts.stage(work.name),
   ]
   return { isDone: true, text: said.filter((one) => one !== null).join('\n') }
@@ -118,7 +129,7 @@ async function dropStage($: EngineInterface, name: string): Promise<Answer> {
 async function sayDue($: EngineInterface, work: Work, due: Due, { since }: Unchecked): Promise<string> {
   switch (due.kind) {
     case 'all':
-      return checkTexts.notChecked(await callToCheck($, work, due.from))
+      return checkTexts.notChecked(await callForAll($, work, due.from))
     case 'part':
       return checkTexts.partNotChecked(await callToCheck($, work, due.from, [checkTexts.furtherPart]))
     case 'beside':

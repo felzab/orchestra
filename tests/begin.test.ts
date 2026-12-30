@@ -6,7 +6,7 @@ import { readSettings } from '../mod/io/settings.ts'
 import { noteCleared } from '../mod/io/store.ts'
 import { begin, type BeginInput } from '../mod/ops/begin.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, withWorks, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, recordPath, withWorks, workRecord } from './caller.ts'
 import { now } from './engine.ts'
 
 const ago = (minutes: number): string => new Date(now - minutes * 60_000).toISOString()
@@ -28,7 +28,13 @@ test('a work that waits is named with the file of the answers, and of several no
   expect(await two.say()).toBe(workTexts.severalWait(['till', 'shop']))
   expect(await two.say({ work: 'shop' })).toContain('The work "shop" waits here')
   expect(await begin(two.$, { work: 'old' })).toEqual({ isDone: false, text: workTexts.notWaiting('old', ['till', 'shop']) })
-  expect(await folder([]).say()).toBe(workTexts.noneWaits)
+  expect(await folder([]).say()).toBe(`${workTexts.noneWaits}\n${workTexts.figures(null)}`)
+})
+
+test('a work that is taken up names the files that lie in no commit', async () => {
+  const { files, say } = folder([{ conversations: ['another'], workedAt: ago(9) }])
+  files.set('/shop/till.ts', 'half')
+  expect((await say()).split('\n')).toContain(workTexts.leftLoose(['till.ts']))
 })
 
 test('whoever takes up a work whose page waits for the person is told so, to ask none of it anew', async () => {
@@ -43,12 +49,23 @@ test('a check that was cut off is said, and one that still runs is not', async (
   expect(await say()).toContain('was cut off before it answered')
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'running' })
   expect(await say()).not.toContain('was cut off')
+  // Somebody went out in its place and has answered.
+  const later = checkRecord({ agentId: 'a2', looks: [lookRecord({ askedAt: ago(-1), answeredAt: ago(-2) })] })
+  expect(await folder([{ checks: [checkRecord({ looks }), later] }]).say()).not.toContain('was cut off')
+  // The first look answered, and the one at the correction did not.
+  const again = [lookRecord(), lookRecord({ askedAt: ago(-1), answeredAt: null, status: null })]
+  expect(await folder([{ checks: [checkRecord({ looks: again })] }]).say()).toContain('was cut off')
 })
 
 test('it asks where another conversation worked in the last five minutes, and says it in a sentence where that is longer ago', async () => {
   const near = folder([{ ...other, workedAt: ago(4) }])
   expect(await near.say()).toContain(workTexts.atWork(workRecord(other), false))
   expect(await near.say({ new: true })).toContain(workTexts.atWork(workRecord(other), true))
+  // Nobody is at work on one that they stopped, or that gave way to another work.
+  for (const change of [{ stoppedAt: ago(1) }, { gaveWayTo: 'till' }]) {
+    const said = await folder([{ ...other, ...change, workedAt: ago(1) }]).say()
+    expect([said.includes('Ask before'), said.includes('was last worked on in')]).toEqual([false, true])
+  }
   const far = { ...other, workedAt: ago(6) }
   expect(await folder([far]).say()).toContain(workTexts.lastWorkedOn(workRecord(far)))
   const beside = await folder([far]).say({ new: true })
@@ -61,8 +78,11 @@ test('nothing is asked about the conversation that was cleared in this window', 
   expect(await say()).not.toContain('Ask before')
 })
 
-test('the work that is open in this conversation takes a new wish in', async () => {
+test('the work that is open in this conversation takes a new wish in, and one that gave way only waits', async () => {
   expect(await folder([{ conversations: ['another', me] }]).say({ new: true })).toContain(workTexts.isOpenHere('shop'))
+  const said = await folder([{ gaveWayTo: 'till' }]).say({ new: true })
+  expect([said.includes(workTexts.isOpenHere('shop')), said.includes(workTexts.goesOnWaiting(['shop']))]).toEqual([false, true])
+  expect(said).not.toContain('worked on in')
 })
 
 test('what an ended work left for the person is said once, whichever conversation asks', async () => {
@@ -79,20 +99,22 @@ test('the next stage of an ended work is named in each start until it begins', a
   }
 })
 
-test('a new work hears of files in no commit and of the level that the person set, and gets the times', async () => {
+test('a new work, and a bare start where nothing waits, hear of files in no commit and of the level that the person set, and get the times', async () => {
   const settings = { [`${data}/my-settings.json`]: '{"thoroughness":"thorough"}' }
   const { files, say } = folder([], settings)
   files.set('/shop/draft.txt', 'mine')
-  const said = await say({ new: true })
-  for (const part of [workTexts.loose(['draft.txt']), workTexts.levelSet('thorough'), workTexts.figures(null)]) {
-    expect(said).toContain(part)
+  for (const said of [await say({ new: true }), await say()]) {
+    for (const part of [workTexts.loose(['draft.txt']), workTexts.levelSet('thorough'), workTexts.figures(null)]) {
+      expect(said).toContain(part)
+    }
   }
+  expect(await folder([{ endedAt: ago(9), nextStage: 'The letters.' }]).say()).not.toContain(workTexts.figures(null))
 })
 
 test('a folder that was renamed finds its work, and one whose folder stands is not named', async () => {
   const gone = { name: 'till', folder: '/gone' }
   expect(await folder([gone]).say()).toContain(workTexts.folderGone(workRecord(gone), answersOf('till')))
-  expect(await folder([{ name: 'till', folder: '/plugin' }]).say()).toBe(workTexts.noneWaits)
+  expect(await folder([{ name: 'till', folder: '/plugin' }]).say()).not.toContain('/plugin')
 })
 
 test('a script that typed the start is told that nobody can answer', async () => {
@@ -117,11 +139,13 @@ test('the plan gives the share of a week, and without it nothing is said of one'
 })
 
 test('a folder without Git history has the yes to it asked before a new work, and not for one that goes on', async () => {
-  const { $, made } = inProject(makeCaller({ work: { conversations: ['another'] } }))
+  const { $, made, files } = inProject(makeCaller({ work: { conversations: ['another'] } }))
   made.run('/shop', ['update-ref', '-d', 'refs/heads/main', made.commitOf('main') ?? ''])
   const words = await wordGitSetUp($, '/shop')
   expect((await begin($, { new: true })).text).toContain(words)
   expect((await begin($, {})).text).not.toContain(words)
+  files.delete(recordPath)
+  expect((await begin($, {})).text).toContain(words)
 })
 
 test('a new work hears what in the two files of settings does not count', async () => {

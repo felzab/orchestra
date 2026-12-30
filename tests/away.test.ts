@@ -187,7 +187,54 @@ test('while they are away no dialog opens, and what Claude asks is put to them a
   const opened = { result: { answers: { 'Which colour?': 'Red' } } } as unknown as Awaited<ReturnType<typeof takeDialog>>
   expect(await takeDialog($, ask, () => Promise.resolve(opened), 'engine')).toEqual(opened)
   await leave($)
-  expect((await comeBack($)).text).toBe(`${awayTexts.back}\n\n${page}`)
+  expect((await comeBack($)).text).toBe([awayTexts.back, page, awayTexts.nothingRuns].join('\n\n'))
+})
+
+test('whoever is back while nothing goes on without a message of theirs reads that', async () => {
+  const stand = { share: 81, stop: 80, resetsAt: inHours(5), continueAfterReset: false, untilReset: 5 * 3_600_000 }
+  const cases: readonly (readonly [string, Given, string | null])[] = [
+    ['nothing runs', {}, awayTexts.nothingRuns],
+    ['the week holds it', { week: 81 }, weekTexts.phone('shop', stand)],
+    ['it has ended', { work: { endedAt: since } }, null],
+    ['they stopped it', { work: { stoppedAt: since } }, null],
+  ]
+  for (const [what, { work, ...given }, line] of cases) {
+    const { $ } = sit({ ...given, work: { awaySince: since, ...work } })
+    expect([what, (await comeBack($)).text]).toEqual([what, [awayTexts.back, ...(line === null ? [] : [line])].join('\n\n')])
+  }
+  const busy = sit({ work: { awaySince: since } })
+  busy.agents.push({ id: 'a1', type: 'Explore', status: 'running' })
+  expect((await comeBack(busy.$)).text).toBe(awayTexts.back)
+  expect((await comeBack(sit({ work: { awaySince: since } }).$, pressed(true))).text).toBe(awayTexts.back)
+})
+
+test('what they type behind the command begins a turn as their own words, whatever else holds the work', async () => {
+  const words = 'Take blue.'
+  const told = awayTexts.typed(words)
+  const sent = async (given: Given, run: typeof leave, change: (engine: ReturnType<typeof sit>) => void = () => undefined) => {
+    const engine = sit(given)
+    change(engine)
+    const { text } = await run(engine.$, undefined, words)
+    await settle(engine.$)
+    return { text, submitted: engine.submitted, held: engine.state.get('waitsForPerson') }
+  }
+  expect((await sent({ work: {} }, leave)).submitted).toEqual([`${opening} ${awayTexts.hasLeft} ${awayTexts.alone} ${told}`])
+  const isBusy = ({ agents }: ReturnType<typeof sit>) => void agents.push({ id: 'a1', type: 'Explore', status: 'running' })
+  for (const [given, change] of [[{ work: {} }, isBusy], [{ work: { stoppedAt: since } }, undefined], [{ work: {}, week: 81 }, undefined]] as const) {
+    expect((await sent(given, leave, change)).submitted).toEqual([`${opening} ${awayTexts.hasLeft} ${told}`])
+  }
+  const back = await sent({ work: { awaySince: since } }, comeBack, ({ state }) => void state.set('waitsForPerson', 81))
+  expect(back).toEqual({ text: awayTexts.back, submitted: [`${opening} ${awayTexts.isBack}\n${told}`], held: null })
+  expect(await sent({ work: {} }, comeBack)).toMatchObject({ text: awayTexts.notAway, submitted: [`${opening} ${told}`] })
+  // Behind the questions that waited, and without a work nobody takes the words for read.
+  const asked = sit({ work: { awaySince: since } })
+  await takeDialog(asked.$, ask, neverOpens, 'engine')
+  await comeBack(asked.$, undefined, words)
+  await settle(asked.$)
+  expect([asked.submitted.length, asked.submitted[0]?.includes('Which colour?'), asked.submitted[0]?.endsWith(told)]).toEqual([1, true, true])
+  for (const run of [leave, comeBack]) {
+    expect(await sent({}, run)).toMatchObject({ text: `${awayTexts.noWork} ${awayTexts.unread}`, submitted: [] })
+  }
 })
 
 test('a dialog whose questions cannot be written down does not open either', async () => {
@@ -238,7 +285,7 @@ test('the absence outlasts the end of the work, and a file that cannot be read k
   const $ = standIn(broken.$, {
     fs: { read: (path: string) => (path === refusedPath ? Promise.reject(new Error('failed: EACCES')) : read(path)) },
   })
-  expect((await comeBack($)).text).toBe(awayTexts.back)
+  expect((await comeBack($)).text).toBe(`${awayTexts.back}\n\n${awayTexts.nothingRuns}`)
   expect([broken.record().awaySince, shownIn(broken).length]).toEqual([null, 1])
 })
 
@@ -254,6 +301,17 @@ test('at the end of a turn a work that lies still is taken up once, and then the
   await tellNothingRuns($, ended)
   await settle($)
   expect(submitted.length).toBe(2)
+})
+
+test('where Claude Code drops the prompt that goes on for them, their phone says that the work waits', async () => {
+  const dropped = { prompt: { submit: () => Promise.resolve({ drop: 'the session was stopped' }) } }
+  const turn = sit({ work: { awaySince: since } })
+  await tellNothingRuns(standIn(turn.$, dropped), ended)
+  await settle(turn.$)
+  const typed = sit({ work: {} })
+  await leave(standIn(typed.$, dropped))
+  await settle(typed.$)
+  for (const { notices } of [turn, typed]) expect(notices).toEqual([`PushNotification: ${awayTexts.waits('shop', 0)}`])
 })
 
 test('their phone says why nothing goes on', async () => {

@@ -1,5 +1,5 @@
 // What the program says of the check of a work: one conversation builds it, and fresh agents look at it.
-import { errandLines, linesOfOwnSize, placeLine } from '../core/check.ts'
+import { errandLines, linesOfLargeCheck, linesOfOwnSize, placeLine } from '../core/check.ts'
 
 /** The line behind the prompt by which one harm alone is given. */
 const harmLine = `${errandLines.harm} `
@@ -10,13 +10,18 @@ const ofOwnSize = `Where the wish changes more than about ${String(linesOfOwnSiz
 export const checkTexts = {
   // The call and its order
   description: 'Check the finished work',
-  /** The order of whoever checks. How it is done stands in agents/check.md. `from` is `null` without Git. */
-  order: (answers: string, from: string | null): string =>
+  /**
+   * The order of whoever checks. How it is done stands in agents/check.md. `from` is `null` without Git, and left out for a
+   * review, before which nothing was changed.
+   */
+  order: (answers: string, from?: string | null): string =>
     [
       `What the person asked for and answered, in their own words, a line each: ${answers}`,
-      from === null
-        ? 'The result is in no commit of Git.'
-        : `The state before: commit ${from}. The state to check is the commit your copy stands on.`,
+      ...(from === undefined
+        ? []
+        : from === null
+          ? ['The result is in no commit of Git.']
+          : [`The state before: commit ${from}. The state to check is the commit your copy stands on.`]),
     ].join('\n'),
   /** Behind it for what was built after a check, whose commit is the state before. What a later part breaks is mostly what stood before it. */
   furtherPart: 'What stood before was checked. Read first what came since, and then try whether each thing they asked for before still works.',
@@ -29,6 +34,8 @@ export const checkTexts = {
 
   /** `call` is the `Agent` call as it stands. */
   makeCall: (call: string): string => `Once all is built and committed, make this call as it stands:\n${call}`,
+  callForReview: (call: string): string =>
+    `For a review, make this call at once, for each share its own, with where that stands behind its prompt:\n${call}`,
   isChecking:
     'An agent checks the work now and sees nothing of what comes after it went out. Once it has answered, end says what is still to be checked.',
   /** Somebody who knows the work looks at a wish. */
@@ -43,12 +50,27 @@ export const checkTexts = {
     `Whoever checks a work gets a copy of the project. Make this call in its place:\n${call}`,
   nothingToCheck:
     'This check has nothing to look at, since no commit changed anything. Commit the result, or write behind the prompt where it stands, and make the same call again.',
+  /** Where nobody was sent to read how a large work is made. `call` is the one that sends somebody. */
+  unread: (call: string): string =>
+    `More than ${linesOfLargeCheck.toLocaleString('en')} lines are to be checked, and nobody has read how they are made. First make the call below, alone, and wait for its answer. ` +
+    'Correct what of it is true, by section 5 of the start page, and commit. ' +
+    'Then make your own call again, the one for all of the work with one more line behind its prompt, "Two things kept here: " and two things the work stores. ' +
+    `Where most of these lines are data or were written by a program, make your own call again at once, and it goes out.\n${call}`,
   rests: (agentId: string, call: string): string =>
     `The message was not sent, since a fresh agent is to look in the place of ${agentId}. Make this call, which holds your message:\n${call}`,
   /** Behind it for one that had one harm alone. */
   sameHarm: `Put the line "${harmLine}" of its first call behind the prompt.`,
 
+  /** Beside an answer, for `files` that nobody has read, or where it does not say it: `files` is empty then. */
+  notOpened: (agentId: string, files: string): string =>
+    (files === ''
+      ? `The answer of ${agentId} does not say which files of its share it left unopened: ask it by one message, and have those read too.`
+      : `${agentId} did not open these files of its share: ${files}. Have them read, by one message to it or by a new agent with them behind its prompt.`) +
+    ' Do so before the work ends or you give the answer. Only what the person agreed to leave out stays unread, and you name it to them.',
+
   // Why `end` keeps a work open
+  /** `left` holds a `notOpened` for each agent. */
+  leftUnread: (left: readonly string[]): string => `${left.join('\n')}\nThen call end again. It holds for this once.`,
   notChecked: (call: string): string =>
     'Nobody has checked this work since the last wish. Commit what you built, make this call as it stands, correct what it finds, and call end again. ' +
     `Where the person says that the work ends here without a check, give their words in endsWork.\n${call}`,

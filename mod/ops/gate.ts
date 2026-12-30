@@ -73,6 +73,13 @@ async function commandOf($: EngineInterface, work: Work): Promise<string | Answe
   return project.wrong.length > 0 ? refuse(project.wrong.join('\n')) : { isDone: true, text: gateTexts.notSet }
 }
 
+/** That the person has not said yes to the project's own check yet, or `null`. Once they are away nobody can ask them. */
+export async function sayUnasked($: EngineInterface, work: Work): Promise<string | null> {
+  const command = await commandOf($, work)
+  if (typeof command !== 'string' || work.awaySince !== null) return null
+  return (await answerTo($, work.folder, command)).kind === 'unasked' ? gateTexts.notAsked(command) : null
+}
+
 /**
  * Why the project's own check still has to run on this commit, in a sentence that says what to do, or `null` where it passed
  * there and where the project has none.

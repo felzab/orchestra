@@ -71,7 +71,7 @@ case $2 in
     expect 0 node "$claude" plugin marketplace add "$folder/source" </dev/null
     expect 0 node "$claude" plugin install orchestra@orchestra </dev/null
     # Only the mod ends a run with 2.
-    expect 2 node "$claude" -p '/orchestra:away now' </dev/null
+    expect 2 node "$claude" -p '/orchestra:stop now' </dev/null
     ;;
   work) expect 0 node "$here/work-test.ts" "$folder" ;;
 esac

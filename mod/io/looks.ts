@@ -1,10 +1,13 @@
 // Which looks at a work are answered, by Claude Code's own list of its agents.
 import type { EngineInterface } from 'claude-code'
-import { changeLastLooks, type Look, type Work } from '../core/work.ts'
+import { notOpenedIn } from '../core/check.ts'
+import { changeLastLooks, type Check, type Look, reportFile, type Work } from '../core/work.ts'
+import { checkTexts } from '../text/check.ts'
 import { hasEnded } from './agents.ts'
 import { git } from './git.ts'
 import { readTime } from './scope.ts'
-import { changeWork } from './store.ts'
+import { changeWork, readText, workFolder } from './store.ts'
+import { tellModel } from './tell-model.ts'
 
 /** The agents that have answered in this process. */
 const answered = new Set<string>()
@@ -20,6 +23,8 @@ export function noteAnswer(agentId: string): void {
  *
  * A look that was asked for before the last wish says nothing of that, but all it looked at needs nobody any more: `from` moves
  * to its commit.
+ *
+ * What the answer names as not opened is kept in the look, and Claude is told of it, so that somebody reads that too.
  */
 export async function settleLooks($: EngineInterface, work: Work): Promise<Work> {
   const open = work.checks.filter(({ looks }) => isOpen(looks.at(-1)))
@@ -33,11 +38,29 @@ export async function settleLooks($: EngineInterface, work: Work): Promise<Work>
   const answeredAt = await readTime($)
   const isEnded = (id: string, last: Look): boolean => isOpen(last) && ended.some(({ agentId }) => agentId === id)
   const from = await findFrom($, work, ended)
+  const left = new Map<string, string | null>()
+  for (const check of ended) left.set(check.agentId, await findNotOpened($, work, check))
   const written = await changeWork($, work.name, ({ checks }) => ({
     ...(from === work.from ? {} : { from }),
-    checks: changeLastLooks(checks, isEnded, { answeredAt }),
+    checks: ended.reduce<Work['checks']>(
+      (all, { agentId }) =>
+        changeLastLooks(all, (id, last) => id === agentId && isEnded(id, last), { answeredAt, notOpened: left.get(agentId) ?? null }),
+      checks,
+    ),
   }))
+  for (const [agentId, files] of left) if (files !== null) await tellModel($, checkTexts.notOpened(agentId, files))
   return written ?? work
+}
+
+/**
+ * What an agent left unopened, by the last line of its answer. Whoever had left nothing before may answer a further message
+ * without that line.
+ */
+async function findNotOpened($: EngineInterface, { name }: Work, { agentId, errand, looks }: Check): Promise<string | null> {
+  if (errand === 'harm') return null
+  const report = await readText($, reportFile(await workFolder($, name), agentId, looks.length))
+  const files = notOpenedIn(report.kind === 'found' ? report.value : '')
+  return files === '' && looks.length > 1 && looks.at(-2)?.notOpened === null ? null : files
 }
 
 /** The commit behind which nobody has looked at all of the work, once these checks have ended. */

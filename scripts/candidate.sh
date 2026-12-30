@@ -55,7 +55,7 @@ cd "$folder/work"
 # Only the mod ends a run with 2. Without it the text reaches a model as a prompt, which ends with 0 or 1. What the run
 # prints is kept back, since the answer to a wrong word reads like a failure.
 code=0
-said=$("${claude[@]}" -p '/orchestra:away now' --model haiku </dev/null 2>&1) || code=$?
+said=$("${claude[@]}" -p '/orchestra:stop now' --model haiku </dev/null 2>&1) || code=$?
 if [ "$code" -eq 2 ]; then
   echo "orchestra's mod loaded"
   exit 0

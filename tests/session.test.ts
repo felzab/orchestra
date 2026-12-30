@@ -2,10 +2,11 @@
 import type { SessionCompactInput, SessionLoadInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
+import { takePrompt } from '../mod/events/prompt.ts'
 import { beginTurn, keepWork, nameFiles, noteWorking, takeUp } from '../mod/events/session.ts'
 import { wasClearedHere } from '../mod/io/store.ts'
 import { sessionTexts, workTexts } from '../mod/text/work.ts'
-import { checkRecord, data, lookRecord, makeCaller, me, pageThatWaits, shownIn } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, shownIn } from './caller.ts'
 import { now } from './engine.ts'
 
 const taken: Partial<Work> = { conversations: [me, 'another'], title: 'the till' }
@@ -65,9 +66,19 @@ test('once another conversation has the work, this one says so a single time and
   expect(agents.map(({ status }) => status)).toEqual(['killed', 'running', 'idle', 'running'])
 })
 
+test('a work whose folder went to another one is told so once, and what they wrote meanwhile waits for the next `open`', async () => {
+  const { $, logged, state } = makeCaller({ work: { gaveWayTo: 'till' } })
+  const typed = { text: 'Yes, blue.', wait: false, origin: { kind: 'composer' } } as const
+  await takePrompt($, typed)
+  await takePrompt($, typed)
+  expect(shownIn({ logged })).toEqual([sessionTexts.gaveWay('shop', 'till', 0)])
+  expect(state.get('saidBefore')).toMatchObject([{ words: 'Yes, blue.' }, { words: 'Yes, blue.' }])
+})
+
 test('a turn of the conversation that holds the work says nothing, and writes down which looks are answered', async () => {
   const { $, agents, logged, appended, record } = makeCaller({
     work: { checks: [checkRecord({ looks: [lookRecord({ answeredAt: null })] })] },
+    files: { [`${data}/works/shop/reports/a1.1.md`]: 'All is well.\n\nNot opened: none\n' },
   })
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'completed' })
   await beginTurn($)
@@ -85,6 +96,13 @@ test('the time of the last call is written at most once a minute, and by nobody 
     await noteWorking($)
     expect([record().workedAt === minute(0), steps.length > 0]).toEqual([isWritten, isWritten])
   }
+})
+
+test('with the time of the last call the branch is kept on which the work is built', async () => {
+  const { $, made, record } = inProject(makeCaller({ now: now + 60_000, work: { stoodOn: 'main' } }))
+  made.run('/shop', ['switch', '-c', 'feature/till'])
+  await noteWorking($)
+  expect(record().branch).toBe('feature/till')
 })
 
 test('behind a compaction Claude is told where the words of the work stand, and which page waits for the person', async () => {
