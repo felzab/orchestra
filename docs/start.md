@@ -134,8 +134,8 @@ without you, as long as this computer stays awake and the conversation stays ope
 
 - **Questions** are kept for you. Where it can be undone, Claude builds on by what it recommends and names that to you
   afterwards.
-- **Requests for permission** are refused and listed. Only where the settings of an organization keep orchestra from
-  answering them do they wait for you.
+- **Requests for permission** are refused and listed. With a Team or Enterprise account, or where an organization manages
+  Claude Code, they may wait for you instead. The answer to the button says so.
 - **Your five-hour limit** ends a turn wherever it is. The work goes on by itself a few minutes after the reset.
 - **You count as away until you press I'm back,** whatever you write, and also when the work has ended.
 
@@ -144,8 +144,8 @@ behind either goes to Claude. Orchestra starts nothing at an hour you set; Claud
 [scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks) do.
 
 To hear on your phone when nothing goes on without you, use Claude Code's
-[messages to your phone](https://code.claude.com/docs/en/remote-control#mobile-push-notifications). The answer to the button
-says how to switch them on where you work.
+[messages to your phone](https://code.claude.com/docs/en/remote-control#mobile-push-notifications). The first time you leave
+during a work, the answer to the button says how to switch them on where you work.
 
 ## After the closing message
 
@@ -158,10 +158,10 @@ what, and it does so with Git.
 there. Where several works wait, it asks which one. For something new, type your wish behind the command.
 
 **One conversation at a time** works on a work: the one in which you last typed `/orchestra:start`. Where Claude is still at
-work in another one, you are asked first. For a second work at the same time, give it a folder of its own: switch on
-**Worktree** in the app, or start `claude --worktree <name>` in a terminal. If that work cannot go in with your other files
-from there, Claude gives you one sentence to write in the first folder. Write it there before you close the second
-conversation.
+work in another one, you are asked first. A new work begun in the same folder stops the one that is under way there, and
+nothing it saved is lost. For a second work at the same time, give it a folder of its own: switch on **Worktree** in the app,
+or start `claude --worktree <name>` in a terminal. If that work cannot go in with your other files from there, Claude gives
+you one sentence to write in the first folder. Write it there before you close the second conversation.
 
 **On another computer** a work is not there by itself. Copy two folders to the same places there: your project's, and
 the work's own in `works`, [where orchestra keeps its files](state.md#where-the-files-are). If the project lies in another
