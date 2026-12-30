@@ -1,5 +1,6 @@
 // The page's database, and what the person sees of it at one device and at another. scripts/page-test.ts runs `drafts` first,
-// `reloaded` in the same browser and `elsewhere` in another, each with what the one before left in the database.
+// `reloaded` in the same browser and `elsewhere` in another, each with what the one before left in the database. On the round
+// behind it runs `goesOn` and `isOver`, and behind `copies` on that of a local file `goesOnHere`.
 
 /** `window.claude.use` waits in `asked` for what a part answers. */
 async function give(name, value) {
@@ -9,32 +10,36 @@ async function give(name, value) {
 
 /**
  * The database as claude.ai gives it to a page: a listener first gets the browser's own copy, then what the server holds,
- * and then each change, its own writes at once and before they are confirmed. A part changes `set`, and calls `answer`.
+ * and then each change, its own writes at once and before they are confirmed. A part changes `set`, calls `answer`,
+ * and names in `late` a collection that has none yet.
  */
 function makeDatabase() {
   const listeners = []
-  const database = { copy: {}, writes: [], set: async () => {}, isAnswered: false }
-  const docsIn = (collection, all, pending) =>
-    Object.entries(all)
+  const database = { copy: {}, writes: [], set: async () => {}, isAnswered: false, late: '' }
+  const docsIn = (collection, all) =>
+    [...all]
       .filter(([path]) => path.startsWith(`${collection}/`))
-      .map(([path, data]) => ({ id: path.slice(collection.length + 1), exists: true, data: () => structuredClone(data), metadata: { hasPendingWrites: path === pending } }))
-  const tell = (pending) => {
-    for (const { collection, next } of listeners) next({ docs: docsIn(collection, Object.fromEntries(documents), pending), metadata: { fromCache: false } })
+      .map(([path, data]) => ({ id: path.slice(collection.length + 1), data: () => structuredClone(data) }))
+  const tell = (all = documents) => {
+    for (const { collection, next } of listeners) if (collection !== database.late) next({ docs: docsIn(collection, all), metadata: { fromCache: false } })
   }
   const doc = (path) => ({
     set: async (data) => {
       if (JSON.stringify(data) !== JSON.stringify(data, (_, value) => value ?? null)) throw new Error('invalid_argument')
       database.writes.push(path)
-      await database.set(path)
-      documents.set(path, structuredClone(data))
-      tell(path)
-      tell()
+      tell(new Map(documents).set(path, data))
+      try {
+        await database.set(path)
+        documents.set(path, structuredClone(data))
+      } finally {
+        tell()
+      }
     },
   })
   const collection = (name) => ({
     onSnapshot: (next, end) => {
       listeners.push({ collection: name, next, end })
-      next({ docs: docsIn(name, database.copy), metadata: { fromCache: true } })
+      next({ docs: docsIn(name, Object.entries(database.copy)), metadata: { fromCache: true } })
       if (database.isAnswered) tell()
     },
   })
@@ -157,4 +162,46 @@ async function elsewhere(check) {
   await pauseOver()
   // The note that was taken back was brought back in the opening before, and not kept.
   check('then all answers of the first are there, and nothing is written', [seeMarks(), database.writes], [marks, []])
+}
+
+/** What was marked and not sent goes on into the next round of a page, whose questions are the same. */
+async function goesOn(check, data) {
+  const { marks } = documents.get('seen/marks')
+  const [one, , , four] = data.items.filter(({ options }) => options).map(({ number }) => number)
+  const database = makeDatabase()
+  // Marked before the database has answered, where a note stands from the round before.
+  pickAnswer(one, 'C')
+  await give('comments', { canSendToClaude: async () => 'available' })
+  await give('db', database.api)
+  database.late = `draft-${data.round - 1}`
+  database.answer()
+  await moment()
+  check('before the database has given the round before, nothing of it shows, and nothing can be sent', [seeMarks().filter(([pick]) => pick !== null), tidy(foot().button.textContent)], [[['C', null, null]], wordsOf(data)('copy')])
+  database.late = ''
+  database.answer()
+  await pauseOver()
+  marks[one - 1][0] = 'C'
+  // This browser alone holds that it was brought back.
+  marks[four - 1][1] = 'Taken back'
+  check('then all of it stands on this one too, beside what was marked here since', seeMarks(), marks)
+  const kept = [...documents.keys()].filter((path) => path.startsWith(`draft-${data.round}/`)).length
+  check('and is kept for it', kept, [...documents.keys()].filter((path) => path.startsWith(`draft-${data.round - 1}/`)).length)
+}
+
+/** What was sent is answered, so a later round that asks it again begins anew. */
+async function isOver(check, data) {
+  for (const path of documents.keys()) if (path.startsWith(`draft-${data.round}/`)) documents.delete(path)
+  documents.set(`sent/${data.round - 1}`, { block: '', at: 1 })
+  const database = makeDatabase()
+  await give('db', database.api)
+  database.answer()
+  await pauseOver()
+  check('of a round that was sent nothing shows on the next', [seeMarks().some(([pick]) => pick !== null), database.writes], [false, []])
+}
+
+/** A local file has the browser's storage alone. Opened a second time, it holds what was changed on it since. */
+function goesOnHere(check) {
+  check('what was marked in a local file stands in its next round, and what is taken back there stays so', seeMarks(), documents.get('seen/marks').marks)
+  radioOf(1, 'A').click()
+  documents.set('seen/marks', { marks: seeMarks() })
 }

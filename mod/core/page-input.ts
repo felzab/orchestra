@@ -38,6 +38,9 @@ export interface PageItem {
   readonly exhibits?: readonly Exhibit[]
 }
 
+/** The letter an option bears, by its place. */
+export const letterAt = (index: number): string => String.fromCharCode(65 + index)
+
 export interface PageContent {
   readonly title: string
   readonly language?: string
@@ -164,6 +167,15 @@ export const pageSchema: ToolForm['input'] = {
   additionalProperties: false,
 }
 
+/**
+ * All that an item asks and shows, in one text that is the same for the same item, whatever order its fields came in. What is
+ * recommended stays out: an answer the person gave holds without it.
+ */
+export const wordsOf = (item: PageItem): string =>
+  JSON.stringify({ ...item, recommended: undefined, reason: undefined }, (_, one: unknown) =>
+    one instanceof Object && !Array.isArray(one) ? Object.fromEntries(Object.entries(one).sort()) : one,
+  )
+
 /** Each exhibit of an item with its place in the input, such as `items[0].options[1].exhibits[0]`. */
 export function exhibitsOf(
   item: PageItem,
@@ -195,7 +207,7 @@ function misfitsOf(item: PageItem, at: number): readonly string[] {
   if (!isChoice && item.line === undefined && (item.exhibits ?? []).length === 0) {
     misfits.push(pageInputTexts.nothingShown(place))
   }
-  const answers = isChoice ? options.map((_, index) => String.fromCharCode(65 + index)) : ['fits']
+  const answers = isChoice ? options.map((_, index) => letterAt(index)) : ['fits']
   // Without options nothing could be recommended, and that is said already.
   if (recommended !== undefined && answers.length > 0 && !answers.includes(recommended)) {
     misfits.push(pageInputTexts.recommended(`${place}.recommended`, answers))

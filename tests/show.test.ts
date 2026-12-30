@@ -8,7 +8,7 @@ import type { Work } from '../mod/core/work.ts'
 import { findPage } from '../mod/io/asked.ts'
 import { writePage } from '../mod/io/page-file.ts'
 import { show, showForm } from '../mod/ops/show.ts'
-import { publishTexts as texts, showTexts } from '../mod/text/pages.ts'
+import { answersTexts, publishTexts as texts, showTexts } from '../mod/text/pages.ts'
 import { data, makeCaller } from './caller.ts'
 import { type Calls, loadLimit, standIn } from './engine.ts'
 
@@ -31,6 +31,8 @@ interface Input {
   readonly title?: string
   readonly files?: readonly { readonly path: string }[]
   readonly capabilities?: JsonObject
+  readonly path?: string
+  readonly collection?: string
 }
 
 interface Setting {
@@ -51,8 +53,10 @@ function desk({ work = {}, publishPages = 'always', files = {}, answers = [], ca
   })
   /** Each page of the account by its link. */
   const account: Record<string, Page> = {}
-  /** The answer of `$.tool.check` for the page tools, `null` where there are none, and why a tool refuses, by its name. */
-  const state: { check: JsonObject | null; refused: Record<string, string> } = { check: { decision: 'ask' }, refused: {} }
+  /** The answer of `$.tool.check` for the page tools, `null` where there are none, the one that a rule denies, and why a tool refuses, by its name. */
+  const state: { check: JsonObject | null; denied: string; refused: Record<string, string> } = { check: { decision: 'ask' }, denied: '', refused: {} }
+  /** What lies in the page's database, by the path of each document. */
+  const documents: Record<string, JsonObject> = {}
   /** What was done, in its order. */
   const done: string[] = []
   const left = [...answers]
@@ -64,6 +68,12 @@ function desk({ work = {}, publishPages = 'always', files = {}, answers = [], ca
     read,
     ...(capabilities === undefined ? {} : { capabilities }),
   })
+  /** As recorded: the documents come in a text of their own, one to a line. */
+  const read = (tool: string, { path = '', collection = '' }: Input): readonly string[] => {
+    const found = Object.entries(documents).filter(([own]) => own === path || own.startsWith(`${collection}/`))
+    const lines = found.map(([own, data]) => JSON.stringify(tool === 'db_get' ? data : { id: own.split('/')[1] ?? '', data }))
+    return [JSON.stringify({ exists: lines.length > 0 }), lines.join('\n')]
+  }
   const use = (tool: string, input: Input): JsonObject => {
     const why = state.refused[tool]
     if (why !== undefined) throw new Error(why)
@@ -74,6 +84,8 @@ function desk({ work = {}, publishPages = 'always', files = {}, answers = [], ca
     if (old !== undefined && input.base_version !== `v${String(old.version)}`) throw new Error('base_version is not the live version')
     if (old !== undefined && input.shared_live !== (old.read === 'owner' ? undefined : old.read)) throw new Error('shared_live does not match')
     const path = input.files?.[0]?.path
+    // The real one takes no file from anywhere else (docs/platform.md, D44).
+    if (path !== undefined && !path.startsWith(`${scratchpad}/`)) throw new Error('outside the folders of the session')
     const link = old === undefined ? `https://claude.ai/artifact/${String(Object.keys(account).length + 1)}` : slug
     const capabilities = input.capabilities ?? old?.capabilities
     const page: Page = {
@@ -91,17 +103,18 @@ function desk({ work = {}, publishPages = 'always', files = {}, answers = [], ca
       tool: {
         check: ({ tool }: { readonly tool: string }) => {
           if (!tool.startsWith('mcp__claude-artifacts__')) return Promise.resolve({ decision: 'allow' })
+          if (tool === `mcp__claude-artifacts__${state.denied}`) return Promise.resolve({ decision: 'deny' })
           return state.check === null ? Promise.reject(new Error(`no tool named "${tool}" in this session`)) : Promise.resolve(state.check)
         },
       },
       mcp: {
         call: (_server: string, tool: string, input: Input) => {
           done.push(tool)
-          const answer = (text: string, isError: boolean) => Promise.resolve({ content: [{ type: 'text', text }], isError })
+          const answer = (texts: readonly string[], isError: boolean) => Promise.resolve({ content: texts.map((text) => ({ type: 'text', text })), isError })
           try {
-            return answer(JSON.stringify(use(tool, input)), false)
+            return answer(tool.startsWith('db_') ? read(tool, input) : [JSON.stringify(use(tool, input))], false)
           } catch (error) {
-            return answer((error as Error).message, true)
+            return answer([(error as Error).message], true)
           }
         },
       },
@@ -119,7 +132,12 @@ function desk({ work = {}, publishPages = 'always', files = {}, answers = [], ca
   )
   const ask = (...items: readonly JsonObject[]) => show($, { title: 'The header', items })
   const pages = () => [...engine.files.keys()].filter((path) => /\/works\/shop\/pages\//.test(path))
-  return { ...engine, $, account, state, done, ask, pages }
+  /** What the page holds that lies on the account now. */
+  const onPage = () => {
+    const [page] = Object.values(account)
+    return JSON.parse(page?.file.slice(head.length, -foot.length) ?? '') as { readonly items: readonly { readonly question: string; readonly was: unknown }[] }
+  }
+  return { ...engine, $, account, state, documents, done, ask, pages, onPage }
 }
 
 const picture = { file: '/shop/a.png', text: 'The header, wide.' }
@@ -263,7 +281,7 @@ test('a later round takes the place of the earlier one under its link, and the r
   await one.ask({ ...approve, exhibits: [{ file: '/shop/b.png', text: 'The header, narrow.' }] })
   const [link = '', ...others] = Object.keys(one.account)
   expect(others).toEqual([])
-  expect(one.done.slice(2)).toEqual(['get_artifact', 'publish_files'])
+  expect(one.done.slice(2)).toEqual(['db_get', 'db_list', 'get_artifact', 'publish_files'])
   const page = await findPage(one.$, 'shop')
   expect(page?.link).toBe(link)
   expect(page?.rounds).toMatchObject([
@@ -274,6 +292,42 @@ test('a later round takes the place of the earlier one under its link, and the r
   // Deleted by the person, it gets a new one.
   Reflect.deleteProperty(one.account, link)
   expect((await one.ask(approve)).text).toContain('https://claude.ai/artifact/1')
+})
+
+test('what they marked and did not send goes on where a later round asks the same in the same words, and all else is named', async () => {
+  const one = desk()
+  const [door, roof, path] = [{ ...choose, question: 'Which door?' }, { ...choose, question: 'Which roof?' }, { ...choose, question: 'Which path?' }]
+  const draft = { pick: 'B', note: '', isClosed: false, changedAt: 1 }
+  const was = () => one.onPage().items.map((item) => [item.question, item.was])
+  await one.ask(door, roof, path, { ...approve, question: 'Fits?' }, choose, choose)
+  // Another recommendation, another order of its fields and another place make no other question of it.
+  for (const number of [1, 2, 4, 5]) one.documents[`draft-1/${String(number)}`] = draft
+  one.documents['draft-1/3'] = { ...draft, pick: null, note: 'Taken back', isClosed: true }
+  const { text } = await one.ask(
+    choose,
+    Object.fromEntries(Object.entries({ ...door, recommended: 'A', reason: 'So.' }).reverse()),
+    { ...roof, options: [{ name: 'Round', line: 'Dear.' }, { name: 'Square', line: 'Hard.' }] },
+    { ...approve, question: 'Fits?', exhibits: [{ ...picture, file: '/shop/b.png' }] },
+  )
+  expect(was()).toEqual([['Which?', []], ['Which door?', [{ round: 1, number: 1 }]], ['Which roof?', []], ['Fits?', []]])
+  expect(text).toContain(showTexts.left(['Which roof?', 'Fits?', 'Which?']))
+
+  expect((await one.ask(door, path)).text.includes('On the round before')).toBe(false)
+  expect(was()).toEqual([['Which door?', [{ round: 1, number: 1 }, { round: 2, number: 2 }]], ['Which path?', [{ round: 1, number: 3 }]]])
+})
+
+test('what they sent is taken in before a further round, which then asks nothing of it as if it were unsent', async () => {
+  const one = desk()
+  await one.ask({ ...choose, question: 'Which door?' })
+  await one.ask({ ...choose, question: 'Which door?' }, choose)
+  const { page } = (await findPage(one.$, 'shop')) ?? { page: '' }
+  one.documents['sent/2'] = { block: `orchestra answers ${page} round 2\n1 B\n2 A`, at: 5 }
+  const pages = one.pages()
+  const { isDone, text } = await one.ask({ ...choose, question: 'Which door?' })
+  expect([isDone, text.includes('"Which door?": "Square", marked'), text.endsWith(answersTexts.endingUnbuilt)]).toEqual([false, true, true])
+  expect(one.pages()).toEqual(pages)
+  expect((await one.ask({ ...choose, question: 'Which door?' })).isDone).toBe(true)
+  expect(one.onPage().items[0]?.was).toEqual([])
 })
 
 test('the question says what goes out and comes before anything does, and a no keeps the page here', async () => {
@@ -306,6 +360,18 @@ test('a page stays a file with its path and the reason wherever a setting, a rul
     expect([isDone, text.includes(texts.file(file, why))]).toEqual([true, true])
     expect(Object.keys(one.account)).toEqual([])
   }
+})
+
+test('a rule on one page tool keeps the page here, and no second one goes out where the first cannot be looked up', async () => {
+  const ruled = desk()
+  ruled.state.denied = 'publish_files'
+  expect((await ruled.ask(approve)).text).toContain(texts.deny)
+  expect(ruled.done).toEqual([])
+  const cut = desk()
+  await cut.ask(approve)
+  cut.state.refused = { get_artifact: 'ECONNRESET' }
+  expect((await cut.ask(approve)).text).toContain(texts.noLink('ECONNRESET'))
+  expect(Object.keys(cut.account)).toHaveLength(1)
 })
 
 test('a rule of theirs that asks, or a page they shared, puts the question whatever is set', async () => {

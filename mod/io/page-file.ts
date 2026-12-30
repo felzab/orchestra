@@ -42,7 +42,8 @@ export async function readPicture(
   } catch (error) {
     return fault(/\bENOENT\b/.test(String(error)) ? pictureTexts.missing(path) : pictureTexts.unread(path, String(error)))
   }
-  const type = typeOf(atob(data))
+  // The first 18 bytes are enough to tell it.
+  const type = typeOf(atob(data.slice(0, 24)))
   if (type === null) return fault(pictureTexts.noPicture(path))
   return { kind: 'picture', digest: await digestOf(data), address: `data:${type};base64,${data}` }
 }

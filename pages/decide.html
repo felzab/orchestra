@@ -214,6 +214,10 @@ dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 
   .guide > .choose { justify-self: end; min-width: 8rem; }
   .told-view { min-height: 2.75rem; }
 }
+/* With large text in a narrow window the words need a row of their own. */
+@media (width < 20rem) {
+  .guide { grid-template: "back . on shut" auto "told told told told" auto "choose choose choose choose" auto / 2.75rem minmax(0, 1fr) 2.75rem 2.75rem; gap: 0.25rem; padding-inline: 0.5rem; }
+}
 .slides { display: grid; grid: 100% / auto-flow 100%; overflow: auto hidden; overscroll-behavior: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .slide { display: grid; overflow: auto; scroll-snap-align: start; scroll-snap-stop: always; cursor: zoom-out; }
 .slide:focus-visible { outline-offset: -2px; }
@@ -301,7 +305,10 @@ function make(tag, properties, ...children) {
 const { content: signs } = document.getElementById('signs')
 const sign = (name) => signs.querySelector(`.${name}`).cloneNode(true)
 
-/** The language of a drafted text or an option's name, by which a screen reader takes its voice. */
+// By the language of a text a screen reader takes its voice. The page's own words are English, and what it was given, such as
+// a question or a drafted text, is in the page's language or in one of its own.
+const own = { lang: 'en' }
+const given = { lang: data.language }
 const languageOf = ({ language = data.language }) => language
 
 const isPicture = (exhibit) => exhibit.file !== undefined
@@ -311,10 +318,10 @@ const textsOf = ({ exhibits = [] }) => exhibits.filter((exhibit) => !isPicture(e
 // The controls of a question hold its answer: its radio buttons, its note, and where a text is judged the field for
 // another wording. The browser's storage keeps a copy by the item's number, also of a page that is a file, and on claude.ai
 // the page's database another, so that the person can go on at another device. Without both it lasts until a reload.
-const key = `orchestra ${data.page} ${data.round}`
-function readStored() {
+const keyOf = (round) => `orchestra ${data.page} ${round}`
+function readStored(round = data.round) {
   try {
-    return JSON.parse(localStorage.getItem(key)) ?? {}
+    return JSON.parse(localStorage.getItem(keyOf(round))) ?? {}
   } catch {
     return {}
   }
@@ -323,7 +330,7 @@ function readStored() {
 /** Stores this question alone over what is there, since another tab may have stored others meanwhile. */
 function store(question) {
   try {
-    localStorage.setItem(key, JSON.stringify({ ...readStored(), [question.number]: { ...draftOf(question), savedAt: question.savedAt } }))
+    localStorage.setItem(keyOf(data.round), JSON.stringify({ ...readStored(), [question.number]: { ...draftOf(question), savedAt: question.savedAt } }))
   } catch {}
 }
 
@@ -399,7 +406,7 @@ function showText(draft) {
 }
 
 /** The density gives a picture its true size: its pixels divided by `scale`. */
-const drawPicture = ({ file, text, scale = 1 }) => make('img', { alt: text, decoding: 'sync', srcset: `${data.pictures[file]} ${scale}x` })
+const drawPicture = ({ file, text, scale = 1 }) => make('img', { ...given, alt: text, decoding: 'sync', srcset: `${data.pictures[file]} ${scale}x` })
 
 /** The letter and the name of an option. The space keeps them two words for a screen reader. */
 const showName = (option) => [make('span', { className: 'letter' }, option.value), ' ', make('span', { className: 'name', lang: languageOf(option) }, option.name)]
@@ -412,7 +419,7 @@ function showPictures(question, view, name) {
   const figures = view.map(({ exhibit, option }, at) => {
     const label = option && showLabel(radioOf(question, option.value), ...showName(option), sign('tick'))
     const told = [label, exhibit.caption !== name && exhibit.caption && make('p', {}, exhibit.caption)].filter(Boolean)
-    const zoom = make('button', { className: 'zoom', ariaLabel: words.fullSize, onclick: () => showFull(question, view, at) }, make('span', { className: 'corner' }, sign('larger')))
+    const zoom = make('button', { ...own, className: 'zoom', ariaLabel: words.fullSize, onclick: () => showFull(question, view, at) }, make('span', { className: 'corner' }, sign('larger')))
     return make('figure', { className: 'exhibit' }, told.length > 0 ? make('figcaption', {}, ...told) : null, make('div', { className: 'picture' }, drawPicture(exhibit), zoom))
   })
   const pictures = make('div', { className: 'pictures' }, ...figures)
@@ -479,7 +486,7 @@ function showFull(question, view, opened) {
     shown = at
     const { option, exhibit } = view[at]
     const place = view.length > 1 ? make('span', { className: 'place' }, say('place', at + 1).replace('{count}', view.length)) : null
-    told.replaceChildren(...(option ? [make('p', {}, ...showName(option))] : []), make('p', { className: 'view' }, exhibit.caption && make('span', {}, exhibit.caption), place))
+    told.replaceChildren(...(option ? [make('p', {}, ...showName(option))] : []), make('p', { className: 'view' }, exhibit.caption && make('span', given, exhibit.caption), place))
     if (option) tellChoice(option)
     // The keys and a screen reader meet the picture in view alone.
     const hasFocus = row.contains(document.activeElement)
@@ -515,13 +522,13 @@ function showAbout({ line, problem, example, number }) {
   const showLines = (text) => text.split(/\r?\n/).filter((part) => part !== '').map(showLine)
   if (problem === undefined && example === undefined) return line === undefined ? null : make('div', { className: 'about', id: `about-${number}` }, ...showLines(line))
   const parts = Object.entries({ background: line, problem, example }).filter(([, text]) => text !== undefined)
-  const showPart = ([name, text]) => make('div', {}, make('p', { className: 'group' }, words[name]), ...showLines(text))
+  const showPart = ([name, text]) => make('div', {}, make('p', { ...own, className: 'group' }, words[name]), ...showLines(text))
   return make('div', { className: 'about parts' }, ...parts.map(showPart))
 }
 
 /** Which answer is recommended, and why. */
 function showReason({ number, reason }, answer) {
-  const mark = make('p', { className: 'mark' }, sign('dot'), `${words.recommended}: ${answer}`)
+  const mark = make('p', { ...own, className: 'mark' }, sign('dot'), `${words.recommended}: ${answer}`)
   return make('div', { className: 'reason', id: `reason-${number}` }, mark, make('p', {}, reason))
 }
 
@@ -561,7 +568,7 @@ function showAnswer(question, option) {
     radio.click()
   }
   question.radios.push(radio)
-  const label = showLabel(radio, ...(value.length === 1 ? showName(option) : [make('span', { className: 'name' }, name)]))
+  const label = showLabel(radio, ...(value.length === 1 ? showName(option) : [make('span', { ...own, className: 'name' }, name)]))
   label.id = `name-${number}-${value}`
   const className = { [recommended]: 'answer recommended', none: 'answer none' }[value] ?? 'answer'
   return make('div', { className }, radio, label, sign('tick'), isTold ? says : null)
@@ -571,7 +578,7 @@ const isLongPage = data.items.length > 8
 
 /** What else there is beside the recommended answer, in one line that opens the others. */
 function showOthers({ card, options, recommended, radios }) {
-  const names = [...options.filter(({ value }) => value !== recommended), { name: words.none }]
+  const names = [...options.filter(({ value }) => value !== recommended), { name: words.none, language: own.lang }]
   const others = make('button', { className: 'others', ariaExpanded: 'false' }, ...names.map((option) => make('span', { lang: languageOf(option) }, option.name)), sign('down'))
   others.onclick = () => {
     card.classList.remove('folded')
@@ -603,11 +610,11 @@ function showDecision(question) {
 /** Builds the card of an item, and gives the item with its card and the controls that hold its answer. */
 function showQuestion(item, stored) {
   const options = (item.options ?? []).map((option, at) => ({ ...option, value: String.fromCharCode(65 + at) }))
-  const state = make('span', { className: 'state', role: 'img' })
+  const state = make('span', { ...own, className: 'state', role: 'img' })
   const question = { ...item, options, card: make('article', { className: 'item' }), radios: [], states: [state] }
 
   question.note = make('textarea', { name: nameOf(item, 'note') })
-  question.add = make('button', { className: 'add' })
+  question.add = make('button', { ...own, className: 'add' })
   question.add.onclick = () => {
     question.isNoted = !isNoteOpen(question)
     save(question)
@@ -638,6 +645,7 @@ function showQuestion(item, stored) {
   if (about?.id) body.setAttribute('aria-describedby', about.id)
   question.card.append(make('div', { className: 'strip' }, head), body)
 
+  question.isKept = stored[item.number] !== undefined
   fill(question, stored[item.number] ?? {})
   return question
 }
@@ -724,7 +732,7 @@ function tellCounts() {
     place.textContent = openThere > 0 ? say('openCount', openThere) : ''
   }
   // What is open went out as recommended, so nothing is left to do.
-  const isSent = canSend() && sent === writeBlock()
+  const isSent = !isSending && sent === writeBlock()
   bar.next.hidden = open === 0 || isSent
   bar.next.replaceChildren(say('openCount', open), sign('down'))
   bar.button.classList.toggle('ready', open === 0 && !isSent)
@@ -744,36 +752,36 @@ function tell(text, block = '') {
 }
 
 // The page's runtime on claude.ai, which a local file does not have. The answers go into the page's database, and a comment
-// then calls Claude, so sending takes both. Either can take a minute to say that it is not there.
+// then calls Claude, where a conversation can be reached. Either can take a minute to say that it is not there.
 let db = null
 let comments = null
-let canCall = false
+/** Whether a comment can call Claude, or `null` as long as that is not known. */
+let canCall = null
+let isSending = false
 /** Without what the database holds, a press could send a page on which answers of another device are missing. */
-const canSend = () => canCall && db !== null
-// The block that went out last. As long as the answers are still those, the button says that they have gone.
+const canSend = () => db !== null && canCall !== null && !isSending
+// The block that went out last, from here or from another device. As long as the answers are still those, the button says so.
 let sent = null
-
-function allowCall(isAllowed) {
-  canCall = isAllowed
-  tellCounts()
-}
 
 async function askForComments() {
   try {
     comments ??= await window.claude?.use('comments')
-    allowCall((await comments?.canSendToClaude()) === 'available')
+    canCall = (await comments?.canSendToClaude()) === 'available'
   } catch {
-    allowCall(false)
+    canCall = false
   }
+  tellCounts()
 }
 
-// The drafts: one document for each question, so that two devices do not write over each other's other answers.
+// The drafts: one document for each question, so that two devices do not write over each other's other answers. What was marked
+// on an earlier round and not sent goes on here, for a question that `show` found there in the same words: `was` names the places.
 
 let asking = null
 function askForDatabase() {
   asking ??= listen().catch(forgetDatabase)
 }
 function forgetDatabase() {
+  if (db === null) takeEarlier({})
   asking = null
   db = null
   tellCounts()
@@ -783,26 +791,65 @@ function forgetDatabase() {
 async function listen() {
   const found = await window.claude?.use('db')
   if (!found) return forgetDatabase()
-  found.collection(`draft-${data.round}`).onSnapshot(({ docs, metadata }) => {
-    // The browser's own copy can be older than what another device wrote.
-    if (metadata.fromCache) return
-    for (const doc of docs) if (!doc.metadata.hasPendingWrites) takeDraft(questions[doc.id - 1], doc.data())
-    db = found
-    tellCounts()
-    writeDrafts()
-  }, forgetDatabase)
+  const hear = (collection, take) =>
+    new Promise((heard) => {
+      found.collection(collection).onSnapshot(({ docs, metadata }) => {
+        // The browser's own copy can be older than what another device wrote.
+        if (metadata.fromCache) return
+        take(docs)
+        heard()
+      }, forgetDatabase)
+    })
+  const rounds = new Set(questions.flatMap(({ was }) => was.map(({ round }) => round)))
+  const earlier = {}
+  let sentRounds = []
+  await Promise.all([
+    hear(`draft-${data.round}`, (docs) => {
+      for (const doc of docs) takeDraft(questions[doc.id - 1], doc.data())
+      tellCounts()
+      writeDrafts()
+    }),
+    hear('sent', (docs) => {
+      sentRounds = docs.map(({ id }) => Number(id))
+      sent = docs.find(({ id }) => Number(id) === data.round)?.data().block ?? null
+      tellCounts()
+    }),
+    ...[...rounds].map((round) => hear(`draft-${round}`, (docs) => (earlier[round] = Object.fromEntries(docs.map((doc) => [doc.id, doc.data()]))))),
+  ])
+  takeEarlier(earlier, sentRounds)
+  db = found
+  tellCounts()
+  writeDrafts()
+}
+
+/**
+ * Takes over the last draft of each question from the rounds before, as long as nothing was kept of it on this one. What came
+ * before a round that was sent is answered.
+ */
+function takeEarlier(earlier, sentRounds = []) {
+  for (const question of questions.filter(({ isKept, savedAt }) => !isKept && savedAt === 0)) {
+    const { was } = question
+    const open = was.slice(was.findLastIndex(({ round }) => sentRounds.includes(round)) + 1)
+    const drafts = open.flatMap(({ round, number }) => [readStored(round)[number], earlier[round]?.[number]]).filter(Boolean)
+    const [last] = drafts.sort((one, other) => other.changedAt - one.changedAt)
+    if (!last) continue
+    // What was answered here since is the later one, whatever the clock of the other device said.
+    if (question.changedAt > 0) question.changedAt = Math.max(question.changedAt, last.changedAt + 1)
+    // The database has it under the earlier round alone.
+    takeDraft(question, last, 0)
+  }
 }
 
 /** By the clocks of two devices a later change could else count as the earlier one. */
 const timeAfter = ({ changedAt }) => Math.max(Date.now(), changedAt + 1)
 
 /** Shows what another device wrote. Where both changed a question since, the later answer counts and both notes stay. */
-function takeDraft(question, draft) {
+function takeDraft(question, draft, inDatabaseAt = draft.changedAt) {
   const { changedAt, savedAt } = question
   // What this page itself wrote is confirmed by the write, and the person may have gone on since.
   if (draft.changedAt <= savedAt || draft.changedAt === question.writtenAt) return
   const isChangedHere = changedAt > savedAt && changedAt !== draft.changedAt
-  fill(question, { ...(isChangedHere ? join(question, draft) : draft), savedAt: draft.changedAt })
+  fill(question, { ...(isChangedHere ? join(question, draft) : draft), savedAt: inDatabaseAt })
   tellChange(question)
 }
 
@@ -890,21 +937,36 @@ async function giveBack() {
   }
   const block = writeBlock()
   if (!canSend()) return copy(block)
+  const open = questions.filter(isOpen).length
   // The first sending waits until the person has allowed it. A second tap meanwhile copies.
-  allowCall(false)
+  isSending = true
+  tellCounts()
   tell(words.sending)
   try {
     // A draft that was changed later than this is not sent.
     await db.doc(`sent/${data.round}`).set({ block, at: Math.max(Date.now(), ...questions.map(({ changedAt }) => changedAt)) })
+    sent = block
+    const isCalled = await callClaude(block)
+    // An answer that changed meanwhile was not sent.
+    if (writeBlock() === block) tell(isCalled ? (open > 0 ? say('goneSome', open) : words.gone) : words.kept)
+  } catch {
+    canCall = null
+    await copy(writeBlock())
+  }
+  isSending = false
+  tellCounts()
+}
+
+/** Calls Claude by a comment, and gives whether one went out. It can still find the answers without. */
+async function callClaude(block) {
+  if (!canCall) return false
+  try {
     const anchor = await comments.anchorFor(title.querySelector('h1'))
     // A comment holds 4 KiB, which many answers do not fit into. So it says where they are, by the first line alone.
     await comments.sendToClaude({ anchor, text: block.split('\n')[0] })
-    sent = block
-    allowCall(true)
-    // An answer that changed meanwhile was not sent.
-    if (writeBlock() === block) tell(words.gone)
+    return true
   } catch {
-    await copy(writeBlock())
+    return false
   }
 }
 
@@ -919,12 +981,12 @@ function showList() {
     if (beginsPart(question)) {
       const place = make('span', { className: 'open' })
       parts.push({ place, of: [] })
-      rows.append(make('p', { className: 'part' }, make('span', {}, heading), place))
+      rows.append(make('p', { className: 'part' }, make('span', given, heading), place))
     }
     if (heading !== undefined) parts.at(-1).of.push(question)
     const state = make('span', { className: 'state', role: 'img' })
     states.push(state)
-    question.row = make('button', {}, make('span', { className: 'number' }, number), make('span', { className: 'short' }, short ?? question.question), state)
+    question.row = make('button', {}, make('span', { className: 'number' }, number), make('span', { ...given, className: 'short' }, short ?? question.question), state)
     question.row.onclick = () => {
       overview.close()
       goTo(question)
@@ -963,9 +1025,8 @@ function layOut() {
   tellRead()
 }
 
-document.documentElement.lang = data.language
 document.title = data.title
-const main = document.querySelector('main')
+const main = Object.assign(document.querySelector('main'), given)
 const full = make('dialog', { className: 'full', ariaLabel: words.fullSize })
 // It takes the focus where the overview opens, so that none of its rows is outlined.
 const sheet = make('div', { className: 'sheet', tabIndex: -1, autofocus: true })
@@ -980,7 +1041,7 @@ const bar = {
 const look = make('button', { className: 'look', ariaLabel: words.overview, onclick: openOverview }, sign('lines'))
 const foot = make('footer', { className: 'bar' }, bar.told, bar.byHand, make('div', { className: 'give' }, look, bar.next, bar.button))
 const hasRecommended = data.items.some((item) => item.recommended !== undefined)
-const title = make('header', { className: 'title' }, make('h1', {}, data.title), hasRecommended ? make('p', { className: 'rest' }, words.rest) : null)
+const title = make('header', { className: 'title' }, make('h1', given, data.title), hasRecommended ? make('p', { className: 'rest' }, words.rest) : null)
 
 const stored = readStored()
 const questions = data.items.map((item) => showQuestion(item, stored))

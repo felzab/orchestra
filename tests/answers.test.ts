@@ -41,7 +41,7 @@ let minutes = 0
 /** A conversation whose work has a page, with what lies in the page's database. */
 async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Which colour?')]], link: address = link }: Setting = {}) {
   // Each later than all that the one before did, since the look counts its 30 seconds for the whole process.
-  minutes += 10
+  minutes += 180
   const engine = makeCaller({ work, now: now + minutes * 60_000 })
   /** The documents of the database by their paths, why a tool refuses, by its name, and what `$.tool.check` answers. */
   const page: { documents: Record<string, JsonObject>; refused: Record<string, string>; check: JsonObject | null; comment: string; isSlow: boolean } = {
@@ -93,7 +93,9 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
       title: 'The shop',
       file: `/pages/k3f2-${String(index + 1)}.html`,
       items: items.map((item, place) => ({ ...item, number: place + 1 })),
+      digests: [],
       answers: null,
+      takenAt: null,
       isSettled: false,
     })),
   }
@@ -132,7 +134,7 @@ test('a press is taken in from the page, and Claude hears at once that all of it
   const one = await desk()
   one.press('1 B\n2 as recommended')
   const text = await one.hear(noticeOf(), 'task-notification')
-  expect(text.split('\n')[0]).toBe(texts.opening('k3f2', 1, said))
+  expect(text.split('\n')[0]).toBe(texts.opening('k3f2', 1, said, true))
   expect(text).toContain('1. "Which corner?": "Square", marked.\n2. "Which colour?": "Round", left as recommended.')
   // Claude Code's order to answer in the thread is gone.
   expect(text).not.toContain('task-notification')
@@ -153,10 +155,10 @@ test('43 answers with long notes arrive whole', async () => {
 test('where the person says that they sent it and no message came, one call takes it in without a dialog', async () => {
   // What the permission check says of the page tools in the modes default and acceptEdits, and in auto.
   for (const check of [{ decision: 'ask' }, { decision: 'allow' }]) {
-    const one = await desk()
+    const one = await desk({ rounds: [[choose('Which font?')], [choose('Which corner?'), choose('Which colour?')]] })
     one.page.check = check
-    one.press('1 B\n2 as recommended')
-    expect(await one.answer()).toContain(texts.opening('k3f2', 1, said))
+    one.press('1 B\n2 as recommended', 2)
+    expect(await one.answer()).toContain(texts.opening('k3f2', 2, said, true))
     expect([one.words(), one.asked, one.used]).toEqual([both, [], ['db_get', 'db_list']])
   }
 })
@@ -181,17 +183,19 @@ test('a press within a turn reaches Claude with the call under way, and its late
   const one = await desk()
   one.press('1 B\n2 as recommended')
   const [text, ...others] = await one.look()
-  expect([text?.startsWith(texts.opening('k3f2', 1, said)), text?.endsWith(texts.endingWithin), others]).toEqual([true, true, [null]])
+  expect([text?.startsWith(texts.opening('k3f2', 1, said, true)), text?.endsWith(texts.endingWithin), others]).toEqual([true, true, [null]])
   expect([one.used, one.words()]).toEqual([['db_get'], both])
   expect(await one.hear(noticeOf(), 'task-notification')).toBe(texts.again('k3f2', 1))
-  // With nothing left that waits, nothing is asked.
+  // For an hour a further press is found too, by which they correct one.
+  one.press('1 A\n2 as recommended')
+  expect((await one.look(59 * 60_000))[0]).toContain(texts.openingAgain('k3f2', 1, said, true))
   one.used.length = 0
-  expect([await one.look(30_000), one.used]).toEqual([[null, null], []])
+  expect([await one.look(60 * 60_000), one.used]).toEqual([[null, null], []])
 })
 
-test('it looks again after 30 seconds, and a draft, a failed look, a slow one and an absence bring nothing', async () => {
+test('it looks again after 30 seconds, also while they are away, and a draft, a failed look and a slow one bring nothing', async () => {
   const nothing = [null, null]
-  const one = await desk()
+  const one = await desk({ work: { awaySince: at } })
   one.page.documents['draft-1/1'] = { pick: 'B', note: '', changedAt: 2000 }
   expect([await one.look(), await one.look(29_000), one.used]).toEqual([nothing, nothing, ['db_get']])
   one.press('1 B\n2 as recommended')
@@ -206,11 +210,9 @@ test('it looks again after 30 seconds, and a draft, a failed look, a slow one an
   one.page.isSlow = false
   expect((await one.look(30_000))[0]).toContain(texts.endingWithin)
 
-  for (const change of [{ work: { awaySince: at } }, { link: null }]) {
-    const other = await desk(change)
-    other.press('1 B\n2 as recommended')
-    expect([await other.look(), other.used]).toEqual([nothing, []])
-  }
+  const file = await desk({ link: null })
+  file.press('1 B\n2 as recommended')
+  expect([await file.look(), file.used]).toEqual([nothing, []])
 })
 
 test('what came goes with the result of a call of Bash, and not of one of an agent', { timeoutMs: loadLimit }, async ($, on) => {
@@ -237,17 +239,18 @@ test('a draft counts for nothing, alone or behind what was sent, and Claude hear
   expect([text.includes('Not yet'), one.words()]).toEqual([false, both])
 })
 
-test('where the program cannot read the page, Claude gets the one call that can, and gives back what it read', async () => {
-  for (const [check, refused, why] of [
-    [{ decision: 'ask' }, { db_get: 'ECONNRESET' }, texts.said('ECONNRESET')],
-    [{ decision: 'ask', rule: 'mcp__claude-artifacts' }, {}, texts.ask],
-    [{ decision: 'deny' }, {}, texts.deny],
-    [null, {}, texts.missing],
+test('where the program cannot read the page, Claude gets the one call that can, where there is one, and gives back what it read', async () => {
+  const call = { tool: 'mcp__claude-artifacts__db_get', input: { slug: link, path: 'sent/1' } }
+  for (const [check, refused, why, own] of [
+    [{ decision: 'ask' }, { db_get: 'ECONNRESET' }, texts.said('ECONNRESET'), call],
+    [{ decision: 'ask', rule: 'mcp__claude-artifacts' }, {}, texts.ask, call],
+    // Claude's own call would be denied as well.
+    [{ decision: 'deny' }, {}, texts.deny, null],
+    [null, {}, texts.missing, null],
   ] as const) {
     const one = await desk()
     Object.assign(one.page, { check, refused })
-    const input = { slug: link, path: 'sent/1' }
-    expect(await one.answer()).toBe(texts.unread(why, { tool: 'mcp__claude-artifacts__db_get', input }))
+    expect(await one.answer()).toBe(texts.unread(why, own))
     expect(one.lines()).toEqual([])
     await one.answer({ block: 'orchestra answers k3f2 round 1\n1 B\n2 as recommended' })
     expect(one.words()).toEqual(both)
@@ -260,42 +263,61 @@ test("a paste is recorded with the person's own words behind it, and nobody else
   expect(await one.hear(pasted, 'peer')).toBe(pasted)
   expect(one.lines()).toEqual([])
   const text = await one.hear(pasted)
-  expect([text.startsWith(texts.opening('k3f2', 1, said)), text.endsWith('\n\nand please be quick')]).toEqual([true, true])
+  expect([text.startsWith(texts.opening('k3f2', 1, said, true)), text.endsWith('\n\nand please be quick')]).toEqual([true, true])
   expect(one.lines()).toMatchObject([{ by: 'page' }, { by: 'page' }, { by: 'prompt', words: 'and please be quick' }])
   const other = noticeOf('https://claude.ai/artifact/another')
   one.page.comment = 'Make the title bigger'
   expect(await one.hear(other, 'task-notification')).toBe(other)
 })
 
+test("a rule of the person's on comments leaves a notice as it came", async () => {
+  const one = await desk()
+  one.press('1 B\n2 as recommended')
+  one.page.check = { decision: 'deny' }
+  expect(await one.hear(noticeOf(), 'task-notification')).toBe(noticeOf())
+  expect(one.used).toEqual([])
+})
+
 test('a later block adds what it changes alone, and what a paste lost takes nothing away', async () => {
   const one = await desk()
   await one.hear('orchestra answers k3f2 round 1\n1 B\n2 B: darker')
   const text = await one.hear('orchestra answers k3f2 round 1\n1 A')
-  expect(text).toContain(texts.openingAgain('k3f2', 1, said))
+  expect(text).toContain(texts.openingAgain('k3f2', 1, said, true))
   expect(one.words()).toEqual([['Which corner?', 'Square'], ['Which colour?', 'Square\nNote: darker'], ['Which corner?', 'Round']])
   expect((await one.record())?.rounds[0]?.answers).toEqual({ 1: { answer: 'Round', note: null }, 2: { answer: 'Square', note: 'darker' } })
 })
 
-test('a skipped question and one with a note alone stay open, and the note stays with it', async () => {
+test('a note alone is no answer, and Claude judges by it what was recommended, while only a skipped question waits for them', async () => {
   const one = await desk({ rounds: [[choose('Which corner?', open), choose('Which colour?'), choose('Which font?')]] })
-  await one.hear('orchestra answers k3f2 round 1\n1 note: does this take longer?\n2 B')
-  expect(one.words()).toEqual([['Which corner?', 'Not decided. Note: does this take longer?'], ['Which colour?', 'Square']])
-  expect(await one.waiting()).toBe(2)
+  const text = await one.hear('orchestra answers k3f2 round 1\n1 note: does this take longer?\n2 note: yes, but darker')
+  expect(text).toContain(`1. "Which corner?": ${texts.open}. Note: "does this take longer?".`)
+  expect(text).toContain(`2. "Which colour?": ${texts.openBeside('Round')}. Note: "yes, but darker".`)
+  expect(one.words()).toEqual([
+    ['Which corner?', 'Not decided. Note: does this take longer?'],
+    ['Which colour?', 'Nothing tapped, and Round was recommended. Note: yes, but darker'],
+  ])
+  expect(await one.waiting()).toBe(1)
+  await one.hear('orchestra answers k3f2 round 1\n3 note: any')
+  expect(await one.waiting()).toBe(0)
 })
 
 test('a block that does not fit is refused whole, and each such line is named without its words', async () => {
   const one = await desk({ rounds: [[choose('Which corner?', open), choose('Which colour?')]] })
-  const text = await one.hear('orchestra answers k3f2 round 1\n1 as recommended\n2 fits\n7 A')
-  for (const fault of ['Item 1 has no recommended answer', 'Item 2 does not take "fits"', '"7" names nothing']) expect(text).toContain(fault)
+  const text = await one.hear('orchestra answers k3f2 round 1\n1 as recommended\nabout the same\n2 fits\n7 A')
+  for (const fault of ['Item 1 has no recommended answer', 'Item 2 does not take "fits"', '"7" names nothing', 'Line 2 below the first one has none']) expect(text).toContain(fault)
   expect([text.includes(texts.asSent('orchestra answers')), one.lines()]).toEqual([true, []])
 })
 
-test('an older round is taken but for what a later one asks anew, and names that later one', async () => {
+test('an older round is recorded but for what a later one asks anew, of which Claude hears the answer all the same', async () => {
   const one = await desk({ rounds: [[choose('Which corner?'), choose('Which colour?')], [choose('Which corner?')]] })
   const text = await one.hear('orchestra answers k3f2 round 1\n1 B\n2 B')
-  expect(text).toContain(`1. "Which corner?": ${texts.anew(2)}.`)
+  expect(text).toContain(texts.opening('k3f2', 1, said, false))
+  expect(text).toContain(`1. "Which corner?": ${texts.anew('"Square", marked', 2)}.`)
   expect(text).toContain(texts.builtAfter(2))
   expect([one.words(), await one.waiting()]).toEqual([[['Which colour?', 'Square']], 1])
+  // Of what stands as recommended nothing is said where only what is asked anew was left so.
+  const again = await one.hear('orchestra answers k3f2 round 1\n1 as recommended')
+  expect([again.includes(texts.openingAgain('k3f2', 1, said, false)), again.includes(texts.unmarked)]).toEqual([true, false])
 })
 
 test('questions in the same words have an answer each, and a later round takes the place of the earlier answer', async () => {
@@ -355,6 +377,6 @@ test('where the recording breaks, the same block once more makes good what is mi
   const block = 'orchestra answers k3f2 round 1\n1 B\n2 as recommended'
   expect(await one.hear(block, 'composer', standIn(one.$, { fs: { rename } }))).toBe(`${texts.broke}\n\n${texts.asSent(block)}`)
   expect(faultsIn(one).length).toBeLessThan(2)
-  expect(await one.answer({ block })).toContain(texts.opening('k3f2', 1, said))
+  expect(await one.answer({ block })).toContain(texts.opening('k3f2', 1, said, true))
   expect(await one.waiting()).toBe(0)
 })

@@ -18,7 +18,7 @@ function look(check, data) {
   check('the page fetches nothing', performance.getEntriesByType('resource').map((entry) => entry.name), [])
   check('its pictures are drawn', every('img').filter((img) => !img.complete || img.naturalWidth === 0).length, 0)
   const head = [document.compatMode, document.documentElement.lang, document.title]
-  check('it has a doctype, a language, and a title', head, ['CSS1Compat', data.language, data.title])
+  check('it has a doctype, the language of its own words, and a title', head, ['CSS1Compat', 'en', data.title])
   check('it does not scroll sideways', document.documentElement.scrollWidth, innerWidth)
 
   const outline = [['H1', data.title]]
@@ -64,7 +64,7 @@ function lookAtItem(check, { words, language }, item, card) {
   check(`${about}the question stands clear of its strip`, question.top - strip.bottom >= 16, true)
 
   const options = item.options?.map((option, at) => ({ ...option, value: String.fromCharCode(65 + at) }))
-  const answers = options ? [...options, { value: 'none', name: words.none }] : ['fits', 'change'].map((value) => ({ value, name: words[value] }))
+  const answers = options ? [...options, { value: 'none', name: words.none, language: 'en' }] : ['fits', 'change'].map((value) => ({ value, name: words[value], language: 'en' }))
   const inputs = every('input', card).map((input) => [input.type, input.name, input.value])
   check(`${about}its answers are radio buttons of one set`, inputs, answers.map(({ value }) => ['radio', inputs[0][1], value]))
 
@@ -204,9 +204,16 @@ function readWords(check, data) {
   const isMade = (text) => parts(text).some(isGiven) || text.split(': ').every(isGiven)
 
   const texts = []
+  const strange = []
+  // Each of the page's own words is planted between two signs. A field speaks as what is written into it.
+  const hear = (element, text) => {
+    texts.push(text)
+    if (/[a-z]{2}/i.test(text) && !element.matches('textarea') && /~\w+~/.test(text) !== (spokenIn(element) === 'en')) strange.push(text)
+  }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-  while (walker.nextNode()) if (walker.currentNode.parentNode.tagName !== 'SCRIPT') texts.push(walker.currentNode.data)
-  for (const name of ['alt', 'aria-label', 'title', 'placeholder']) texts.push(...every(`[${name}]`, document.body).map((element) => element.getAttribute(name)))
+  while (walker.nextNode()) if (walker.currentNode.parentNode.tagName !== 'SCRIPT') hear(walker.currentNode.parentElement, walker.currentNode.data)
+  for (const name of ['alt', 'aria-label', 'title', 'placeholder']) for (const element of every(`[${name}]`, document.body)) hear(element, element.getAttribute(name))
+  check("the page's own words are marked as English, and no other text is", strange, [])
   check('every word came with the data', texts.map(tidy).filter((text) => text !== '' && !isGiven(text) && !isMade(text)), [])
   for (const [, key] of texts.join(' ').matchAll(/~(\w+)~/g)) seenWords.add(key)
 

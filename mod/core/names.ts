@@ -23,5 +23,8 @@ export const ownPlugin = /^orchestra(@|$)/
 /** The type of the agent that checks a work, by `agents/check.md`. */
 export const checkType = 'orchestra:check'
 
-/** The page tool that publishes a page. A conversation without it has no page of questions but one on the computer. */
-export const publishTool = 'mcp__claude-artifacts__publish_files'
+/** The server of Claude Code's page tools, and the name of one of them in a conversation that has them. */
+export const pageServer = 'claude-artifacts'
+export const pageTool = (name: string): string => `mcp__${pageServer}__${name}`
+/** The one that publishes a page. A conversation without it has no page of questions but one on the computer. */
+export const publishTool = pageTool('publish_files')

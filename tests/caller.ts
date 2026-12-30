@@ -7,43 +7,9 @@ import type { AskedPage } from '../mod/io/asked.ts'
 import type { Fault } from '../mod/io/fault.ts'
 import { type Engine, type Given, makeEngine, now, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
+import { at, data, me, workRecord } from './records.ts'
 
-export const me = 'this-conversation'
-export const data = '/home/ada/.local/share/orchestra'
-/** The shared `now`, as a record holds it. */
-const at = '2026-01-02T03:04:05.000Z'
-
-/** The record of the work `shop` that this conversation builds in `/shop`, with `change` in it. */
-export const workRecord = (change: Partial<Work> = {}): Work => ({
-  format: 2,
-  name: 'shop',
-  folder: '/shop',
-  kind: 'build',
-  conversations: [me],
-  gaveWayTo: null,
-  title: null,
-  level: 'simple',
-  beganAt: at,
-  isStage: false,
-  wishAt: at,
-  workedAt: at,
-  from: null,
-  stoodOn: null,
-  branch: null,
-  checks: [],
-  gateAt: null,
-  gateSeconds: null,
-  settings: {},
-  mayUseCredits: null,
-  awaySince: null,
-  told: [],
-  stoppedAt: null,
-  weekAt: null,
-  endedAt: null,
-  nextStage: null,
-  leftToDo: null,
-  ...change,
-})
+export { data, me, workRecord }
 
 /** A look that was answered at once, with `change` in it. */
 export const lookRecord = (change: Partial<Look> = {}): Look => ({
@@ -68,7 +34,7 @@ export const checkRecord = (change: Partial<Check> = {}): Check => ({
 export const recordPath = `${data}/works/shop/work.json`
 
 const pageItem = { kind: 'choose', question: 'Which corner?', number: 1, options: [{ name: 'Round' }, { name: 'Square' }] } as const
-const pageRound = { round: 1, title: 'The shop', file: '/pages/k3f2-1.html', items: [pageItem], answers: null, isSettled: false }
+const pageRound = { round: 1, title: 'The shop', file: '/pages/k3f2-1.html', items: [pageItem], digests: [], answers: null, takenAt: null, isSettled: false }
 const page: AskedPage = { page: 'k3f2', link: 'https://claude.ai/artifact/k3f2', rounds: [pageRound] }
 /** The work's page "The shop" on the person's account, where one question waits for them. */
 export const pageThatWaits = { [`${data}/works/shop/pages/page.json`]: JSON.stringify(page) }
