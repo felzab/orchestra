@@ -158,11 +158,14 @@ export function publishingIn(text: string, isPowerShell: boolean, cwd: string): 
   const { commands, variables, isWhole }: Shell = readShell(text, isPowerShell, cwd)
   const calls = commands.map((command) => gitCallOf(command, variables, isPowerShell))
   const kinds = commands.map((command, at) => publishedBy(command, calls[at] ?? null, isPowerShell))
-  const last = kinds.findLastIndex((kind) => kind !== null)
   const isLost = !isWhole || commands.some((command, at) => isPartedEarly(command, calls[at] ?? null))
-  if (last < 0) return isLost && mayPublish.test(text) ? 'notAlone' : null
-  // What a command before it commits or writes would go out unread.
-  const isAlone = commands.slice(0, last).every((command, at) => kinds[at] !== null || (onlyReads(command) && !writesFile(command)))
+  if (kinds.every((kind) => kind === null)) return isLost && mayPublish.test(text) ? 'notAlone' : null
+  // What a command before it commits or writes would go out unread, but for a push that sends nothing.
+  const last = commands.findLastIndex((command, at) => {
+    const call = calls[at]
+    return kinds[at] === 'push' && call != null ? !sendsNothing(pushOf(command, call)) : kinds[at] !== null
+  })
+  const isAlone = commands.slice(0, Math.max(last, 0)).every((command, at) => kinds[at] !== null || (onlyReads(command) && !writesFile(command)))
   if (!isWhole || !isAlone) return 'notAlone'
   if (kinds.includes('repo')) return 'pushesToo'
   const found: (Push | Post)[] = []
@@ -244,6 +247,9 @@ function pushOf({ isParted }: Command, { args, folder, settings }: GitCall): Pus
     settings: settings.filter((setting) => !setting.includes('\0')),
   }
 }
+
+/** Whether it only takes branches away, or is a trial. */
+const sendsNothing = ({ refs, hasTags }: Push): boolean => refs.length === 0 && !hasTags
 
 function refsOf(specs: readonly string[]): readonly Ref[] | 'all' {
   const plain = specs.map((spec) => spec.replace(/^\+/, ''))

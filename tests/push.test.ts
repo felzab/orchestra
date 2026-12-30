@@ -135,6 +135,10 @@ const rows: readonly Row[] = [
   ['git push --dry-run', null, null],
   ['git push origin --delete old', null, null],
   ['git push origin :old', null, null],
+  ['git branch -D old && git push origin --delete old', null, null],
+  ['git commit -am x; git push -n', null, null],
+  ['git branch -D old; git push origin --delete old; git push', null, pushTexts.notAlone],
+  ['git commit -am x; git push -n --no-verify', null, pushTexts.skipsHooks],
   // Where the call does not say it: a name in a variable, a pattern, and one that git does not know.
   ['git push origin HEAD:"$BRANCH"', everything, null],
   ["git push origin 'refs/heads/*'", everything, null],
