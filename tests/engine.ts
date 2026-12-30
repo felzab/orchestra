@@ -180,6 +180,10 @@ export function makeEngine(given: Given = {}): Engine {
         answer(() => {
           rename(from, to)
         }),
+      copy: (from: string, to: string) =>
+        answer(() => {
+          put(to, take(from))
+        }),
       remove: (path: string) =>
         answer(() => {
           remove(path)

@@ -88,7 +88,7 @@ export async function show($: EngineInterface, input: ShowInput): Promise<Answer
     showTexts.built(page, round),
     left.length === 0 ? null : showTexts.left(left),
     fields.length === 0 ? null : `${secretStrings.notKept} ${secretStrings.maskedIn(fields)}`,
-    await publish($, work, { asked, name, file, html, content }),
+    await publish($, work, { asked, name, file, content }),
   ]
   return { isDone: true, text: said.filter((one) => one !== null).join('\n\n') }
 }
@@ -151,12 +151,11 @@ interface Built {
   readonly asked: AskedPage
   readonly name: string
   readonly file: string
-  readonly html: string
   readonly content: PageContent
 }
 
 /** Publishes the page where the person wants that, and gives the sentence for Claude. */
-async function publish($: EngineInterface, work: Work, { asked, name, file, html, content }: Built): Promise<string> {
+async function publish($: EngineInterface, work: Work, { asked, name, file, content }: Built): Promise<string> {
   const asFile = (why: string): string => publishTexts.file(file, why)
   const { values } = await readSettings($, work.folder, work)
   if (values.publishPages === 'never') return asFile(publishTexts.never)
@@ -173,7 +172,7 @@ async function publish($: EngineInterface, work: Work, { asked, name, file, html
     if (no !== null) return asFile(no)
   }
 
-  const { path, remove } = await layOut($, file, name, html)
+  const { path, remove } = await layOut($, file, name)
   const sent = await publishPage($, { path, title: content.title, old })
   await remove()
   if (sent.kind === 'failed') return asFile(publishTexts.noLink(sent.why))
@@ -191,13 +190,11 @@ async function layOut(
   $: EngineInterface,
   file: string,
   name: string,
-  html: string,
 ): Promise<{ readonly path: string; readonly remove: () => Promise<void> }> {
   const { scratchpadDir = '' } = await $.session.info()
   if (scratchpadDir === '') return { path: file, remove: () => Promise.resolve() }
-  const folder = scratchpadDir.replaceAll('\\', '/')
-  await writePage($, folder, name, html)
-  const path = `${folder}/${name}`
+  const path = `${scratchpadDir.replaceAll('\\', '/')}/${name}`
+  await $.fs.copy(file, path)
   return { path, remove: () => $.fs.remove(path).catch(() => undefined) }
 }
 
