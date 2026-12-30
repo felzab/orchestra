@@ -108,13 +108,15 @@ test('an answer or a review takes the folder from nobody, and a build does not e
 test('a stage stays one until somebody has looked at it, whoever goes on with it and whatever they wish on the way', async () => {
   const stage = { endedAt: later, nextStage: 'The letters.', checks: looked }
   const isWhole = (text: string): boolean => text.includes(checkTexts.furtherPart) && !text.includes(placeLine('a1'))
-  const begun = async () => {
-    const engine = inProject(makeCaller({ now: now + 7_200_000, work: { from: 'c1', ...stage } }))
+  const begun = async (checks = looked) => {
+    const engine = inProject(makeCaller({ now: now + 7_200_000, work: { from: 'c1', ...stage, checks } }))
     return { ...engine, text: (await open(engine.$, { work: 'shop' })).text }
   }
   const { $, text, state, files, record } = await begun()
   expect([isWhole(text), isWhole((await open($, { work: 'shop', wish: true })).text)]).toEqual([true, true])
   expect((await end($, {})).text).toContain(checkTexts.furtherPart)
+  // Nobody is told that what stood before was checked where it was not.
+  expect((await begun([])).text).not.toContain(checkTexts.furtherPart)
   files.set(recordPath, JSON.stringify({ ...record(), conversations: ['another'] }))
   state.delete('heldWork')
   expect(isWhole((await open($, { work: 'shop' })).text)).toBe(true)

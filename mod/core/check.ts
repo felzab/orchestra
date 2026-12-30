@@ -128,6 +128,10 @@ export const wholeLooks = ({ checks }: Pick<Work, 'checks'>): readonly Seen[] =>
     .filter(isAnswered)
     .toSorted((one, other) => one.askedAt.localeCompare(other.askedAt))
 
+/** Whether somebody has looked at all of what is built. A review before it was of something else. */
+export const isSeen = ({ checks }: Pick<Work, 'checks'>): boolean =>
+  wholeLooks({ checks: checks.filter(({ share }) => share === null) }).length > 0
+
 /** Those that say something of the last wish. */
 export const looksAtWish = (work: Pick<Work, 'checks' | 'wishAt'>): readonly Seen[] =>
   wholeLooks(work).filter((look) => isAtWish(work, look))

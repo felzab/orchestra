@@ -105,6 +105,8 @@ test('where a work began with commits that are not merged, whoever checks it fir
   const failed = checkRecord({ looks: [lookRecord({ answeredAt: null, status: 'failed' })] })
   expect(await named(['switch -c hers', '+hers.ts'], [failed])).toBe(true)
   expect(await named(['switch -c hers', '+hers.ts'], [checkRecord({ looks: [lookRecord()] })])).toBe(false)
+  // A review that came before the building was of something else.
+  expect(await named(['switch -c hers', '+hers.ts'], [checkRecord({ share: '', looks: [lookRecord()] })])).toBe(true)
 })
 
 test('without a server and a usual name the branch on which the work began is the main version', async () => {
