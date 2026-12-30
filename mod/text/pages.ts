@@ -219,8 +219,8 @@ export const answersTexts = {
   // Why nothing was recorded
   noPage: 'Nothing was recorded: the work of this conversation has no page that asks something.',
   noLink: 'Nothing was recorded: the page is a file on this computer, whose button copies the answers. Ask the person to paste them here.',
-  notSent: (count: number): string =>
-    'Nothing was recorded: the person has not sent the page yet. ' +
+  notSent: (round: number, count: number): string =>
+    `Nothing was recorded: the person has not sent round ${String(round)} of the page yet. ` +
     (count === 0 ? '' : `They have marked or written at ${questions(count)}, which counts for nothing until they press "Send" there. `) +
     'Tell them so where they think that they did.',
   noRound: (page: string, round: number): string => `Nothing was recorded: the page "${page}" had no round ${String(round)}.`,

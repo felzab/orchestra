@@ -163,6 +163,14 @@ test('where the person says that they sent it and no message came, one call take
   }
 })
 
+test('a press that nobody read before a further round was built is taken in by that call, and only what was not sent is called so', async () => {
+  const one = await desk({ rounds: [[choose('Which corner?'), choose('Which colour?')], [choose('Which font?')]] })
+  one.press('1 B\n2 as recommended')
+  expect(await one.answer()).toContain(texts.opening('k3f2', 1, said, true))
+  expect([one.words(), await one.waiting()]).toEqual([both, 1])
+  expect(await one.answer()).toBe(texts.notSent(2, 0))
+})
+
 test('the notice that comes behind it records nothing twice and is one line, and so is the call behind a notice', async () => {
   const late = await desk()
   late.press('1 B\n2 as recommended')
@@ -230,7 +238,7 @@ test('what came goes with the result of a call of Bash, and not of one of an age
 test('a draft counts for nothing, alone or behind what was sent, and Claude hears of it', async () => {
   const one = await desk()
   one.page.documents['draft-1/2'] = { pick: 'B', note: 'Not yet', changedAt: 2000 }
-  expect(await one.answer()).toBe(texts.notSent(1))
+  expect(await one.answer()).toBe(texts.notSent(1, 1))
   expect([one.lines(), await one.waiting()]).toEqual([[], 2])
   one.page.documents['draft-1/1'] = { pick: 'B', note: '', changedAt: 900 }
   one.press('1 B\n2 as recommended')
