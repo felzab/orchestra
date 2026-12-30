@@ -4,7 +4,6 @@ import type { EngineInterface } from 'claude-code'
 import {
   type Exhibit,
   exhibitsOf,
-  findAlike,
   findPageMisfits,
   type PageContent,
   type PageItem,
@@ -54,8 +53,7 @@ export async function show($: EngineInterface, input: ShowInput): Promise<Answer
   const { value, fields } = await maskValue($, input)
   const content = value as unknown as PageContent
   const { faults, pictures } = await readPictures($, content.items)
-  const alike = findAlike(content.items, (file) => pictures.get(file)?.digest)
-  if (faults.length + alike.length > 0) return refuse(showTexts.faulty([...faults, ...alike]))
+  if (faults.length > 0) return refuse(showTexts.faulty(faults))
 
   const page = before?.page ?? Math.random().toString(36).slice(2, 6).padEnd(4, '0')
   const round = (before?.rounds.at(-1)?.round ?? 0) + 1

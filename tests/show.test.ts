@@ -228,18 +228,13 @@ test('a page of more than 4 MiB stands whole or not at all, and leaves no part',
 })
 
 test('each fault is named with its place in one answer, and nothing is written', async () => {
-  const one = desk({ files: { '/shop/c.png': 'text', '/shop/same.png': `${png}a` } })
+  const one = desk({ files: { '/shop/c.png': 'text' } })
   const misfit = await one.ask(choose, { ...approve, options: [], exhibits: [] }, { ...choose, recommended: 'C', reason: 'So.' })
   expect(misfit.text).toMatch(/"items\[1\]\.options".*"items\[2\]\.recommended"/s)
-  const same = { name: 'Two', line: 'It.', exhibits: [{ file: '/shop/same.png', text: 'It.' }] }
-  const faulty = await one.ask(
-    { ...approve, exhibits: [{ file: '/shop/none.png', text: 'It.' }, { file: '/shop/c.png', text: 'It.' }] },
-    { kind: 'choose', question: 'Which?', options: [{ name: 'One', line: 'It.', exhibits: [picture] }, same] },
-  )
+  const faulty = await one.ask({ ...approve, exhibits: [{ file: '/shop/none.png', text: 'It.' }, { file: '/shop/c.png', text: 'It.' }] })
   expect(faulty.text.split('\n').slice(1)).toEqual([
     expect.stringContaining('"items[0].exhibits[0].file": there is no file /shop/none.png'),
     expect.stringContaining('"items[0].exhibits[1].file": /shop/c.png is no PNG'),
-    expect.stringMatching(/^- "items\[1\]\.options\[0\]"/),
   ])
   expect([misfit.isDone, faulty.isDone, one.pages(), one.done]).toEqual([false, false, [], []])
   // The form names the fields inside an item too.

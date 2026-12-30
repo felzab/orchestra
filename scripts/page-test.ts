@@ -144,7 +144,6 @@ function draw({ files }: Engine, width: number, height: number): string {
 }
 
 function planItems(engine: Engine): readonly PageItem[] {
-  // `show` refuses options with the same picture, so each has a height of its own.
   const picture = (text: string, caption: string | null, height = 400, width = 600) =>
     ({ file: draw(engine, width, height), text, ...(caption === null ? {} : { caption }), scale: 2 }) as const
   return [
@@ -152,14 +151,15 @@ function planItems(engine: Engine): readonly PageItem[] {
       kind: 'choose',
       question: 'Which start page?',
       line: 'Most guests come from a search.\nPrices stand on the second page today: https://example.org/prices, or\nhttps://example.org/prices?from=search&to=rooms\nBoth stay.',
-      short: 'Start page',
+      // Longer than the list beside the questions is wide.
+      short: 'The page on which most of your guests arrive',
       recommended: 'B',
       reason: 'It names the prices.',
       options: [
         { name: 'The view', exhibits: [picture('A photo of hills', 'Phone')] },
-        { name: 'The rooms', line: 'A list first.', exhibits: [picture('A list of rooms', 'Phone', 401), picture('One room', null, 403)] },
+        { name: 'The rooms', line: 'A list first.', exhibits: [picture('A list of rooms', 'Phone'), picture('One room', null)] },
         { name: 'Nothing', line: 'The search leads to the rooms.' },
-        { name: 'The dates', line: 'A calendar first.', exhibits: [picture('A calendar', 'Phone, dark', 402)] },
+        { name: 'The dates', line: 'A calendar first.', exhibits: [picture('A calendar', 'Phone, dark')] },
       ],
     },
     {
@@ -190,7 +190,7 @@ function planItems(engine: Engine): readonly PageItem[] {
     {
       kind: 'choose',
       question: 'Which way does the path go?',
-      options: ['Left', 'Right', 'Over', 'Under the old railway bridge and then past the pond', 'Round'].map((name, at) => ({ name, exhibits: [picture(`A path that goes ${name}`, null, 1000 + at, 500)] })),
+      options: ['Left', 'Right', 'Over', 'Under the old railway bridge and then past the pond', 'Round'].map((name) => ({ name, exhibits: [picture(`A path that goes ${name}`, null, 1000, 500)] })),
     },
     { kind: 'approve', question: 'May the sign be shorter?', exhibits: [{ text: 'Please close the gate behind you.', where: 'Today' }, { text: 'Close the gate.', where: 'New' }] },
     {
@@ -362,6 +362,16 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   ])`)
   server.close()
   check('a page in a file reaches no address, neither by a request nor by WebRTC', reached, [null, null])
+
+  const grounds: unknown[] = []
+  for (const [device, chosen] of [['light', ''], ['dark', ''], ['light', 'dark'], ['dark', 'light']]) {
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: device }] })
+    grounds.push(await evaluate(`document.documentElement.dataset.theme = '${String(chosen)}'; getComputedStyle(document.body).backgroundColor`))
+  }
+  await evaluate('delete document.documentElement.dataset.theme')
+  await send('Emulation.setEmulatedMedia', { features: [] })
+  const [light, dark] = grounds
+  check('the page is light or dark as the device is, unless the person chose the other on claude.ai', [light === dark, ...grounds], [false, light, dark, dark, light])
 
   const { nodes } = (await send('Accessibility.getFullAXTree')) as { readonly nodes: readonly { readonly role?: { readonly value: string }; readonly name?: { readonly value: string } }[] }
   const spoken = nodes.filter(({ role }) => role?.value === 'radio').map(({ name }) => name?.value)
