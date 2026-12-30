@@ -9,41 +9,23 @@ function planMarks(data) {
   const pictured = data.items.find((item) => item.recommended === 'fits' && item.exhibits?.some(hasFile))
   // A word longer than a phone is wide, as an address or a path can be.
   plan[pictured.number].note = `Größer ${'w'.repeat(120)}`
-  const written = data.items.find((item) => draftOf(item) !== undefined)
-  plan[written.number] = { pick: 'change', text: changeWord(draftOf(written)) }
-  // Without a draft, with a long one or with two, there is no field for another wording.
-  const told = data.items.filter((item) => !item.options && !item.exhibits?.some(hasFile) && draftOf(item) === undefined)
+  const told = data.items.filter((item) => !item.options && !item.exhibits?.some(hasFile))
   for (const { number } of told) plan[number] = { pick: 'change' }
   return plan
 }
 
-/** The one drafted text of an item to approve. */
-function textOf({ options, exhibits = [] }) {
-  const drafts = options ? [] : exhibits.filter((exhibit) => !hasFile(exhibit))
-  return drafts.length === 1 ? drafts[0] : undefined
-}
-
-/** Its words where the person can edit them, which they can as long as it is short. */
-function draftOf(item) {
-  const { text } = textOf(item) ?? {}
-  return text?.length <= 400 && inLines(text).length <= 3 ? text : undefined
-}
-
-const changeWord = (text) => text.replace(/\w+/, 'Changed'.repeat(17))
-
 const noteOf = (card) => card.querySelector('textarea[name^=note-]')
-const wordingOf = (card) => card.querySelector('textarea[name^=text-]')
 
-/** What is chosen on each item, and what its note and its field for the wording hold where they are to be seen. */
+/** What is chosen on each item, and what its note holds where it is to be seen. */
 function seeMarks() {
   const see = (element) => (element?.checkVisibility() ? element.value : null)
-  return cards.map((card) => [card.querySelector(':checked')?.value ?? null, see(noteOf(card)), see(wordingOf(card))])
+  return cards.map((card) => [card.querySelector(':checked')?.value ?? null, see(noteOf(card))])
 }
 
 function expectMarks(data, plan) {
   return data.items.map((item) => {
-    const { pick = null, note = pick === 'change' || pick === 'none' ? '' : null, text } = plan[item.number] ?? {}
-    return [pick, note, pick === 'change' ? (text ?? draftOf(item) ?? null) : null]
+    const { pick = null, note = pick === 'change' || pick === 'none' ? '' : null } = plan[item.number] ?? {}
+    return [pick, note]
   })
 }
 
@@ -75,7 +57,7 @@ async function marks(check, data) {
 
   const faults = []
   for (const [at, item] of data.items.entries()) {
-    const { pick, note, text } = plan[item.number]
+    const { pick, note } = plan[item.number]
     const card = cards[at]
     for (const control of every('button, input, textarea, a', card)) {
       if (!control.checkVisibility()) continue
@@ -83,20 +65,16 @@ async function marks(check, data) {
       if ((control.type === 'radio' && control.value === pick) || (note && control.matches('.add'))) control.click()
       if (note && control === noteOf(card)) write(control, note)
     }
-    if (!text) continue
-    const field = wordingOf(card)
-    faults.push(...visit(field))
-    write(field, changeWord(field.value))
   }
   check('each control takes the focus, shows it and is 44 pixels high and wide', faults, [])
-  check('a note opens by its button, with "None of these" or with "Change", which opens the draft in a field too', seeMarks(), expectMarks(data, plan))
+  check('a note opens by its button, with "None of these" or with "Change", and is empty then', seeMarks(), expectMarks(data, plan))
   check('each question tells that it is answered', cards.filter((card) => stateOf(card) !== 'answered').length, 0)
   const { next, button } = foot()
   check('with all answered the button to the next open one is gone, and the other is green', [next.checkVisibility(), isGreen(button)], [false, true])
   const notes = every('textarea[name^=note-]').filter((note) => note.checkVisibility())
   const asked = data.items.flatMap((item) => {
     const { pick, note } = plan[item.number]
-    const word = { none: 'askOther', change: draftOf(item) ? 'note' : 'askChange' }[pick] ?? (note ? 'note' : null)
+    const word = { none: 'askOther', change: 'askChange' }[pick] ?? (note ? 'note' : null)
     return word ? [data.words[word]] : []
   })
   check('each open note asks for what the answer leaves open', notes.map((note) => [note.placeholder, note.ariaLabel]), asked.map((word) => [word, word]))
@@ -200,7 +178,7 @@ async function jump(check, data) {
 
 function kept(check, data) {
   const plan = planMarks(data)
-  check('opened again, the page has the same picks, notes and wordings', seeMarks(), expectMarks(data, plan))
+  check('opened again, the page has the same picks and notes', seeMarks(), expectMarks(data, plan))
   const other = data.items.find((item) => item.options && item.recommended)
   const chosen = every('.exhibit.chosen .letter').map(read)
   check('the picture of what the person chose is marked', chosen, [plan[other.number].pick])

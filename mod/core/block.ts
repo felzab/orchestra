@@ -11,9 +11,8 @@ export type AskedItem = PageItem & { readonly number: number }
 interface BlockLine {
   readonly from: number
   readonly to: number
-  /** A letter, `none`, `fits`, `change`, or `text` for a new wording. Missing for a note alone, and for a run. */
+  /** A letter, `none`, `fits` or `change`. Missing for a note alone, and for a run. */
   readonly pick?: string
-  readonly wording?: string
   readonly note?: string
   /** The person's own words behind a run, where a short paste was typed on without a new line. */
   readonly behind?: string
@@ -32,7 +31,7 @@ export interface Block {
 
 /** What a block says of one item: both `null` where it was left as recommended, and `answer` alone for a note by itself. */
 export interface Given {
-  /** The option's name, `fits`, `change`, `none of these` or the new wording. */
+  /** The option's name, `fits`, `change` or `none of these`. */
   readonly answer: string | null
   readonly note: string | null
 }
@@ -112,10 +111,8 @@ function readLine(line: string): BlockLine | null {
     const own = { from: Number(item), to: Number(item), pick }
     return note.trim() === '' ? own : { ...own, note: unescape(note.trim()) }
   }
-  const [, number, field, words = ''] = /^(\d+) (text|note): (.+)$/s.exec(line) ?? []
-  if (number === undefined) return null
-  const own = { from: Number(number), to: Number(number) }
-  return field === 'text' ? { ...own, pick: field, wording: unescape(words) } : { ...own, note: unescape(words) }
+  const [, number, words = ''] = /^(\d+) note: (.+)$/s.exec(line) ?? []
+  return number === undefined ? null : { from: Number(number), to: Number(number), note: unescape(words) }
 }
 
 const unescape = (words: string): string =>
@@ -127,8 +124,6 @@ export function judgeBlock(
   items: readonly AskedItem[],
 ): { readonly given: ReadonlyMap<number, Given>; readonly faults: readonly string[] } {
   const given = new Map<number, Given>()
-  /** The items with a new wording and no note yet, which a second line may bring. */
-  const reworded = new Set<number>()
   const faults: string[] = []
   for (const [index, line] of lines.entries()) {
     if (line === null) {
@@ -143,24 +138,20 @@ export function judgeBlock(
     }
     for (const item of meant) {
       const { number } = item
-      const earlier = given.get(number)
       const answers = answersOf(item)
       if (pick !== undefined && !answers.includes(pick)) faults.push(blockTexts.notAnAnswer(number, pick, answers))
       if (pick === undefined && note === null && item.recommended === undefined) {
         faults.push(blockTexts.notRecommended(number))
       }
-      const isItsNote = pick === undefined && note !== null && reworded.delete(number)
-      if (earlier !== undefined && !isItsNote) faults.push(blockTexts.twice(number))
-      const answer = pick === undefined ? (earlier?.answer ?? null) : (line.wording ?? wordsFor(item, pick))
-      given.set(number, { answer, note })
-      if (pick === 'text') reworded.add(number)
+      if (given.has(number)) faults.push(blockTexts.twice(number))
+      given.set(number, { answer: pick === undefined ? null : wordsFor(item, pick), note })
     }
   }
   return { given, faults: [...new Set(faults)] }
 }
 
 const answersOf = ({ kind, options = [] }: PageItem): readonly string[] =>
-  kind === 'choose' ? [...options.map((_, index) => letterAt(index)), 'none'] : ['fits', 'change', 'text']
+  kind === 'choose' ? [...options.map((_, index) => letterAt(index)), 'none'] : ['fits', 'change']
 
 /** An answer in the words of the record, by its short form in a block or in `recommended`. */
 function wordsFor({ options = [] }: PageItem, pick: string): string {
@@ -169,7 +160,7 @@ function wordsFor({ options = [] }: PageItem, pick: string): string {
 }
 
 export interface Decision {
-  /** In the words of the page, or of the person where they wrote another wording. */
+  /** In the words of the page. */
   readonly answer: string
   /** Whether the person chose it, or left it as recommended. */
   readonly isMarked: boolean

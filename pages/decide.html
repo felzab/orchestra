@@ -353,9 +353,9 @@ const isPicture = (exhibit) => exhibit.file !== undefined
 const picturesOf = ({ exhibits = [] }) => exhibits.filter(isPicture)
 const textsOf = ({ exhibits = [] }) => exhibits.filter((exhibit) => !isPicture(exhibit))
 
-// The controls of a question hold its answer: its radio buttons, its note, and where a text is judged the field for
-// another wording. The browser's storage keeps a copy by the item's number, also of a page that is a file, and on claude.ai
-// the page's database another, so that the person can go on at another device. Without both it lasts until a reload.
+// The controls of a question hold its answer: its radio buttons and its note. The browser's storage keeps a copy by the
+// item's number, also of a page that is a file, and on claude.ai the page's database another, so that the person can go on
+// at another device. Without both it lasts until a reload.
 const keyOf = (round) => `orchestra ${data.page} ${round}`
 function readStored(round = data.round) {
   try {
@@ -396,13 +396,8 @@ const asksNote = (pick) => pick === 'change' || pick === 'none'
 /** Whether the field of a note is open. One that the person closed keeps its text and counts for nothing. */
 const isNoteOpen = (question) => asksNote(pickOf(question)) || (question.isNoted ?? question.note.value !== '')
 
-/** What the block says of a question. A note of spaces alone is none, and an emptied draft is a change without a wording. */
-function answerOf(question) {
-  const { note, wording } = question
-  const pick = pickOf(question)
-  const isWritten = pick === 'change' && wording !== undefined && wording.value.trim() !== '' && wording.value !== wording.defaultValue
-  return { pick, note: isNoteOpen(question) ? note.value.trim() : '', text: isWritten ? wording.value : '' }
-}
+/** What the block says of a question. A note of spaces alone is none. */
+const answerOf = (question) => ({ pick: pickOf(question), note: isNoteOpen(question) ? question.note.value.trim() : '' })
 
 /** A question is open until the person has answered it, also where one answer is recommended. */
 function isAnswered(question) {
@@ -693,26 +688,17 @@ function showQuestion(item, stored) {
     save(question)
     if (question.isNoted) question.note.focus()
   }
-  // An answer holds one other wording, which is quick to give of a short draft. Of a longer one, and beside a second, the note
-  // says what is to change.
-  const [draft, second] = item.kind === 'approve' ? textsOf(item) : []
-  if (draft !== undefined && second === undefined && draft.text.length <= 400 && draft.text.split('\n').length <= 3) {
-    question.wording = make('textarea', { name: nameOf(item, 'text'), lang: languageOf(draft), ariaLabel: draft.where ?? item.question })
-    // As the field gives it back, so that a line end of Windows is no change of the person's.
-    question.wording.defaultValue = draft.text.replace(/\r\n?/g, '\n')
-  }
   question.note.oninput = () => {
     // It stays open where it is emptied to be written anew.
     question.isNoted = true
     save(question)
   }
-  question.wording?.addEventListener('input', () => save(question))
 
   // A screen reader has the name from the question.
   const head = make('div', { className: 'head' }, make('p', { className: 'short', ariaHidden: 'true' }, `${item.number} · ${item.short ?? item.question}`), state)
   const heading = make(item.heading === undefined ? 'h2' : 'h3', { className: 'question', id: `question-${item.number}` }, item.question)
   const about = showAbout(item)
-  const ask = make('div', { className: 'ask' }, heading, about, ...showDecision(question), question.add, question.wording, question.note)
+  const ask = make('div', { className: 'ask' }, heading, about, ...showDecision(question), question.add, question.note)
   const body = make('div', { className: 'body', role: 'group' }, ask)
   body.setAttribute('aria-labelledby', heading.id)
   // A screen reader says a short one with the group. A long one is read where it stands.
@@ -726,11 +712,10 @@ function showQuestion(item, stored) {
 }
 
 /** Puts a draft into the controls of a question. */
-function fill(question, { pick, note = '', text, isClosed, changedAt = 0, savedAt = 0 }) {
+function fill(question, { pick, note = '', isClosed, changedAt = 0, savedAt = 0 }) {
   for (const radio of question.radios) radio.checked = radio.value === pick
   question.note.value = note
   question.isNoted = isClosed ? false : undefined
-  if (question.wording) question.wording.value = text ?? question.wording.defaultValue
   // When the person changed it last, and which change the database held last as far as this page knows.
   Object.assign(question, { changedAt, savedAt })
 }
@@ -739,7 +724,6 @@ function fill(question, { pick, note = '', text, isClosed, changedAt = 0, savedA
 const draftOf = (question) => ({
   pick: pickOf(question) ?? null,
   note: question.note.value,
-  text: question.wording?.value ?? null,
   isClosed: question.isNoted === false,
   changedAt: question.changedAt,
 })
@@ -758,11 +742,8 @@ function writeBlock() {
       continue
     }
     runStart = null
-    const { pick, text, note } = answerOf(question)
-    if (text) lines.push(`${number} text: ${inOneLine(text)}`)
-    const answer = text || !pick ? 'note' : pick
-    if (note) lines.push(`${number} ${answer}: ${inOneLine(note)}`)
-    else if (!text) lines.push(`${number} ${answer}`)
+    const { pick, note } = answerOf(question)
+    lines.push(`${number} ${pick ?? 'note'}${note && `: ${inOneLine(note)}`}`)
   }
   return lines.join('\n')
 }
@@ -774,21 +755,20 @@ function fit(field) {
   field.style.height = `${field.scrollHeight}px`
 }
 
-/** Shows what a question's controls hold: its fields, its pictures and its state in the strip and in the overview. */
+/** Shows what a question's controls hold: its note, its pictures and its state in the strip and in the overview. */
 function tellAnswer(question) {
-  const { card, recommended, states, note, wording, add } = question
+  const { card, recommended, states, note, add } = question
   const { pick } = answerOf(question)
   // What a second tap takes back.
   question.told = pick
-  const asked = { none: words.askOther, change: wording ? undefined : words.askChange }[pick] ?? words.note
+  const asked = { none: words.askOther, change: words.askChange }[pick] ?? words.note
   note.placeholder = asked
   note.ariaLabel = asked
   const isNoted = isNoteOpen(question)
   note.hidden = !isNoted
   add.hidden = asksNote(pick)
   add.replaceChildren(sign(isNoted ? 'cross' : 'plus'), isNoted ? words.removeNote : words.note)
-  if (wording) wording.hidden = pick !== 'change'
-  for (const field of [note, wording]) if (field && !field.hidden) fit(field)
+  if (isNoted) fit(note)
   if (isNoted || (pick !== undefined && pick !== recommended)) card.classList.remove('folded')
   for (const label of card.querySelectorAll('.exhibit label')) label.closest('.exhibit').classList.toggle('chosen', label.control.checked)
   for (const state of states) {
@@ -932,10 +912,10 @@ function takeDraft(question, draft, inDatabaseAt = draft.changedAt) {
 
 function join(question, draft) {
   const both = [draftOf(question), draft].sort((one, other) => other.changedAt - one.changedAt)
-  const { pick, text } = both.find(({ pick }) => pick !== null) ?? both[0]
+  const { pick } = both.find(({ pick }) => pick !== null) ?? both[0]
   const [later, earlier] = both.map(({ note, isClosed }) => (isClosed ? '' : note))
   const note = later.includes(earlier) ? later : [later, earlier].filter(Boolean).join('\n')
-  return { pick, text, note, changedAt: timeAfter(both[0]) }
+  return { pick, note, changedAt: timeAfter(both[0]) }
 }
 
 let pause

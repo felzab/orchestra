@@ -109,7 +109,6 @@ async function build({ $, files }: Engine, items: readonly PageItem[]): Promise<
 
 /** The items whose answers are the block of tests/blocks.ts. */
 function planAnswers(): readonly PageItem[] {
-  // The browser gives the line end of Windows back as another one, which is no change of the person's.
   return blockCases.map(({ kind, recommended, mark }, at) => ({
     kind,
     question: `Is this right, part ${String(at + 1)}?`,
@@ -118,7 +117,7 @@ function planAnswers(): readonly PageItem[] {
     heading: at < 10 ? 'The shop' : 'The letters',
     ...(kind === 'choose'
       ? { options: ['One', 'Two', 'Three'].map((name) => ({ name, line: 'A line.' })) }
-      : { exhibits: [{ text: 'Your order\r\nwas sent.' }] }),
+      : { exhibits: [{ text: 'Your order was sent.' }] }),
   }))
 }
 

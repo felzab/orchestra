@@ -5,7 +5,7 @@ interface BlockCase {
   readonly kind: 'choose' | 'approve'
   readonly recommended?: string
   /** What the person marked, as the page keeps it. An item without it was left as it stood. */
-  readonly mark?: { readonly pick?: string; readonly text?: string; readonly note?: string }
+  readonly mark?: { readonly pick?: string; readonly note?: string }
   /** The lines that begin with this item. An item within a run has none, since the run's first item has its line. */
   readonly lines: readonly string[]
 }
@@ -33,18 +33,13 @@ export const blockCases: readonly BlockCase[] = [
   { ...approve, mark: { pick: 'change', note: 'make the button larger' }, lines: ['11 change: make the button larger'] },
   {
     ...approve,
-    mark: { pick: 'change', text: 'Your order is on its way.\n\nIt lies in \\orders.' },
-    lines: [String.raw`12 text: Your order is on its way.\n\nIt lies in \\orders.`],
+    mark: { pick: 'change', note: 'Your order is on its way.\n\nIt lies in \\orders.' },
+    lines: [String.raw`12 change: Your order is on its way.\n\nIt lies in \\orders.`],
   },
-  {
-    ...approve,
-    mark: { pick: 'change', text: 'Your order: on its way.', note: 'shorter' },
-    lines: ['13 text: Your order: on its way.', '13 note: shorter'],
-  },
-  { kind: 'choose', mark: { note: 'does this take longer?' }, lines: ['14 note: does this take longer?'] },
-  { ...choose, lines: ['15 as recommended'] },
-  { ...approve, mark: { note: 'as recommended, but why?' }, lines: ['16 note: as recommended, but why?'] },
-  { ...approve, lines: ['17 to 19 as recommended'] },
+  { kind: 'choose', mark: { note: 'does this take longer?' }, lines: ['13 note: does this take longer?'] },
+  { ...choose, lines: ['14 as recommended'] },
+  { ...approve, mark: { note: 'as recommended, but why?' }, lines: ['15 note: as recommended, but why?'] },
+  { ...approve, lines: ['16 to 18 as recommended'] },
   { ...choose, lines: [] },
   { ...approve, lines: [] },
 ]

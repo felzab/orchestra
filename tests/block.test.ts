@@ -16,7 +16,7 @@ const items = blockCases.map(({ kind, recommended }, index) => ({
 /** What each item of the page's block says, from what the person marked there. */
 const wanted = blockCases.map(({ mark = {} }) => {
   const words = { A: 'Round', B: 'Square', none: 'none of these' }[mark.pick ?? '']
-  return { answer: mark.text ?? words ?? mark.pick ?? null, note: mark.note ?? null }
+  return { answer: words ?? mark.pick ?? null, note: mark.note ?? null }
 })
 
 /** A comment as Claude Code hands it on, recorded with 2.1.352 and cut short. */
@@ -36,7 +36,7 @@ const commented = (comment: string): string =>
 const pasted = (text: string, id = '0001'): string =>
   `\n\n<pasted_content id="${id}">\n${text}\n</pasted_content id="${id}">\n`
 
-test("the page's own block gives back each pick, wording and note, however it arrives", () => {
+test("the page's own block gives back each pick and note, however it arrives", () => {
   for (const [name, message] of [
     ['typed', block],
     ['with the line ends of Windows', block.replaceAll('\n', '\r\n')],
@@ -92,8 +92,8 @@ test("what stands around a block is the person's own, and a message without one 
   expect(findBlock(commented(`${own}: ${end}\n${end}`))?.page).toBe('k3f2')
   // Words behind a run belong to nobody but on the last line, and a line separator within a text ends no line.
   expect(findBlock(`orchestra answers k3f2 round 2\n1 as recommended or so\n2 fits`)?.lines[0]).toBeNull()
-  expect(findBlock('orchestra answers k3f2 round 2\n1 text: a\u2028b\n2 B: a\u2029b')?.lines).toMatchObject([
-    { wording: 'a\u2028b' },
+  expect(findBlock('orchestra answers k3f2 round 2\n1 note: a\u2028b\n2 B: a\u2029b')?.lines).toMatchObject([
+    { note: 'a\u2028b' },
     { note: 'a\u2029b' },
   ])
 })

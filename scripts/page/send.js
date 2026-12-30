@@ -40,16 +40,7 @@ const pickAnswer = (number, value) => {
 }
 const writeNote = (number, text) => write(noteOf(cards[number - 1]), text)
 
-/** Marks an item. Where the block holds no new wording, one was written on the way and taken back. */
-function markItem(number, { pick, text, note }) {
-  const field = wordingOf(cards[number - 1])
-  if (field && pick) {
-    pickAnswer(number, 'change')
-    const draft = field.value
-    write(field, text ?? 'Another wording')
-    // Put back as it was, or emptied.
-    if (pick === 'change' && !text) write(field, note ? ' ' : draft)
-  }
+function markItem(number, { pick, note }) {
   if (pick) pickAnswer(number, pick)
   if (note) writeNote(number, `${note}\n`)
 }
@@ -312,15 +303,15 @@ async function reopened(check, data) {
 async function filledIn(check, data) {
   const clipboard = plantClipboard()
   const other = data.items.find((item) => item.options && item.recommended)
-  const written = data.items.find((item) => draftOf(item) !== undefined)
-  const [first, second] = [other, written].map((item) => cards[item.number - 1])
+  const judged = data.items.find((item) => !item.options)
+  const [first, second] = [other, judged].map((item) => cards[item.number - 1])
   first.querySelector('[value=none]').checked = true
   noteOf(first).value = 'Filled in'
   second.querySelector('[value=change]').checked = true
-  wordingOf(second).value = 'Filled in too'
+  noteOf(second).value = 'Filled in too'
   dispatchEvent(new PageTransitionEvent('pageshow'))
   await tap()
   const lines = clipboard.copied.pop()?.split('\n') ?? []
-  const wanted = [`${other.number} none: Filled in`, `${written.number} text: Filled in too`]
+  const wanted = [`${other.number} none: Filled in`, `${judged.number} change: Filled in too`]
   check('without storage the block says what the browser filled in', wanted.filter((line) => !lines.includes(line)), [])
 }

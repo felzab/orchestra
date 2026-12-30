@@ -50,7 +50,7 @@ function makeDatabase() {
   database.end = () => listeners.splice(0).forEach(({ end }) => end({ code: 'revoked' }))
   /** What another device writes. */
   database.change = (path, data) => {
-    documents.set(path, { note: '', text: null, pick: null, isClosed: false, ...data })
+    documents.set(path, { note: '', pick: null, isClosed: false, ...data })
     if (database.isAnswered) tell()
   }
   return Object.assign(database, { api: { doc, collection } })
@@ -66,7 +66,7 @@ const comeBack = async () => {
 
 /** Longer than the page gathers changes before it writes them. */
 const pauseOver = () => new Promise((resolve) => setTimeout(resolve, 1200))
-const marksOf = (number) => seeMarks()[number - 1].slice(0, 2)
+const marksOf = (number) => seeMarks()[number - 1]
 
 async function drafts(check, data) {
   const word = wordsOf(data)
@@ -82,7 +82,7 @@ async function drafts(check, data) {
     return [...new Set(writes.slice(before))]
   }
 
-  database.copy = { [path(one)]: { pick: 'C', note: 'Old', text: null, isClosed: false, changedAt: 1 } }
+  database.copy = { [path(one)]: { pick: 'C', note: 'Old', isClosed: false, changedAt: 1 } }
   pickAnswer(one, 'A')
   writeNote(two, 'From here')
   // Written at another device before, which this page does not know yet.
@@ -176,7 +176,7 @@ async function goesOn(check, data) {
   database.late = `draft-${data.round - 1}`
   database.answer()
   await moment()
-  check('before the database has given the round before, nothing of it shows, and nothing can be sent', [seeMarks().filter(([pick]) => pick !== null), tidy(foot().button.textContent)], [[['C', null, null]], wordsOf(data)('copy')])
+  check('before the database has given the round before, nothing of it shows, and nothing can be sent', [seeMarks().filter(([pick]) => pick !== null), tidy(foot().button.textContent)], [[['C', null]], wordsOf(data)('copy')])
   database.late = ''
   database.answer()
   await pauseOver()
@@ -213,7 +213,7 @@ async function goesOnHere(check, data) {
     const kept = JSON.parse(localStorage.getItem(key))
     kept[number] = { ...kept[number], pick, note, changedAt: kept[number].changedAt + 1 }
     localStorage.setItem(key, JSON.stringify(kept))
-    marks[number - 1] = [pick, note, null]
+    marks[number - 1] = [pick, note]
   }
   changeBefore(6, 'B', 'Rather this one')
   await comeBack()

@@ -88,7 +88,6 @@ function lookAtItem(check, { words, language }, item, card) {
   check(`${about}with its words for those who do not see it`, every('img', card).map((img) => img.alt), pictures.map(({ exhibit }) => exhibit.text))
   check(`${about}each text to judge is shown whole`, tell(every('.shown > .text', card)), pack(textsOf(item)))
   lookAtOrder(check, about, card)
-  check(`${about}a short draft can be written anew, in its language, and no other`, wordingOf(card)?.lang ?? null, draftOf(item) === undefined ? null : (textOf(item).language ?? language))
   const drafts = [...(options ?? []), item].flatMap(({ exhibits = [] }) => exhibits.filter((exhibit) => !hasFile(exhibit)))
   const named = [every('.answer .name', card), every('.text', card).map((text) => text.querySelector('.box p'))]
   const tags = [answers, drafts].map((list) => list.map((one) => one.language ?? language))

@@ -56,7 +56,7 @@ const exhibits: Schema = {
   type: 'array',
   description:
     'What is shown. A picture has file, text, and where wanted view, caption and scale. A drafted text has text, and where wanted where, and meaning with language. ' +
-    'A single drafted text to approve can be edited on the page where it has up to three lines and 400 characters; of any other the person writes what is to change.',
+    'It cannot be edited on the page: behind "Change" the person writes what is to change.',
   items: {
     type: 'object',
     properties: {
