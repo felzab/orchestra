@@ -1,5 +1,5 @@
 // What the program says of the check of a work: one conversation builds it, and fresh agents look at it.
-import { errandLines, linesOfOwnSize, placeLine } from '../core/check.ts'
+import { errandLines, linesOfLargeCheck, linesOfOwnSize, placeLine } from '../core/check.ts'
 
 /** The line behind the prompt by which one harm alone is given. */
 const harmLine = `${errandLines.harm} `
@@ -50,6 +50,12 @@ export const checkTexts = {
     `Whoever checks a work gets a copy of the project. Make this call in its place:\n${call}`,
   nothingToCheck:
     'This check has nothing to look at, since no commit changed anything. Commit the result, or write behind the prompt where it stands, and make the same call again.',
+  /** Where nobody was sent to read how a large work is made. `call` is the one that sends somebody. */
+  unread: (call: string): string =>
+    `More than ${linesOfLargeCheck.toLocaleString('en')} lines are to be checked, and nobody has read how they are made. First make the call below, alone, and wait for its answer. ` +
+    'Correct what of it is true, each point in all its places, and commit: change nothing that they would notice, and add no work that grows with the data. ' +
+    'Then make your own call again, the one for all of the work with one more line behind its prompt, "Two things kept here: " and two things the work stores. ' +
+    `Where most of these lines are data or were written by a program, make your own call again at once, and it goes out.\n${call}`,
   rests: (agentId: string, call: string): string =>
     `The message was not sent, since a fresh agent is to look in the place of ${agentId}. Make this call, which holds your message:\n${call}`,
   /** Behind it for one that had one harm alone. */

@@ -2,12 +2,13 @@
 // down here, so that no word of the conversation's own says that somebody looked.
 import type { AgentReportInput, AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput } from 'claude-code'
 import { branchOf } from '../core/agent-tree.ts'
-import { errandLines, placeLine, uncheckedFrom } from '../core/check.ts'
+import { errandLines, linesOfLargeCheck, looksAtWish, placeLine, uncheckedFrom, unreadFrom } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import { changeLastLooks, type Check, holderOf, type Look, messageFile, reportFile, type Work } from '../core/work.ts'
 import { findAgent } from '../io/agents.ts'
 import { sayReturn } from '../io/branches.ts'
-import { callInPlace, isToBeReplaced, orderOf } from '../io/check-call.ts'
+import { countChanges } from '../io/changed-count.ts'
+import { callInPlace, callToCheck, isToBeReplaced, orderOf } from '../io/check-call.ts'
 import { commitAt } from '../io/git.ts'
 import { noteAnswer, settleLooks } from '../io/looks.ts'
 import { bringCopy } from '../io/make-tree.ts'
@@ -33,8 +34,22 @@ export async function refuseCall($: EngineInterface, e: ToolCallInput): Promise<
   const left = await sayReturn($, work)
   if (left !== null) return left
   if (work.kind === 'build' && head === from && isAsGiven) return checkTexts.nothingToCheck
-  if (isolation === 'worktree') return null
+  if (isolation === 'worktree') return typeof prompt === 'string' ? holdUnread($, work, prompt) : null
   return checkTexts.needsCopy(JSON.stringify({ subagent_type: type, description, prompt, isolation: 'worktree', model }, null, 2))
+}
+
+/** Each call that was held back, by its work, its wish and what it is sent for: made again it goes out. */
+const held = new Set<string>()
+
+/** Why the first check of a large work waits, once: nobody has read how it is made, and what that brings has to be checked too. */
+async function holdUnread($: EngineInterface, work: Work, prompt: string): Promise<string | null> {
+  const { errand } = errandIn(prompt, work.checks)
+  const key = [work.name, work.wishAt, errand].join(' ')
+  if (work.kind !== 'build' || errand === 'made' || looksAtWish(work).length > 0 || held.has(key)) return null
+  const unread = await countChanges($, work.folder, unreadFrom(work), 'HEAD')
+  if (unread === null || unread.lines <= linesOfLargeCheck) return null
+  held.add(key)
+  return checkTexts.unread(await callToCheck($, work, work.from, [errandLines.made]))
 }
 
 /**

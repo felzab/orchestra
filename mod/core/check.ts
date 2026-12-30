@@ -15,7 +15,7 @@ const linesToLookAt = 50
 const fewestInPart = 2500
 
 /** Above so many that one check looks at, one more agent goes out beside it: section 5 of the start page. */
-const linesOfLargeCheck = 5000
+export const linesOfLargeCheck = 5000
 
 /**
  * Up to so many that one looks for this work's own harm, and above them for what is missing. At about 7,000 lines the first
@@ -83,6 +83,14 @@ export const looksAtWish = (work: Pick<Work, 'checks' | 'wishAt'>): readonly See
 export const uncheckedFrom = (work: Work): string | null => {
   const last = looksAtWish(work).at(-1)
   return last === undefined ? work.from : last.commit
+}
+
+/** The commit since which nobody was sent to read how the work is made, for a work whose last wish nobody has looked at. */
+export function unreadFrom(work: Work): string | null {
+  const before = wholeLooks(work).at(-1)?.askedAt ?? ''
+  const readers = work.checks.filter(({ errand }) => errand === 'made').flatMap(({ looks }) => looks)
+  const isRead = ({ askedAt, status }: Look): boolean => askedAt > before && status !== 'failed' && status !== 'stopped'
+  return readers.findLast(isRead)?.commit ?? work.from
 }
 
 /** What the last fresh check had to look at. */

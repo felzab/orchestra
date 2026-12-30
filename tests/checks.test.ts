@@ -297,6 +297,40 @@ function built(lines: number, change: Partial<Work> = {}) {
   return { ...engine, add, call, order }
 }
 
+test('above 5,000 lines the first check waits once for somebody who reads how the work is made', async () => {
+  // Each its own wish, since a call that is made again goes out.
+  const wishAt = (minute: number): string => `2026-01-02T04:${String(minute).padStart(2, '0')}:00.000Z`
+  expect(await built(4900, { wishAt: wishAt(1) }).call()).toBe(null)
+
+  const large = built(5001, { wishAt: wishAt(2) })
+  const refusal = (await large.call()) ?? ''
+  const { prompt } = JSON.parse(refusal.slice(refusal.indexOf('{\n'))) as { readonly prompt: string }
+  expect([refusal.startsWith(checkTexts.unread('')), prompt]).toEqual([true, `${large.order}\n${errandLines.made}`])
+  const harm = `${large.order}\n${errandLines.harm} the till loses money.`
+  expect([await large.call(prompt), await large.call(), (await large.call(harm)) === null, await large.call(harm)]).toEqual([null, null, false, null])
+
+  // Behind an answer the check goes out at its first call, as long as not as much again was built since.
+  const read = async (minute: number, status: 'completed' | 'failed', more: number) => {
+    const work = built(5001, { wishAt: wishAt(minute) })
+    await work.$.clock.sleep(2 * 3_600_000)
+    const start = () => {
+      work.made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', '/shop/.claude/worktrees/agent-a1'])
+      return started()
+    }
+    await sendAgent(work.$, { ...spawned, prompt: `${work.order}\n${errandLines.made}` }, start)
+    await work.report('Ten points.', { status })
+    work.add('more', more)
+    return (await work.call()) === null
+  }
+  expect([await read(3, 'completed', 100), await read(4, 'failed', 100), await read(5, 'completed', 5001)]).toEqual([true, false, false])
+  expect(await built(5001, { wishAt: wishAt(6), kind: 'question' }).call()).toBe(null)
+  // A correction of what a check found is no first check.
+  const seen = built(5001, { wishAt: wishAt(7) })
+  const looks = [lookRecord({ askedAt: wishAt(8), commit: seen.made.commitOf('main') })]
+  seen.files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...seen.record(), checks: [checkRecord({ looks })] }))
+  expect(await seen.call(`${seen.order}\n${placeLine('a1')}`)).toBe(null)
+})
+
 test('nobody checks a folder that has left the branch of the work: it is brought back first', async () => {
   const { $, made, call, record, files, looks } = built(3)
   files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), checks: [checkRecord()] }))
