@@ -44,7 +44,7 @@ Do the same for one mechanical change in many files, and for many small tasks th
 
 ## Your very first start
 
-Claude asks up to four short questions about orchestra, all in one dialog, such as how far your weekly limit may be used
+Claude asks up to three short questions about orchestra, all in one dialog, such as how far your weekly limit may be used
 up before orchestra stops. `/orchestra:setup` changes [your answers](configuration.md) later.
 
 If the computer lacks Git, Claude says so first. On Windows and on a Mac it offers to install it. If a service such as
@@ -87,7 +87,8 @@ Where a project is very large and you did not ask for all of it, Claude first as
 - **Thorough:** a second agent also looks for the one mistake that would do the most harm. This is for where a mistake
   could do real harm that nobody would see in time, or that could not be undone, such as wrong money or lost data.
 
-Claude chooses and tells you. To change it, say "check it thoroughly" or "simple is enough".
+Claude chooses and tells you. To change it, say "check it thoroughly" or "simple is enough", or
+[set one of them for all your works](configuration.md#change-a-setting).
 
 Above about 5,000 changed lines one more agent joins at either level. Before all of them another one reads only how the work
 is made: what stands in it twice, what goes round a problem and does not solve it, and what nobody needs. In a smaller work

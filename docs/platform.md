@@ -68,7 +68,7 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | `turn.start` and `turn.complete` | [Follow a turn][events] |
 | `prompt.submit` | [Rewrite or add to a prompt][events] |
 | `command.run` | [Add a command][api] |
-| `classic.PermissionRequest` and `classic.UserPromptSubmit`, with `session_title` and `sessionTitle` | [PermissionRequest decision control, UserPromptSubmit decision control][hooks] |
+| `classic.PermissionRequest` and `classic.UserPromptSubmit`, with `session_title` | [PermissionRequest decision control, UserPromptSubmit input][hooks] |
 | `agent.offer`, `agent.report`, `prompt.attachment`, `session.start`, `session.end`, `session.load`, `state.set`, `session.compact`, `session.measure` and `vcs.isolate` | [the declarations][types] alone, under each event's name |
 
 ### Calls a mod makes
@@ -590,11 +590,9 @@ Used in: `mod/ops/away.ts`, `mod/index.ts`.
 
 ### D75: The title of a conversation
 
-- **`sessionTitle`**, returned for `classic.UserPromptSubmit`, sets the title, and the next prompt's `session_title`
-  gives it back, after a clear too. It shows in the desktop app's list. The editor extension was not tried.
-- **Claude Code protects no title:** the person's own is replaced without a refusal.
-- **The desktop app's own title** stands in `session_title` before the second prompt, and nothing documented tells it
-  from one the person typed (2.1.358 on Windows).
+`session_title` of `classic.UserPromptSubmit` holds the desktop app's own title from the second prompt on, and nothing
+documented tells it from one the person typed (2.1.358 on Windows). A hook can set a title at a prompt and at a session's
+start alone, never within a turn, and it replaces the person's own without a refusal. So orchestra sets none.
 
 Used in: `mod/events/title.ts`.
 

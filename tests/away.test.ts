@@ -5,7 +5,7 @@ import type { Work } from '../mod/core/work.ts'
 import { takeDialog } from '../mod/events/answers.ts'
 import { refusePermission, tellNothingRuns } from '../mod/events/away.ts'
 import { takePrompt } from '../mod/events/prompt.ts'
-import { titleOf } from '../mod/events/title.ts'
+import { noteTitle } from '../mod/events/title.ts'
 import { comeBack, leave, type Press } from '../mod/ops/away.ts'
 import { open } from '../mod/ops/open.ts'
 import { awayTexts } from '../mod/text/away.ts'
@@ -102,7 +102,7 @@ test('where Claude Code brings no permission prompt to orchestra the answer says
   const typed: PromptSubmitInput = { text: 'Go on.', wait: false, origin: { kind: 'composer' } }
   await takePrompt($, typed)
   expect((await leave($)).text).toContain(awayTexts.heldQuestions)
-  await titleOf($, {})
+  await noteTitle($, {})
   await takePrompt($, typed)
   expect((await leave($)).text).toContain(awayTexts.held)
 })

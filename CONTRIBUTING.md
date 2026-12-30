@@ -172,7 +172,7 @@ Send one pull request per change, into `main`:
 
 3. Open the pull request on GitHub, which proposes `main` as its base branch, and say what changes and why.
 
-On your first pull request the checks start once the maintainer has approved them.
+The checks of your pull request start once the maintainer has approved them, after each push anew.
 
 Each commit subject reads `Scope: what is true now`, in at most 72 characters, since GitHub cuts a
 longer one short in its lists, for example `Docs: The install steps name the marketplace command`. The
@@ -302,14 +302,17 @@ line gives to the maintainer answers only to an account that administers the rep
   gh repo view --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed
   ```
 
-- **Security.** Private reporting of vulnerabilities is on, and so are Dependabot's alerts, secret
-  scanning and the refusal of a push that holds a secret. The second and the third command are for the
+- **Security.** Private reporting of vulnerabilities is on, and so are Dependabot's alerts and its pull
+  requests for known holes, secret scanning and the refusal of a push that holds a secret. Each run of the
+  checks for a stranger's pull request waits for the maintainer. All commands but the first are for the
   maintainer. The second prints nothing and ends with exit code 0 while the alerts are on.
 
   ```sh
   gh api "repos/{owner}/{repo}/private-vulnerability-reporting"
   gh api "repos/{owner}/{repo}/vulnerability-alerts"
   gh api "repos/{owner}/{repo}" --jq ".security_and_analysis"
+  gh api "repos/{owner}/{repo}/automated-security-fixes"
+  gh api "repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval"
   ```
 
 ### Seen on a page

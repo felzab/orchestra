@@ -35,10 +35,10 @@ test('it is due at a typed start whose person never saw the questions, and not i
   expect(await offerSetUp(scripted.$)).toBe(null)
 })
 
-test('the first start asks all four questions in one dialog and is not due again, also where that is closed', async () => {
+test('the first start asks what a newcomer can answer in one dialog and is not due again, also where that is closed', async () => {
   const { $, files } = person(true)
   const { text } = await giveQuestions($, read)
-  expect(headersIn(text)).toEqual(['Week', 'Checking', 'Reports', 'Pages'])
+  expect(headersIn(text)).toEqual(['Week', 'Reports', 'Pages'])
   expect(questionsIn(text)[0]?.question.startsWith(setUpTexts.opening)).toBe(true)
   expect([text.includes('12.5 %'), text.includes(setUpTexts.isFirst), text.includes(setUpTexts.ifClosed)]).toEqual([true, false, true])
   expect(files.get(mine)).toBe('{}\n')

@@ -18,6 +18,9 @@ const inOneDialog = 4
 /** In the order of their questions: first how the work goes, then the rest. */
 const asked: readonly PersonSetting[] = ['usageStopPercent', 'thoroughness', 'agentModel', 'faultReports', 'publishPages']
 
+/** What a person who came with a work cannot judge yet, and Claude chooses well. */
+const onChecks: readonly PersonSetting[] = ['thoroughness', 'agentModel']
+
 /** What `begin` says first where the person was never asked how orchestra is to work: to ask them now, and how. Else `null`. */
 export async function offerSetUp($: EngineInterface): Promise<string | null> {
   return (await isInStart($)) ? texts.due : null
@@ -34,8 +37,7 @@ async function isInStart($: EngineInterface): Promise<boolean> {
 export async function giveQuestions($: EngineInterface, week: Week): Promise<Answer> {
   if (week.kind === 'notReadYet') return { isDone: true, text: texts.onceMore }
   const inStart = await isInStart($)
-  // A person who came with a work cannot judge the model yet.
-  const names = (await findApplying($, week)).filter((name) => !inStart || name !== 'agentModel')
+  const names = (await findApplying($, week)).filter((name) => !inStart || !onChecks.includes(name))
   await changeSettings($, 'person', {})
   // The account may be another by now than when its plan was asked for.
   await readTier($, true)

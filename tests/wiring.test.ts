@@ -183,8 +183,11 @@ const events: readonly {
   },
   {
     event: 'classic.UserPromptSubmit',
-    seen: async ($) => (await $.classic.UserPromptSubmit({ prompt: 'go on' })).sessionTitle,
-    wanted: 'shop',
+    seen: async ($, { record }) => {
+      const { sessionTitle } = await $.classic.UserPromptSubmit({ prompt: 'go on', session_title: 'My till' })
+      return [record().title, sessionTitle]
+    },
+    wanted: ['My till', undefined],
   },
   {
     event: 'turn.complete',

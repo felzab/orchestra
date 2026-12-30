@@ -27,7 +27,7 @@ import { isReminderLeftOut } from './events/reminder.ts'
 import { limitSearch } from './events/search-limit.ts'
 import { beginTurn, keepWork, nameFiles, noteWorking, takeUp } from './events/session.ts'
 import { judgeCommand } from './events/shell.ts'
-import { titleOf } from './events/title.ts'
+import { noteTitle } from './events/title.ts'
 import { answerTool, nameOf, registerTools } from './events/tools.ts'
 import { noteTurn, noteWeek, waitForReset } from './events/week.ts'
 import { afterFault, type FaultPlace, guard, onward, orFault } from './io/fault.ts'
@@ -105,8 +105,8 @@ export const register: Register = (on) => {
   ).catch(noted)
 
   on('classic.UserPromptSubmit', async ($, e, next) => {
-    const sessionTitle = await guard($, placeOf(e, next), next.signal, () => titleOf($, e))
-    return sessionTitle === null ? next(e) : { ...(await next(e)), sessionTitle }
+    await guard($, placeOf(e, next), next.signal, () => noteTitle($, e))
+    return next(e)
   }).catch(noted)
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
