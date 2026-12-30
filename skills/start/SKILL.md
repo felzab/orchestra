@@ -95,11 +95,12 @@ nothing of tools.
 - For another Claude account finish your step, commit it and end the turn: they choose **Log out** in the app's menu and
   sign in anew, or type `/login` in a terminal, and then `/orchestra:start`, in the app in a new conversation here.
 
-**A review** changes nothing. Send the agents of section 5 out at once, the one with "How is it made?" only where they
-ask for that. Behind each prompt stands first where the thing is: its file or folder, or the two commits, to the later
-of which the agent takes its copy. Above about 20,000 lines ask first which areas matter most, by what the thing does,
-and send one agent for each, with its area behind the prompt. Try each point yourself. The result is the list, the
-weightiest first, and it opens with what nobody read.
+**A review** changes nothing and covers all they named. Send the agents of section 5 out at once, the one with "How is
+it made?" only where they ask for that. Behind each prompt stands first where the thing is: its files or folder, or the
+two commits, to the later of which the agent takes its copy. Above about 10,000 lines cut it by files into shares of at
+most so many, tests and documents too, and send one agent for each. Only where it is far larger and they did not ask for
+all of it ask first, "all of it" among the answers, with what that takes. Try each point yourself. The result is the
+list, the weightiest first, and it opens with what they agreed to leave unread.
 
 ## 5. One fresh check
 

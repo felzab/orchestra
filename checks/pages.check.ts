@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { errandLines } from '../mod/core/check.ts'
+import { errandLines, notOpenedLine } from '../mod/core/check.ts'
 import { issueTexts } from '../mod/text/issue.ts'
 
 const root = join(import.meta.dirname, '..')
@@ -60,6 +60,10 @@ for (const page of ['skills/start/SKILL.md', 'agents/check.md']) {
     assert.deepEqual(Object.values(errandLines).filter((line) => !text.includes(line)), [])
   })
 }
+
+test('agents/check.md asks for the line by which the program knows what nobody has opened', () => {
+  assert.ok(readFileSync(join(root, 'agents/check.md'), 'utf8').includes(`"${notOpenedLine} none"`))
+})
 
 // GitHub says nothing of a field its form does not have, so a text would arrive without that part.
 for (const form of ['report', 'question', 'wish']) {

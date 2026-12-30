@@ -77,9 +77,9 @@ agents check all of it once, after the last part.
 Claude begins the next one right after it. What has to wait, such as for an answer from somebody else, is a stage too: once
 it can go on, type `/orchestra:start`, which finds what comes next.
 
-**A review** of something you have, such as a program or a manual, gives you a list of what is wrong, the weightiest first,
-and what was not read. Nothing is changed before you say so. Of a very large project Claude first asks which areas matter
-most.
+**A review** of something you have, such as a program or a manual, gives you a list of what is wrong, the weightiest first. It
+covers all that you name, tests and documents too, with as many agents as that takes. Nothing is changed before you say so.
+Where a project is very large and you did not ask for all of it, Claude first asks whether all of it is to be read.
 
 ## How thoroughly it is checked
 

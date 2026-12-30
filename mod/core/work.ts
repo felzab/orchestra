@@ -25,6 +25,8 @@ export interface Look {
   readonly status: 'completed' | 'failed' | 'stopped' | null
   /** How many tokens its conversation held at its answer, or `null` before that and where Claude Code named none. */
   readonly tokens: number | null
+  /** The files that its answer names as not opened, an empty text where it does not say it, or `null` where nothing is left. */
+  readonly notOpened: string | null
 }
 
 export type Level = 'simple' | 'thorough' | 'unchecked'

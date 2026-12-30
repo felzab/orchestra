@@ -29,6 +29,15 @@ export const errandLines = { made: 'How is it made?', harm: 'Make this happen:' 
 /** What the line opens with that has it take somebody's place. */
 export const placeLine = (agentId: string): string => `This check takes the place of ${agentId}.`
 
+/** What the last line of every answer opens with, but that of who was sent for one harm alone. */
+export const notOpenedLine = 'Not opened:'
+
+/** The files behind that line, an empty text where the answer has no such line, or `null` for none. */
+export function notOpenedIn(answer: string): string | null {
+  const said = [...answer.matchAll(new RegExp(`^[ \\t*_-]*${notOpenedLine}[ \\t*_]*(.*?)[\\s*_.]*$`, 'gim'))].at(-1)?.[1] ?? ''
+  return said.toLowerCase() === 'none' ? null : said
+}
+
 /** What keeps a work open until somebody has looked. */
 export type Due =
   /** Nobody has looked at all of it since the last wish, and somebody fresh is to: all that came since the commit `from`. */

@@ -261,7 +261,7 @@ test(
 
     await $.agent.spawn(spawned)
     expect(await call('end')).toContain('still checking')
-    await answer('The till is wrong.')
+    await answer('The till is wrong.\n\nNot opened: none')
     engine.files.set('/shop/till.ts', 'two')
     made.run('/shop', ['commit', '-am', 'mended'])
     const third = made.commitOf('main')
@@ -280,7 +280,7 @@ test(
       ],
     })
     expect(check?.looks.map(({ answeredAt }) => answeredAt === null)).toEqual([false, false])
-    expect(engine.files.get(`${data}/works/shop/reports/a1.1.md`)).toBe('The till is wrong.\n')
+    expect(engine.files.get(`${data}/works/shop/reports/a1.1.md`)).toBe('The till is wrong.\n\nNot opened: none\n')
     expect(await call('end')).toContain('One fresh agent checked it')
     expect([record().endedAt === null, engine.files.has(`${copy}/till.ts`), made.commitOf('worktree-agent-a1')]).toEqual([
       false,

@@ -34,6 +34,8 @@ const prompts = [`/orchestra:start ${wish}`, 'Go on in a new process.'] as const
 // A made-up key, in parts, since GitHub refuses a push that holds one.
 const line = `Two ${['sk', 'live', 'Zq7Rw2Lx9Tb4Zq7Rw2Lx9Tb4'].join('_')}`
 const [found, foundAgain] = ['The second line stands there.', 'The correction stands there too.'] as const
+/** Behind each, as agents/check.md asks. What the first one names is told to the session with the answer. */
+const [left, noneLeft] = ['Not opened: notes.txt', 'Not opened: none'] as const
 const again = 'Look once more.'
 
 /** The calls of the session. `said` is what the ones before it were answered. */
@@ -53,7 +55,7 @@ const ofSession = (said: string): readonly Step[] => {
     // Without a copy of its own it would work among the person's files.
     { tool: 'Agent', input: { ...order, isolation: undefined } },
     { tool: 'Agent', input: order },
-    { ...bash('echo Three >>notes.txt && git commit -qam "A correction"'), behind: found },
+    { ...bash('echo Three >>notes.txt && git commit -qam "A correction"'), behind: 'did not open these files of its share: notes.txt' },
     // In a new process Claude Code knows the agent by its transcript alone.
     { tool: 'SendMessage', input: { to: agentId, summary: 'Look again', message: again }, behind: prompts[1] },
     { tool: 'mcp__orchestra__end', input: {}, behind: foundAgain },
@@ -78,7 +80,7 @@ const { env, close } = await standIn(folder, ({ agentId, answered, conversation 
   const steps = agentId === '' ? ofSession(answered.map(({ said }) => said).join('\n')) : ofAgent
   const step = steps[answered.length]
   if (step !== undefined && conversation.includes(step.behind ?? '')) return step
-  return agentId === '' ? 'Done.' : conversation.includes(again) ? foundAgain : found
+  return agentId === '' ? 'Done.' : conversation.includes(again) ? `${foundAgain}\n${noneLeft}` : `${found}\n${left}`
 })
 
 /** Runs Claude Code once in the project and gives its exit code. What is not over after five minutes is stopped. */
@@ -141,7 +143,7 @@ const wanted: typeof seen = {
   callsOfAgent: ['Write-0 failed', 'Bash-1 failed', 'Read-2', 'Bash-3', 'Bash-4'],
   words: [wish, 'One line more.', prompts[1]],
   checks: [{ errand: 'all', looks: [first, second].map((commit) => ({ commit, status: 'completed', isAnswered: true })) }],
-  reports: [`${found}\n`, `${foundAgain}\n`],
+  reports: [`${found}\n${left}\n`, `${foundAgain}\n${noneLeft}\n`],
   hasEnded: true,
   conversations: 1,
   notes: `One\n${line}\nThree\n`,

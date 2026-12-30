@@ -18,6 +18,7 @@ export const lookRecord = (change: Partial<Look> = {}): Look => ({
   answeredAt: at,
   status: 'completed',
   tokens: null,
+  notOpened: null,
   ...change,
 })
 

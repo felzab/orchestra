@@ -350,6 +350,42 @@ test('an answer goes to the work it was asked for, also where another one was op
   expect([filed(), looks()[0]?.status]).toEqual(['The till is right.\n', 'completed'])
 })
 
+test('what an answer names as not opened, or does not say, is told to Claude and holds the end once', async () => {
+  const told = async (answers: readonly string[], line = '') => {
+    const { $, agents, report, appended, record } = checked({ kind: 'question' })
+    for (const [index, answer] of answers.entries()) {
+      const again = index === 0 ? {} : { resume: { agentId: 'a1' } }
+      await sendAgent($, { ...spawned, ...again, prompt: `Look at it.${line}` }, started)
+      await report(answer)
+      agents.splice(0, 1, { id: 'a1', type: 'orchestra:check', status: 'idle' })
+      await settleLooks($, record())
+    }
+    const first = await end($, {})
+    return { told: appended.map(({ text }) => text), first, second: first.isDone ? first : await end($, {}) }
+  }
+  for (const [answer, files] of [
+    ['One fault.\n\nNot opened: b.test.ts, docs/c.md', 'b.test.ts, docs/c.md'],
+    ['One fault.\n\n**Not opened:** `b.test.ts`.', '`b.test.ts`'],
+    ['One fault.', ''],
+  ] as const) {
+    const text = checkTexts.notOpened('a1', files)
+    const { told: said, first, second } = await told([answer])
+    expect([said, first, second.isDone]).toEqual([[text], { isDone: false, text: checkTexts.leftUnread([text]) }, true])
+  }
+  const isQuiet = async (...given: Parameters<typeof told>) => {
+    const { told: said, first } = await told(...given)
+    return said.length === 0 && first.isDone
+  }
+  expect(await isQuiet(['One fault.\n\nNot opened: none.'])).toBe(true)
+  expect(await isQuiet(['It loses money.'], `\n${errandLines.harm} the till loses money.`)).toBe(true)
+  // A further message is answered in short. Where files were left, its answer has to say what became of them.
+  expect(await isQuiet(['One fault.\nNot opened: none', 'It holds now.'])).toBe(true)
+  const both = await told(['One fault.\nNot opened: b.ts', 'Nothing in it.'])
+  expect(both.told).toEqual([checkTexts.notOpened('a1', 'b.ts'), checkTexts.notOpened('a1', '')])
+  const read = await told(['One fault.\nNot opened: b.ts', 'Nothing in it.\nNot opened: none'])
+  expect([read.told.length, read.first.isDone]).toEqual([1, true])
+})
+
 test('neither an answer nor a message that is kept holds a key', async () => {
   const key = `ghp_${'a1B2'.repeat(9)}`
   const answered = checked()

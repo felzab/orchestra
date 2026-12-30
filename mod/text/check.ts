@@ -35,7 +35,7 @@ export const checkTexts = {
   /** `call` is the `Agent` call as it stands. */
   makeCall: (call: string): string => `Once all is built and committed, make this call as it stands:\n${call}`,
   callForReview: (call: string): string =>
-    `For a review, make this call at once, with where the thing to review stands behind its prompt:\n${call}`,
+    `For a review, make this call at once, for each share its own, with where that stands behind its prompt:\n${call}`,
   isChecking:
     'An agent checks the work now and sees nothing of what comes after it went out. Once it has answered, end says what is still to be checked.',
   /** Somebody who knows the work looks at a wish. */
@@ -61,7 +61,16 @@ export const checkTexts = {
   /** Behind it for one that had one harm alone. */
   sameHarm: `Put the line "${harmLine}" of its first call behind the prompt.`,
 
+  /** Beside an answer, for `files` that nobody has read, or where it does not say it: `files` is empty then. */
+  notOpened: (agentId: string, files: string): string =>
+    (files === ''
+      ? `The answer of ${agentId} does not say which files of its share it left unopened: ask it by one message, and have those read too.`
+      : `${agentId} did not open these files of its share: ${files}. Have them read, by one message to it or by a new agent with them behind its prompt.`) +
+    ' Do so before the work ends or you give the answer. Only what the person agreed to leave out stays unread, and you name it to them.',
+
   // Why `end` keeps a work open
+  /** `left` holds a `notOpened` for each agent. */
+  leftUnread: (left: readonly string[]): string => `${left.join('\n')}\nThen call end again. It holds for this once.`,
   notChecked: (call: string): string =>
     'Nobody has checked this work since the last wish. Commit what you built, make this call as it stands, correct what it finds, and call end again. ' +
     `Where the person says that the work ends here without a check, give their words in endsWork.\n${call}`,

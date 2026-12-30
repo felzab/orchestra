@@ -135,7 +135,7 @@ async function startCheck(
   if (agentId === undefined) return started
   // The branch of a new copy stands where `makeCopy` began it, also once the agent has moved on.
   const commit = brought ?? (await commitAt($, work.folder, `refs/heads/${branchOf(agentId)}`))
-  const look: Look = { askedAt, commit, answeredAt: null, status: null, tokens: null }
+  const look: Look = { askedAt, commit, answeredAt: null, status: null, tokens: null, notOpened: null }
   const startedIn = await $.session.id()
   await changeWork($, work.name, ({ checks }) => {
     const known = checks.find((one) => one.agentId === agentId)

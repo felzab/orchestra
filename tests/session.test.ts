@@ -78,6 +78,7 @@ test('a work whose folder went to another one is told so once, and what they wro
 test('a turn of the conversation that holds the work says nothing, and writes down which looks are answered', async () => {
   const { $, agents, logged, appended, record } = makeCaller({
     work: { checks: [checkRecord({ looks: [lookRecord({ answeredAt: null })] })] },
+    files: { [`${data}/works/shop/reports/a1.1.md`]: 'All is well.\n\nNot opened: none\n' },
   })
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'completed' })
   await beginTurn($)

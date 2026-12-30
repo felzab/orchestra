@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { type Due, isAtWish, looksAtWish, reportsOf, spanOfCheck } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
-import type { Work } from '../core/work.ts'
+import { changeLastLooks, type Work } from '../core/work.ts'
 import { hasEnded } from '../io/agents.ts'
 import { findWaitingPage } from '../io/asked.ts'
 import { sayEnding, sayReturn, seeBranch } from '../io/branches.ts'
@@ -77,6 +77,15 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
 
   const [page, questions] = await Promise.all([findWaitingPage($, work.name), findOpenQuestions($, work.name)])
   const waiting = [...(page === null ? [] : [endTexts.page(page.title, page.at)]), ...questions.flatMap(({ question }) => question ?? [])]
+
+  const left = work.checks.flatMap(({ agentId, looks }) => {
+    const files = looks.at(-1)?.notOpened ?? null
+    return files === null ? [] : [checkTexts.notOpened(agentId, files)]
+  })
+  if (!isByTheirWords && left.length > 0) {
+    await changeWork($, work.name, ({ checks }) => ({ checks: changeLastLooks(checks, () => true, { notOpened: null }) }))
+    return refuse(checkTexts.leftUnread(left))
+  }
 
   // Before the end is recorded: a call that was cut off here is made good by the next one, which finds the work open.
   const loose = await looseFiles($, work.folder)
