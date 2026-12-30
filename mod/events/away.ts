@@ -4,7 +4,7 @@ import { findRunning } from '../io/agents.ts'
 import { findAwayWork, findFullWindow, goOnBy, noteNews, noteRefused, notify, tellWaits } from '../io/away.ts'
 import { orFault } from '../io/fault.ts'
 import { keepWords, type Words } from '../io/said.ts'
-import { readStand } from '../io/usage.ts'
+import { readHold } from '../io/usage.ts'
 import { maskWords } from '../io/words.ts'
 import { awayTexts } from '../text/away.ts'
 import { weekTexts } from '../text/week.ts'
@@ -92,8 +92,8 @@ export async function tellNothingRuns($: EngineInterface, { agentId, reason }: T
   // The end of an agent of any type begins the next turn.
   if ((await findRunning($)).length > 0) return
   if (work.endedAt !== null) return notify($, work, 'ended', awayTexts.ended(work.name))
-  const stand = await readStand($, work)
-  if (stand?.isHeld === true) return notify($, work, 'week', weekTexts.phone(work.name, stand))
+  const hold = await readHold($, work)
+  if (hold !== null) return notify($, work, 'week', weekTexts.phone(work.name, hold))
   const limit = reason === 'answer' ? undefined : await findFullWindow($)
   if (limit !== undefined) return notify($, work, 'limit', awayTexts.atLimit(work.name, limit.resetsAt))
   if (reason === 'answer' && !work.told.includes('alone')) {

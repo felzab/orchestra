@@ -2,7 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { askCredits } from '../mod/io/credits.ts'
-import { liftHold, readWeek } from '../mod/io/usage.ts'
+import { readWeek } from '../mod/io/usage.ts'
 import { whyHeld } from '../mod/io/week-held.ts'
 import { creditTexts, momentOf, onToLimit, weekTexts } from '../mod/text/week.ts'
 import { data, makeCaller } from './caller.ts'
@@ -13,13 +13,12 @@ const inHours = (hours: number): string => new Date(now + hours * 3_600_000).toI
 interface Given {
   /** The share of the week. `none` is an account without a weekly window, or a week that has just begun anew. */
   readonly share?: number | 'none'
-  readonly settings?: object
   readonly work?: Partial<Work>
   readonly resetsAt?: string
 }
 
-function sit({ share = 81, settings = {}, work = {}, resetsAt = inHours(48) }: Given = {}) {
-  const engine = makeCaller({ work, files: { [`${data}/my-settings.json`]: JSON.stringify({ usageStopPercent: 80, ...settings }) } })
+function sit({ share = 81, work = {}, resetsAt = inHours(48) }: Given = {}) {
+  const engine = makeCaller({ work, files: { [`${data}/my-settings.json`]: '{"usageStopPercent": 80}' } })
   const week = { share }
   const usage = () =>
     Promise.resolve(
@@ -51,16 +50,16 @@ test('an agent is held from the stop on, and a check of the finished work goes o
 
 test('the first refusal hands on the message for the person, a second one does not, and another stop or week does again', async () => {
   const { $, week, record, files } = sit()
-  const stand = { share: 81, stop: 80, resetsAt: inHours(48), continueAfterReset: false }
+  const hold = { share: 81, stop: 80, resetsAt: inHours(48) }
   const first = await whyHeld($, record(), 'agent')
-  expect(first).toBe(weekTexts.held('shop', stand))
+  expect(first).toBe(weekTexts.held('shop', hold))
   for (const part of ['what is left of "shop" waits', '"run to the limit"', onToLimit, 'send its check first', momentOf(inHours(48), ' at ')]) {
     expect(first).toContain(part)
   }
   week.share = 83
-  expect(await whyHeld($, record(), 'agent')).toBe(weekTexts.stillHeld({ ...stand, share: 83 }))
+  expect(await whyHeld($, record(), 'agent')).toBe(weekTexts.stillHeld({ ...hold, share: 83 }))
   files.set(`${data}/my-settings.json`, '{"usageStopPercent": 82}')
-  expect(await whyHeld($, record(), 'agent')).toBe(weekTexts.held('shop', { ...stand, share: 83, stop: 82 }))
+  expect(await whyHeld($, record(), 'agent')).toBe(weekTexts.held('shop', { ...hold, share: 83, stop: 82 }))
   // Raised above the share, the stop holds nothing, though it was reached before.
   files.set(`${data}/my-settings.json`, '{"usageStopPercent": 90}')
   expect(await whyHeld($, record(), 'agent')).toBe(null)
@@ -70,17 +69,6 @@ test('at the limit itself nobody is offered to run to it, and no check is sent f
   const { $, record } = sit({ share: 100 })
   const text = await whyHeld($, record(), 'check')
   expect([text?.includes('run to the limit'), text?.includes('send its check first')]).toEqual([false, false])
-})
-
-test('once the week has begun anew an agent waits for a message of the person, unless they let the work go on by itself', async () => {
-  for (const continueAfterReset of [false, true]) {
-    const { $, week, record } = sit({ share: 80, settings: { continueAfterReset } })
-    await whyHeld($, record(), 'agent')
-    week.share = 'none'
-    expect(await whyHeld($, record(), 'check')).toBe(continueAfterReset ? null : weekTexts.waits)
-    await liftHold($)
-    expect(await whyHeld($, record(), 'check')).toBe(null)
-  }
 })
 
 test('an account without a week is told from one whose figure has not come yet', async () => {

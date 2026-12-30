@@ -26,10 +26,6 @@ const said =
 /** What holds by a value, as a part of a sentence. */
 const holds: Readonly<Record<PersonSetting, (value: JsonValue) => string>> = {
   usageStopPercent: (value) => `no new work begins once ${plain(value)} % of your weekly limit is used`,
-  continueAfterReset: said({
-    true: 'work held back by the weekly stop goes on by itself once the limit starts anew, if this computer is on and its conversation still open then',
-    false: 'work held back by the weekly stop waits for you',
-  }),
   thoroughness: said({
     auto: 'Claude chooses how thoroughly work is checked',
     thorough: 'work is checked thoroughly',
@@ -77,31 +73,6 @@ const questions: Readonly<Record<PersonSetting, (own: JsonValue, used: number) =
       ),
     }
   },
-  continueAfterReset: (own) => ({
-    header: 'Reset',
-    question:
-      "When the weekly limit starts anew. That happens once a week, at a time of your account's own, and work that the " +
-      'weekly stop held back can then go on. For example, the stop comes on Monday evening with two tasks left, and your ' +
-      'limit starts anew on Thursday morning. Should orchestra then go on with the two tasks by itself, or wait until you ' +
-      'write? It can go on by itself only if this computer is on and the conversation of that work still open; the desktop ' +
-      'app can pause a quiet one by itself. One message there then lets it go on. Where the computer sleeps at that ' +
-      'moment, it goes on once it is awake again.',
-    options: marked(
-      [
-        {
-          label: 'Wait for me',
-          description: 'Nothing of the new week is used before you write. One message is enough, and the work goes on.',
-          value: false,
-        },
-        {
-          label: 'Go on by itself',
-          description: 'The work can be done when you come back, and it has then used a part of your new week.',
-          value: true,
-        },
-      ],
-      own,
-    ),
-  }),
   thoroughness: (own) => ({
     header: 'Checking',
     question:
@@ -272,7 +243,7 @@ export const configTexts = {
     'The settings and their new values, such as {"usageStopPercent": 90}; null gives a default back. Say in your reply what each ' +
     'value was and what it is now. A `gate` is one command, and orchestra asks the person itself before it first runs.',
   setup: 'For the set-up: `questions` gives what to ask the person, and `done` saves in `set` what they chose.',
-  forThisWork: 'True where they said it for this work alone: it takes usageStopPercent and continueAfterReset.',
+  forThisWork: 'True where they said it for this work alone: it takes usageStopPercent.',
 
   heading: 'The settings in force:',
   line: (name: SettingName, value: JsonValue): string => `${name}: ${shown(value)}`,
@@ -286,7 +257,7 @@ export const configTexts = {
   /** What the person is shown of a change. */
   byClaude: (line: string): string => `Claude changed a setting of orchestra's. ${line}`,
 
-  notForWork: 'Only usageStopPercent and continueAfterReset can be set for one work alone, so nothing was changed.',
+  notForWork: 'Only usageStopPercent can be set for one work alone, so nothing was changed.',
   noWork: 'This conversation holds no open work, so nothing was changed. Without "forThisWork" the value counts for good.',
   leftAsItIs: (why: string): string => `${why}. That file was left as it is.`,
   holdsKey:

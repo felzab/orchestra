@@ -2,7 +2,6 @@
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 import { findBlock } from '../core/block.ts'
 import { orFault } from '../io/fault.ts'
-import { liftHold } from '../io/usage.ts'
 import { noteWords } from './answers.ts'
 import { remindAway } from './away.ts'
 import { takePageAnswers } from './page-answers.ts'
@@ -20,10 +19,7 @@ export async function takePrompt($: EngineInterface, e: PromptSubmitInput): Prom
   if (findBlock(e.text) === null) await orFault($, place, () => noteWords($, e))
   const text = await orFault($, place, () => takePageAnswers($, e))
   const isFromPerson = e.origin.kind === 'composer' || e.origin.kind === 'bridge'
-  if (isFromPerson) {
-    await orFault($, place, () => noteUnheard($))
-    await orFault($, place, () => liftHold($))
-  }
+  if (isFromPerson) await orFault($, place, () => noteUnheard($))
   const reminder = isFromPerson ? await orFault($, place, () => remindAway($)) : null
   return { ...e, text: text ?? e.text, ...(reminder === null ? {} : { context: [...(e.context ?? []), reminder] }) }
 }

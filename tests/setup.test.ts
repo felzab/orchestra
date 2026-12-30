@@ -46,15 +46,15 @@ test('the first start asks all four questions in one dialog and is not due again
   expect(headersIn((await goOnWithSetUp($, read)).join('\n'))).toEqual([])
 })
 
-test('the typed set-up asks six in two dialogs, with the values in force marked and named at the end', async () => {
+test('the typed set-up asks five in two dialogs, with the values in force marked and named at the end', async () => {
   const { $ } = person(true, { [mine]: '{"usageStopPercent":98,"publishPages":"ask"}' })
   const { text } = await giveQuestions($, read)
-  expect(headersIn(text)).toEqual(['Week', 'Reset', 'Checking', 'Model'])
+  expect(headersIn(text)).toEqual(['Week', 'Checking', 'Model', 'Reports'])
   expect(questionsIn(text)[0]?.options.at(-1)?.label).toBe('98 % (current setting)')
   expect([questionsIn(text)[0]?.question.startsWith('The weekly stop'), text.includes(setUpTexts.isFirst)]).toEqual([true, true])
   const second = (await goOnWithSetUp($, read)).join('\n')
-  expect(headersIn(second)).toEqual(['Reports', 'Pages'])
-  expect(questionsIn(second)[1]?.options.map(({ label }) => label)).toContain('Ask me each time (current setting)')
+  expect(headersIn(second)).toEqual(['Pages'])
+  expect(questionsIn(second)[0]?.options.map(({ label }) => label)).toContain('Ask me each time (current setting)')
   expect(second).toContain('no new work begins once 98 % of your weekly limit is used')
   expect(headersIn((await goOnWithSetUp($, read)).join('\n'))).toEqual([])
 })

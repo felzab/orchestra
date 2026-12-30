@@ -49,8 +49,8 @@ Claude builds in your conversation, and a second Claude that built none of it ch
 
 **Leaving it alone overnight**
 
-- The desktop app can pause a quiet conversation by itself. Work that waits there for a new week or for the end of
-  the five-hour limit then goes on only with a message of yours.
+- The desktop app can pause a quiet conversation by itself. Work that waits there for the end of the
+  five-hour limit then goes on only with a message of yours.
 - Untried: a real weekly reset; a computer asleep for hours; orchestra's own messages to your phone.
 
 **Large works, folders and tools**

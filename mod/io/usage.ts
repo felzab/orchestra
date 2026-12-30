@@ -1,6 +1,6 @@
 // How much of the weekly limit is used, as Claude Code itself says it in the session, and how that stands to the person's stop.
 import type { EngineInterface } from 'claude-code'
-import { isHeld, type WeekStand } from '../core/week-stop.ts'
+import type { WeekHold } from '../core/week-stop.ts'
 import type { Work } from '../core/work.ts'
 import { readSettings } from './settings.ts'
 
@@ -25,26 +25,15 @@ export async function readWeek($: EngineInterface): Promise<Week> {
   return { kind: hasReply ? 'noWeeklyWindow' : 'notReadYet' }
 }
 
-const waitsForPerson = { plugin: 'orchestra', key: 'waitsForPerson' } as const
-
 /**
- * How the week stands now, or `null` where no share of it is known: before the first reply, and on an account without a
- * weekly window. Claude Code drops the window at the reset, so where the week held new agents before, none means that it has
- * begun anew.
- *
- * At or above the stop it is kept whether the week holds: the work then waits for the person once the week has begun anew.
+ * How the week holds new agents back, or `null` where it does not: below the person's stop, before the first reply, and on an
+ * account without a weekly window. Claude Code drops the window at the reset, so a new week holds nothing. Beyond the limit
+ * itself nothing goes on but by their yes to paid use.
  */
-export async function readStand($: EngineInterface, work: Work): Promise<WeekStand | null> {
-  const [week, { value: waits = null }] = await Promise.all([readWeek($), $.state.get(waitsForPerson)])
-  if (week.kind !== 'read' && waits === null) return null
-  const { percent: share, resetsAt } = week.kind === 'read' ? week : { percent: 0, resetsAt: null }
-  const { usageStopPercent: stop, continueAfterReset } = (await readSettings($, work.folder, work)).values
-  const holds = isHeld({ share, stop, continueAfterReset, mayUseCredits: work.mayUseCredits === true, waitsForPerson: waits })
-  if (share >= stop) await $.state.set(waitsForPerson, holds ? share : null)
-  return { share, stop, resetsAt, isHeld: holds, continueAfterReset }
-}
-
-/** The person's word, by which the work goes on in a new week. */
-export async function liftHold($: EngineInterface): Promise<void> {
-  await $.state.set(waitsForPerson, null)
+export async function readHold($: EngineInterface, work: Work): Promise<WeekHold | null> {
+  const week = await readWeek($)
+  if (week.kind !== 'read') return null
+  const { usageStopPercent: stop } = (await readSettings($, work.folder, work)).values
+  if (week.percent < stop || (stop === 100 && work.mayUseCredits === true)) return null
+  return { share: week.percent, stop, resetsAt: week.resetsAt }
 }

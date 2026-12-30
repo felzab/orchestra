@@ -115,10 +115,8 @@ Once you have used the share of your weekly limit that you set, no new work begi
 what it built in Git, ends its turn and tells you that the rest waits. A work that is built to its end may still send out its
 check, up to two percent of the week above your share, but never at the limit itself.
 
-Write a message when the new week has begun, and the work goes on. It does so by itself if you
-[chose that](configuration.md#the-settings), as long as this computer is on and the conversation open. The desktop
-app can pause a quiet one by itself, and then your message lets the work go on. To go on at once, say "run to the limit":
-that holds for this work alone.
+Write a message once the new week has begun, and the work goes on. If the conversation is closed by then, type
+`/orchestra:start` in a new one. To go on at once, say "run to the limit": that holds for this work alone.
 
 ## Changing course or stopping
 

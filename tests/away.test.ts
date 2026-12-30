@@ -20,7 +20,6 @@ const inHours = (hours: number): string => new Date(now + hours * 3_600_000).toI
 
 interface Given {
   readonly work?: Partial<Work>
-  readonly settings?: object
   /** The share of the week, and of the window of five hours. */
   readonly week?: number
   readonly fiveHours?: number
@@ -30,8 +29,8 @@ interface Given {
   readonly push?: object
 }
 
-function sit({ work, settings = {}, week = 10, fiveHours = 10, mode = 'auto', surfaces = [], push = { result: { pushSent: true } } }: Given = {}) {
-  const files = { [`${data}/my-settings.json`]: JSON.stringify({ usageStopPercent: 80, ...settings }) }
+function sit({ work, week = 10, fiveHours = 10, mode = 'auto', surfaces = [], push = { result: { pushSent: true } } }: Given = {}) {
+  const files = { [`${data}/my-settings.json`]: '{"usageStopPercent": 80}' }
   const engine = inProject(makeCaller({ files, ...(work === undefined ? {} : { work }) }))
   engine.state.set('mode', mode)
   const notices: string[] = []
@@ -155,20 +154,11 @@ test('whoever leaves while nothing runs sets the work going, and else Claude rea
   }
 })
 
-test('whoever leaves while the week holds the work reads what it waits for, and in a new week leaving is their word', async () => {
+test('whoever leaves while the week holds the work reads what it waits for', async () => {
   const waits = sit({ work: {}, week: 81 })
-  const text = awayTexts.goesOnHeld(inHours(5), false)
-  expect((await leave(waits.$)).text).toContain(text)
+  expect((await leave(waits.$)).text).toContain(awayTexts.goesOnHeld({ share: 81, stop: 80, resetsAt: inHours(5) }))
   await settle(waits.$)
   expect(waits.submitted).toEqual([])
-  const byItself = sit({ work: {}, week: 81, settings: { continueAfterReset: true } })
-  expect((await leave(byItself.$)).text).toContain(awayTexts.goesOnHeld(inHours(5), true))
-
-  const anew = sit({ work: {}, week: 1 })
-  anew.state.set('waitsForPerson', 81)
-  expect((await leave(anew.$)).text).toContain(awayTexts.goesOn)
-  await settle(anew.$)
-  expect([anew.state.get('waitsForPerson'), anew.submitted]).toEqual([null, [alone]])
 })
 
 test('while they are away no dialog opens, and what Claude asks is put to them as they are back', async () => {
@@ -191,10 +181,10 @@ test('while they are away no dialog opens, and what Claude asks is put to them a
 })
 
 test('whoever is back while nothing goes on without a message of theirs reads that', async () => {
-  const stand = { share: 81, stop: 80, resetsAt: inHours(5), continueAfterReset: false }
+  const hold = { share: 81, stop: 80, resetsAt: inHours(5) }
   const cases: readonly (readonly [string, Given, string | null])[] = [
     ['nothing runs', {}, awayTexts.nothingRuns],
-    ['the week holds it', { week: 81 }, weekTexts.phone('shop', stand)],
+    ['the week holds it', { week: 81 }, weekTexts.phone('shop', hold)],
     ['the five hours', { fiveHours: 100 }, awayTexts.atLimit('shop', undefined)],
     ['it has ended', { work: { endedAt: since } }, null],
     ['they stopped it', { work: { stoppedAt: since } }, null],
@@ -217,15 +207,15 @@ test('what they type behind the command begins a turn as their own words, whatev
     change(engine)
     const { text } = await run(engine.$, undefined, words)
     await settle(engine.$)
-    return { text, submitted: engine.submitted, held: engine.state.get('waitsForPerson') }
+    return { text, submitted: engine.submitted }
   }
   expect((await sent({ work: {} }, leave)).submitted).toEqual([`${opening} ${awayTexts.hasLeft} ${awayTexts.alone} ${told}`])
   const isBusy = ({ agents }: ReturnType<typeof sit>) => void agents.push({ id: 'a1', type: 'Explore', status: 'running' })
   for (const [given, change] of [[{ work: {} }, isBusy], [{ work: { stoppedAt: since } }, undefined], [{ work: {}, week: 81 }, undefined]] as const) {
     expect((await sent(given, leave, change)).submitted).toEqual([`${opening} ${awayTexts.hasLeft} ${told}`])
   }
-  const back = await sent({ work: { awaySince: since } }, comeBack, ({ state }) => void state.set('waitsForPerson', 81))
-  expect(back).toEqual({ text: awayTexts.back, submitted: [`${opening} ${awayTexts.isBack}\n${told}`], held: null })
+  const back = await sent({ work: { awaySince: since } }, comeBack)
+  expect(back).toEqual({ text: awayTexts.back, submitted: [`${opening} ${awayTexts.isBack}\n${told}`] })
   expect(await sent({ work: {} }, comeBack)).toMatchObject({ text: awayTexts.notAway, submitted: [`${opening} ${told}`] })
   // Behind the questions that waited, and without a work nobody takes the words for read.
   const asked = sit({ work: { awaySince: since } })
@@ -317,10 +307,10 @@ test('where Claude Code drops the prompt that goes on for them, their phone says
 
 test('their phone says why nothing goes on', async () => {
   const over = { awaySince: since, told: ['alone'] }
-  const stand = { share: 81, stop: 80, resetsAt: inHours(5), continueAfterReset: false }
+  const hold = { share: 81, stop: 80, resetsAt: inHours(5) }
   const cases: readonly (readonly [string, Given, Partial<TurnCompleteInput>, string | null])[] = [
-    ['the week', { week: 81, work: { awaySince: since } }, {}, weekTexts.phone('shop', stand)],
-    ['the limit itself', { week: 100, work: over }, { reason: 'error' }, weekTexts.phone('shop', { ...stand, share: 100 })],
+    ['the week', { week: 81, work: { awaySince: since } }, {}, weekTexts.phone('shop', hold)],
+    ['the limit itself', { week: 100, work: over }, { reason: 'error' }, weekTexts.phone('shop', { ...hold, share: 100 })],
     ['the five hours', { fiveHours: 100, work: over }, { reason: 'error' }, awayTexts.atLimit('shop', inHours(1))],
     ['an error', { work: { awaySince: since } }, { reason: 'error' }, awayTexts.waits('shop', 0)],
     ['the end', { work: { ...over, endedAt: since } }, {}, awayTexts.ended('shop')],

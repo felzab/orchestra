@@ -16,16 +16,7 @@ import { setUpTexts as texts, type PersonSetting } from '../text/setup.ts'
 const inOneDialog = 4
 
 /** In the order of their questions: first how the work goes, then the rest. */
-const asked: readonly PersonSetting[] = [
-  'usageStopPercent',
-  'continueAfterReset',
-  'thoroughness',
-  'agentModel',
-  'faultReports',
-  'publishPages',
-]
-/** What a person who came with a work cannot judge yet. */
-const notInStart: readonly PersonSetting[] = ['continueAfterReset', 'agentModel']
+const asked: readonly PersonSetting[] = ['usageStopPercent', 'thoroughness', 'agentModel', 'faultReports', 'publishPages']
 
 /** What `begin` says first where the person was never asked how orchestra is to work: to ask them now, and how. Else `null`. */
 export async function offerSetUp($: EngineInterface): Promise<string | null> {
@@ -43,7 +34,8 @@ async function isInStart($: EngineInterface): Promise<boolean> {
 export async function giveQuestions($: EngineInterface, week: Week): Promise<Answer> {
   if (week.kind === 'notReadYet') return { isDone: true, text: texts.onceMore }
   const inStart = await isInStart($)
-  const names = (await findApplying($, week)).filter((name) => !inStart || !notInStart.includes(name))
+  // A person who came with a work cannot judge the model yet.
+  const names = (await findApplying($, week)).filter((name) => !inStart || name !== 'agentModel')
   await changeSettings($, 'person', {})
   // The account may be another by now than when its plan was asked for.
   await readTier($, true)
@@ -111,7 +103,7 @@ async function findApplying($: EngineInterface, week: Week): Promise<readonly Pe
   const hasPages = (await $.tool.list()).some(({ name }) => name === publishTool)
   const hasWeek = week.kind !== 'noWeeklyWindow'
   const without: readonly PersonSetting[] = [
-    ...(hasWeek ? [] : (['usageStopPercent', 'continueAfterReset'] as const)),
+    ...(hasWeek ? [] : (['usageStopPercent'] as const)),
     ...(hasPages ? [] : (['publishPages'] as const)),
   ]
   return asked.filter((name) => !without.includes(name))
