@@ -17,11 +17,15 @@ const failed = { ...ended, reason: 'error' } as TurnCompleteInput
 
 function sit(share: number, work: Partial<Work> = {}) {
   const engine = makeCaller({ work, files: { [`${data}/my-settings.json`]: '{"usageStopPercent": 80}' } })
-  const week = (percentUsed: number) => ({ kind: 'seven_day' as const, percentUsed, resetsAt: new Date(now + 5 * hour).toISOString() })
+  const week = (percentUsed: number, resetsIn = 5) => ({
+    kind: 'seven_day' as const,
+    percentUsed,
+    resetsAt: new Date(now + resetsIn * hour).toISOString(),
+  })
   const rateLimits = [week(share)]
   const $ = standIn(engine.$, { session: { usage: () => Promise.resolve({ rateLimits }) } })
   const measured: SessionMeasureInput = { context: { window: 1_000_000 }, rateLimits, changed: ['rateLimits'] }
-  return { ...engine, $, measured, move: (percent: number) => rateLimits.splice(0, 1, week(percent)) }
+  return { ...engine, $, measured, move: (percent: number, resetsIn?: number) => rateLimits.splice(0, 1, week(percent, resetsIn)) }
 }
 
 type Limited = Omit<ReturnType<typeof sit>, 'measured' | 'move'>
@@ -44,12 +48,16 @@ test('at the stop the conversation is told once in the middle of its turn, with 
   expect(appended.length).toBe(1)
   // An agent that is held then does not bring the message a second time.
   expect(await whyHeld($, record(), 'agent')).toContain('still holds')
-  // The next week begins at the same hour, and the person can have this one set back to full.
+  // The person can have the week set back to full.
   move(2)
   await noteWeek($, measured)
   move(81)
   await noteWeek($, measured)
   expect(appended.length).toBe(2)
+  // The next week begins at the same hour, and may be used up elsewhere before this conversation goes on.
+  move(81, 5 + 7 * 24)
+  await noteWeek($, measured)
+  expect(appended.length).toBe(3)
 })
 
 test('nothing is said below the stop, of a work that is stopped or over, and on an account without a week', async () => {

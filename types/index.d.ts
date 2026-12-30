@@ -47,8 +47,8 @@ declare module 'claude-code' {
       commandAnswers: StateFamily<'yes' | 'no'>
       /** The settings the set-up's first dialog had no room to ask about: the next `config` with `done` gives them out. */
       setUpRest: string[]
-      /** The person's stop that the last message on it named, or `null` once the week holds nothing any more. */
-      toldStop: number | null
+      /** The person's stop and the reset of the week as the last message on the stop came, or `null` once the week holds nothing. */
+      toldWeek: string | null
       /**
        * Whether Claude Code brings the prompts of this conversation to `classic.UserPromptSubmit`, missing before the first one.
        * Where its built-in guard loads, as on a Team or Enterprise sign-in, it passes over each `classic` event of orchestra's

@@ -29,7 +29,7 @@ export const checkTexts = {
   inPlace: (agentId: string, reports: readonly string[], message: string | null): string =>
     `${placeLine(agentId)} What that one found stands in ${reports.join(', ')}. ` +
     (message === null ? '' : `The message to it is yours now: ${message}. `) +
-    'Check what changed since the state before, and what the change broke elsewhere. The rest was checked, so read of it only what this needs.',
+    'Check what changed since the state before, and what the change broke elsewhere. Of the rest read only what this needs.',
   missingHarm: `${harmLine}I am told that everything is finished, although something I asked for is missing and nobody says so.`,
 
   /** `call` is the `Agent` call as it stands. */
