@@ -152,7 +152,6 @@ html { scroll-padding-top: 0.75rem; }
 @media not print {
   .text.long > .more { display: flex; }
   .more[aria-expanded="true"] > .down { rotate: 180deg; }
-  /* A picture of one screen of a phone, 17rem wide, is up to 37.75rem high, and stays whole. */
   .long:not(.whole) { max-height: var(--cut, 38rem); overflow: clip; }
   .text.long:not(.whole) { max-height: 21rem; }
   .long:not(.whole)::after { content: ""; position: absolute; inset: auto 0 0; height: 7rem; background: linear-gradient(transparent, var(--behind)); pointer-events: none; }
@@ -425,12 +424,11 @@ const lengths = new ResizeObserver((entries) => {
     const row = target.closest('.pictures')
     if (row === null) target.parentElement.classList.toggle('long', target.offsetHeight > 28 * rem)
     else {
-      // Beside one that is cut no other one is higher, and beside a whole screen of a phone it ends where that ends.
+      // One that is cut ends where the highest whole one beside it ends, such as one screen of a phone, or it would look like the shorter.
       const heights = [...row.querySelectorAll('img')].map((img) => [img, img.offsetHeight])
-      const isCut = heights.some(([, height]) => height > 45 * rem)
-      const screens = heights.map(([, height]) => height).filter((height) => height > 34 * rem && height <= 38 * rem)
-      row.style.setProperty('--cut', screens.length > 0 ? `${Math.max(...screens)}px` : '38rem')
-      for (const [img, height] of heights) img.parentElement.classList.toggle('long', isCut && height > 38 * rem)
+      const whole = heights.map(([, height]) => height).filter((height) => height > 34 * rem && height <= 45 * rem)
+      row.style.setProperty('--cut', whole.length > 0 ? `${Math.max(...whole)}px` : '38rem')
+      for (const [img, height] of heights) img.parentElement.classList.toggle('long', height > 45 * rem)
     }
   }
 })
