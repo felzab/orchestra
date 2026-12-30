@@ -200,8 +200,12 @@ async function isOver(check, data) {
 }
 
 /** A local file has the browser's storage alone. Opened a second time, it holds what was changed on it since. */
-function goesOnHere(check) {
-  check('what was marked in a local file stands in its next round, and what is taken back there stays so', seeMarks(), documents.get('seen/marks').marks)
+async function goesOnHere(check) {
+  check('what was marked in a local file stands in its next round, and what is changed there stays so', seeMarks(), documents.get('seen/marks').marks)
   radioOf(1, 'A').click()
-  documents.set('seen/marks', { marks: seeMarks() })
+  writeNote(2, 'Another note')
+  const marks = seeMarks()
+  await comeBack()
+  check('also behind a look at another window', seeMarks(), marks)
+  documents.set('seen/marks', { marks })
 }

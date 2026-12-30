@@ -652,7 +652,8 @@ function showQuestion(item, stored) {
   if (about?.id) body.setAttribute('aria-describedby', about.id)
   question.card.append(make('div', { className: 'strip' }, head), body)
 
-  question.isKept = stored[item.number] !== undefined
+  // Up to when a draft of an earlier round was taken over. Of a question that is kept on this one none is.
+  question.takenAt = stored[item.number] === undefined ? 0 : Infinity
   fill(question, stored[item.number] ?? {})
   return question
 }
@@ -830,16 +831,17 @@ async function listen() {
 }
 
 /**
- * Takes over the last draft of each question from the rounds before, as long as nothing was kept of it on this one. What came
- * before a round that was sent is answered.
+ * Takes over the last draft of each question from the rounds before, as long as nothing was kept of it on this one, and each
+ * draft once, since the person may have changed it here since. What came before a round that was sent is answered.
  */
 function takeEarlier(earlier, sentRounds = []) {
-  for (const question of questions.filter(({ isKept, savedAt }) => !isKept && savedAt === 0)) {
+  for (const question of questions.filter(({ savedAt }) => savedAt === 0)) {
     const { was } = question
     const open = was.slice(was.findLastIndex(({ round }) => sentRounds.includes(round)) + 1)
     const drafts = open.flatMap(({ round, number }) => [readStored(round)[number], earlier[round]?.[number]]).filter(Boolean)
     const [last] = drafts.sort((one, other) => other.changedAt - one.changedAt)
-    if (!last) continue
+    if (!last || last.changedAt <= question.takenAt) continue
+    question.takenAt = last.changedAt
     // What was answered here since is the later one, whatever the clock of the other device said.
     if (question.changedAt > 0) question.changedAt = Math.max(question.changedAt, last.changedAt + 1)
     // The database has it under the earlier round alone.
