@@ -1,6 +1,6 @@
 ---
 name: back
-description: Say that you are back. Claude may ask you again.
+description: Say that you are back. Claude may ask you again. What you type behind it goes to Claude. While Claude is working it counts only after that turn; the button "I'm back" counts at once.
 disable-model-invocation: true
 ---
 

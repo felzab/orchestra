@@ -136,10 +136,12 @@ without you, as long as this computer stays awake and the conversation stays ope
   afterwards.
 - **Requests for permission** are refused and listed. Only where the settings of an organization keep orchestra from
   answering them do they wait for you.
+- **Your five-hour limit** ends a turn wherever it is. The work goes on by itself a few minutes after the reset.
 - **You count as away until you press I'm back,** whatever you write, and also when the work has ended.
 
-The button acts at once. `/orchestra:away` and `/orchestra:back` do the same, but wait while Claude is working. Orchestra
-starts nothing at a set hour; Claude Code's own [scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks) do.
+The button acts at once. `/orchestra:away` and `/orchestra:back` do the same, but wait while Claude is working. What you type
+behind either goes to Claude. Orchestra starts nothing at an hour you set; Claude Code's own
+[scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks) do.
 
 To hear on your phone when nothing goes on without you, use Claude Code's
 [messages to your phone](https://code.claude.com/docs/en/remote-control#mobile-push-notifications). The answer to the button

@@ -23,9 +23,6 @@ const toHear =
 const inTerminal = 'in a terminal, type /config and switch on "Push when Claude decides"'
 const byClaude =
   'say to Claude: "Let Claude send messages to my phone." Claude then sets agentPushNotifEnabled to true in your Claude Code settings.'
-/** Nothing says that it holds in the desktop app: https://code.claude.com/docs/en/interactive-mode, "Start a wait yourself" */
-const afterLimit =
-  'Outside the desktop app Claude Code does not go on by itself after your five-hour limit while /remote-control is on: a message of yours after the reset lets it go on.'
 
 /** How many different refused prompts are named as the person is back. The rest is a number. */
 const named = 10
@@ -61,24 +58,32 @@ export const awayTexts = {
   } as Readonly<Partial<Record<string, string>>>,
   /** By where the person changes that setting of Claude Code's, since nothing says that the app's `/config` holds it. */
   phone: {
-    terminal: `${toHear} Second, ${inTerminal}. ${afterLimit}`,
+    terminal: `${toHear} Second, ${inTerminal}.`,
     app: `${toHear} Second, ${byClaude}`,
     /** Where Claude Code does not say which of the two it is. */
-    either: `${toHear} Second, ${inTerminal}; in the desktop app, ${byClaude} ${afterLimit}`,
+    either: `${toHear} Second, ${inTerminal}; in the desktop app, ${byClaude}`,
   },
+
+  /** Of `/orchestra:status`, which ends no absence. */
+  stillAway: (since: string): string => `You still count as away, since ${momentOf(since, ' at ')}. To come back, ${howBack}.`,
 
   // The answer where nothing changed
   noWork: 'This conversation holds no open work of orchestra, so nothing changed.',
   notAway: 'You did not count as away, so nothing changed.',
+  /** Behind `noWork`, where something stood behind the command. */
+  unread: 'Claude has not read what you typed behind the command: send it as a message.',
 
   // For Claude, while they are away
   hasLeft:
-    'The person has left and counts as away from now on, so no dialog opens. Keep what only they can decide as an open question, and where it can be undone, go by what you recommend.',
+    'The person has left and counts as away from now on, so no dialog opens. Put what only they can decide to the ask tool all the same, which keeps it for them, and where it can be undone, go by what you recommend.',
   /** Where nothing runs whose end would wake the conversation. */
   alone:
     'The person is away, and this work has not ended: go on with it now to its end, without a word of theirs. Run a command that takes ' +
     'minutes in the foreground, with a `timeout` of up to 600000, since they are told that nothing runs once your turn ends. ' +
     'Where all that is left waits for them, end the turn.',
+  /** Behind any of these, with what they typed behind the command. */
+  typed: (words: string): string =>
+    `They typed this behind the command. It is a message of their own to you, so answer it or do it:\n${words}`,
   /** Beside each message of theirs. */
   forClaude: (since: string): string =>
     `The person counts as away since ${momentOf(since, ' at ')}, whatever they have written since, so no dialog opens: ` +
@@ -100,16 +105,16 @@ export const awayTexts = {
       ? `Nothing runs in "${work}" now, and Claude waits for you.`
       : `Nothing runs in "${work}" now: ${counted(questions, 'question waits', 'questions wait')} for you.`,
   ended: (work: string): string => `The work "${work}" has ended. Claude's last message says what came of it and what is yours to do.`,
-  /**
-   * Whether Claude Code goes on by itself after the reset hangs on what no mod can read, such as a tick in the desktop app:
-   * https://code.claude.com/docs/en/interactive-mode, "Wait for a usage limit to reset"
-   */
-  atLimit: (work: string, resetsAt: string | null): string =>
-    `Nothing runs in "${work}" now: your five-hour limit is reached. If it does not go on by itself ` +
-    `${resetsAt === null ? 'after the reset' : `on ${momentOf(resetsAt, ' at ')}`}, a message of yours lets it go on.`,
+  /** Without the time of the reset nothing waits for it. */
+  atLimit: (work: string, resetsAt: string | undefined): string =>
+    `Nothing runs in "${work}" now: your five-hour limit is reached. ` +
+    (resetsAt === undefined
+      ? 'After the reset a message of yours lets it go on.'
+      : `It goes on by itself after the reset on ${momentOf(resetsAt, ' at ')}, if this computer is on and the conversation open.`),
 
   // As they are back
   back: 'You count as back, and questions and permission prompts open for you again.',
+  nothingRuns: 'Nothing runs now: a message of yours lets the work go on.',
   questions: (count: number): string => `${counted(count, 'question waits', 'questions wait')} for you, and Claude asks ${count === 1 ? 'it' : 'them'} again.`,
   page: (title: string, count: number, at: string): string =>
     `The page "${title}" waits for ${counted(count, 'answer')} of yours: ${at}`,

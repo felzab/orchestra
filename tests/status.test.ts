@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { wordWaiting } from '../mod/io/away.ts'
 import { status } from '../mod/ops/status.ts'
+import { awayTexts } from '../mod/text/away.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { checkRecord, data, lookRecord, me, pageThatWaits, withWorks, workRecord } from './caller.ts'
 
@@ -86,10 +87,15 @@ test('what waits is named one by one, and somebody who is away reads what `/orch
   const said = await folder([{}], { ...answers, ...pageThatWaits }).say()
   expect(said).toContain(`1. ${statusTexts.page(1, 'https://claude.ai/artifact/k3f2')}`)
   expect(said).toContain(`2. ${statusTexts.question('Which colour?')}`)
-  for (const change of [{}, { endedAt: at }]) {
+  for (const change of [{ endedAt: null }, { endedAt: at }]) {
     const { $, state, say } = folder([{ ...change, awaySince: at }], answers)
     state.set('heldWork', 'shop')
     const [words = ''] = await wordWaiting($, { ...workRecord(change), awaySince: at })
-    expect([words === '', (await say()).join('\n').includes(`1. ${words}`)]).toEqual([false, true])
+    const said = await say()
+    expect([words === '', said.join('\n').includes(`1. ${words}`), said[change.endedAt === null ? 2 : 1]]).toEqual([
+      false,
+      true,
+      awayTexts.stillAway(at),
+    ])
   }
 })

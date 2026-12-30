@@ -13,6 +13,7 @@ import { findFolder } from '../io/scope.ts'
 import { readSettings } from '../io/settings.ts'
 import { dataFolder, FileTrouble, readLines, readWorks, wasClearedHere } from '../io/store.ts'
 import { readWeek } from '../io/usage.ts'
+import { awayTexts } from '../text/away.ts'
 import { faultTexts } from '../text/fault.ts'
 import { statusTexts } from '../text/status.ts'
 
@@ -32,13 +33,15 @@ export async function status($: EngineInterface): Promise<Answer> {
   const said = work === undefined ? [sayLast(here)] : [statusTexts.isOpen(work.name)]
   const checking = work === undefined ? 0 : await countChecking($, work)
   if (work !== undefined && work.kind === 'build') said.push(await sayChecked($, work))
+  const away = await findAwayWork($)
+  if (away !== null) said.push(awayTexts.stillAway(away.awaySince))
   if (others.length > 0) said.push(statusTexts.others(others.map(({ name }) => name)))
   for (const { name, endedAt, nextStage } of here) {
     if (endedAt !== null && nextStage !== null) said.push(statusTexts.nextStage(name, nextStage))
   }
 
   // The end of a work ends no absence, so what it asked of somebody who is away still waits.
-  const asking = work ?? (await findAwayWork($))
+  const asking = work ?? away
   const needs = asking === null ? [] : await sayWaiting($, asking)
   if (work !== undefined && work.stoppedAt !== null) needs.push(statusTexts.isStopped)
   if (work !== undefined || needs.length > 0) {

@@ -617,10 +617,17 @@ seen as `false` where usage credits are off (2.1.354 on Windows); nobody has tri
 
 ### D12: A turn that ends by an error or a limit
 
-`turn.complete` then has `"reason":"error"` and an empty answer (2.1.352 on Windows). At the five-hour limit
-`$.session.usage()` names the window `five_hour` with its share and reset. In a terminal Claude Code went on by itself
-75 seconds after the reset, by a prompt of the origin `auto-continuation` (2.1.358 in WSL, with the stand-in; which
-share Anthropic's own service names was not seen). Used in: `mod/events/away.ts`.
+`turn.complete` then has `"reason":"error"` and an empty answer (2.1.352 on Windows). At the five-hour limit:
+
+- **`$.session.usage()`** names the window `five_hour` with 100 % and its reset, and lists it no longer once that has passed.
+- **In a terminal** Claude Code went on by itself 51 to 111 seconds after the reset, in four runs, by a prompt of the origin
+  `auto-continuation`. It did so too where a mod's prompt had begun a turn 60 seconds after the reset, so that Claude was
+  told twice.
+- **Through the desktop app's connection** (`--input-format stream-json`) nothing came by itself within that time, and a
+  prompt that a mod's timer submitted began a turn.
+
+Seen with 2.1.358 in WSL, with the stand-in and a server on the same computer that answers as at the limit; which share
+Anthropic's own service names was not seen. Used in: `mod/events/away.ts`, `mod/events/week.ts`.
 
 ### D74: A timer in an idle session
 

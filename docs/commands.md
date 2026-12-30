@@ -7,8 +7,8 @@ What you can type. [Your first task](start.md) shows when each of them helps, an
 
 | Command | What it does |
 | --- | --- |
-| `/orchestra:away` | Say that you are leaving. The task goes on, and questions wait until you are back. |
-| `/orchestra:back` | Say that you are back. Claude may ask you again. |
+| `/orchestra:away` | Say that you are leaving. The task goes on, and questions wait until you are back. What you type behind it goes to Claude. While Claude is working it counts only after that turn; the button "I'm leaving" counts at once. |
+| `/orchestra:back` | Say that you are back. Claude may ask you again. What you type behind it goes to Claude. While Claude is working it counts only after that turn; the button "I'm back" counts at once. |
 | `/orchestra:estimate` | Says when the work will probably be done, what is left and what would make it faster. While Claude is working it answers only after that turn; to know sooner, just ask how long it still takes. |
 | `/orchestra:issue` | Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub. Type gaps behind it for a list of what Claude had to make up in a work, since orchestra has no way for it. |
 | `/orchestra:remove` | Deletes everything orchestra keeps on this computer, or only the work whose name you type behind it. Claude shows you what goes and asks first. |

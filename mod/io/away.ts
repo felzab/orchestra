@@ -1,5 +1,5 @@
 // Whether the person is away, what waits for them, and what they are told meanwhile.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, PromptSubmitArgs, SessionRateLimit } from 'claude-code'
 import { refusedFile, type Work } from '../core/work.ts'
 import { awayTexts } from '../text/away.ts'
 import { hasEnded } from './agents.ts'
@@ -71,6 +71,28 @@ export type News = 'waits' | 'limit' | 'week' | 'ended' | 'phone' | 'alone'
 /** Keeps that they were told. */
 export async function noteNews($: EngineInterface, work: Work, news: readonly News[]): Promise<void> {
   await changeWork($, work.name, ({ told }) => ({ told: [...new Set([...told, ...news])] }))
+}
+
+/** The window of five hours, where all of it is used, or `undefined`. */
+export async function findFullWindow($: EngineInterface): Promise<SessionRateLimit | undefined> {
+  return (await $.session.usage()).rateLimits.find(({ kind, percentUsed }) => kind === 'five_hour' && percentUsed >= 100)
+}
+
+/** Tells them that nothing runs any more, and how much waits for them. */
+export async function tellWaits($: EngineInterface, work: Work): Promise<void> {
+  await notify($, work, 'waits', awayTexts.waits(work.name, (await findOpenQuestions($, work.name)).length))
+}
+
+/**
+ * Begins a turn that nobody typed, and gives whether it began. Behind a turn that the person stopped Claude Code drops the
+ * prompt: no end of a turn then tells somebody who is away that nothing goes on.
+ */
+export async function goOnBy($: EngineInterface, prompt: PromptSubmitArgs): Promise<boolean> {
+  const { drop } = await $.prompt.submit(prompt)
+  if (drop === undefined) return true
+  const work = await findAwayWork($)
+  if (work !== null) await tellWaits($, work)
+  return false
 }
 
 /** Notifies them on their phone. A notice that did not go out does not count, so the next quiet end tries once more. */

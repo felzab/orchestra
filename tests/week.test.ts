@@ -2,9 +2,10 @@
 import type { SessionMeasureInput, TurnCompleteInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
-import { noteWeek, waitForReset } from '../mod/events/week.ts'
+import { noteTurn, noteWeek, waitForReset } from '../mod/events/week.ts'
 import { whyHeld } from '../mod/io/week-held.ts'
-import { weekTexts } from '../mod/text/week.ts'
+import { awayTexts } from '../mod/text/away.ts'
+import { opening, weekTexts } from '../mod/text/week.ts'
 import { data, makeCaller } from './caller.ts'
 import { now, settle, standIn } from './engine.ts'
 
@@ -59,6 +60,43 @@ test('what follows the reset is told by how far it lies and by what the person s
     [{ ...stand, continueAfterReset: true, untilReset: null }, 'That is more than a day away, so I do not go on by myself', 'write me a message here'],
   ] as const
   for (const [one, ...parts] of texts) for (const part of parts) expect(weekTexts.stopBuilding('shop', one)).toContain(part)
+})
+
+test('behind the five-hour limit the work of somebody who is away goes on five minutes after the reset, where nothing else began', async () => {
+  const at = new Date(now).toISOString()
+  const failed = { ...ended, reason: 'error' } as TurnCompleteInput
+  type Limited = Omit<ReturnType<typeof sit>, 'measured' | 'move'>
+  const limited = (share = 10, work: Partial<Work> = { awaySince: at }, percentUsed = 100, resetsAt: string | undefined = new Date(now + hour).toISOString()): Limited => {
+    const engine = sit(share, { work })
+    const rateLimits = [...engine.measured.rateLimits, { kind: 'five_hour', percentUsed, ...(resetsAt === '' ? {} : { resetsAt }) }]
+    return { ...engine, $: standIn(engine.$, { session: { usage: () => Promise.resolve({ rateLimits }) } }) }
+  }
+  const change = (work: Partial<Work>) => ({ files, record }: Limited) =>
+    void files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), ...work }))
+  const nothing = () => undefined
+  const cases: readonly (readonly [string, Limited, TurnCompleteInput, (engine: Limited) => void, boolean])[] = [
+    ['away', limited(), failed, nothing, true],
+    ['a turn that ended well', limited(), ended, nothing, false],
+    ['here', limited(10, {}), failed, nothing, false],
+    ['another error', limited(10, { awaySince: at }, 99), failed, nothing, false],
+    ['no time of the reset', limited(10, { awaySince: at }, 100, ''), failed, nothing, false],
+    ['held by the week', limited(81), failed, nothing, false],
+    ['back since', limited(), failed, change({ awaySince: null }), false],
+    ['stopped since', limited(), failed, change({ stoppedAt: at }), false],
+    ['a turn began since', limited(), failed, () => { noteTurn({ text: '', turnId: 'by Claude Code' }) }, false],
+    ["an agent's turn began since", limited(), failed, () => { noteTurn({ text: '', turnId: 't9', agentId: 'a1' }) }, true],
+  ]
+  for (const [what, engine, turn, meanwhile, isGoingOn] of cases) {
+    const { $, submitted } = engine
+    await waitForReset($, turn)
+    meanwhile(engine)
+    await $.clock.sleep(hour + 4 * 60_000)
+    await settle($)
+    expect([what, submitted]).toEqual([what, []])
+    await $.clock.sleep(60_000)
+    await settle($)
+    expect([what, submitted]).toEqual([what, isGoingOn ? [`${opening} ${awayTexts.alone}`] : []])
+  }
 })
 
 test('after the reset the work goes on by itself where the person lets it, and else not', async () => {
