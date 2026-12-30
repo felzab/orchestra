@@ -34,6 +34,11 @@ const { makeEngine, standIn } = (await load('../tests/engine.ts')) as {
   readonly makeEngine: (given: object) => Engine
   readonly standIn: ($: object, calls: object) => object
 }
+const { data, me, workRecord } = (await load('../tests/records.ts')) as {
+  readonly data: string
+  readonly me: string
+  readonly workRecord: (change: object) => object
+}
 interface Engine {
   readonly $: object
   readonly files: Map<string, string>
@@ -80,21 +85,13 @@ interface Finding {
 
 /** Claude Code as `show` needs it, in a conversation that holds a work whose pages stay files. */
 function openWork(template: string): Engine {
-  const at = '2026-01-02T03:04:05.000Z'
-  const work = {
-    format: 2, name: 'website', folder: '/shop', kind: 'build', conversations: ['mine'], title: null, level: 'simple',
-    beganAt: at, wishAt: at, workedAt: at, from: null, stoodOn: null, checks: [], gateAt: null, gateSeconds: null,
-    settings: {}, mayUseCredits: null, awaySince: null, told: [], stoppedAt: null, weekAt: null,
-    endedAt: null, isGivenUp: false, nextStage: null, leftToDo: null,
-  }
-  const data = '/home/ada/.local/share/orchestra'
   const files = {
     '/plugin/pages/decide.html': template,
     [`${data}/my-settings.json`]: '{"publishPages":"never"}',
-    [`${data}/works/website/work.json`]: JSON.stringify(work),
+    [`${data}/works/shop/work.json`]: JSON.stringify(workRecord({})),
   }
-  const engine = makeEngine({ conversation: 'mine', env: { HOME: '/home/ada' }, files })
-  engine.state.set('heldWork', 'website')
+  const engine = makeEngine({ conversation: me, env: { HOME: '/home/ada' }, files })
+  engine.state.set('heldWork', 'shop')
   return { ...engine, $: standIn(engine.$, { tool: { check: () => Promise.resolve({ decision: 'allow' }) } }) }
 }
 
