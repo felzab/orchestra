@@ -51,6 +51,20 @@ export function leftBehind({ errand, looks }: Check, answer: string, isSecond: b
   return looks.at(-2)?.notOpened === null ? null : ''
 }
 
+/**
+ * The shares of a review that nobody has read, each once: whoever was sent for it has not answered, and nobody else who was sent
+ * for the same one has, or is `atWork` on it.
+ */
+export function unreadShares({ kind, wishAt, checks }: Work, atWork: readonly Check[]): readonly string[] {
+  if (kind !== 'question') return []
+  const isRead = ({ looks }: Check): boolean => (looks.at(-1)?.answeredAt ?? null) !== null
+  const isOfWish = ({ looks }: Check): boolean => (looks.at(-1)?.askedAt ?? '') >= wishAt
+  const settled = [...checks.filter(isRead), ...atWork].map(({ share }) => share)
+  return [...new Set(checks.filter(isOfWish).map(({ share }) => share))].flatMap((share) =>
+    settled.includes(share) ? [] : [share ?? ''],
+  )
+}
+
 /** What keeps a work open until somebody has looked. */
 export type Due =
   /** Nobody has looked at all of it since the last wish, and somebody fresh is to: all that came since the commit `from`. */

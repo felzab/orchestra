@@ -29,6 +29,8 @@ export const workTexts = {
     (work.stoppedAt === null ? '' : 'They stopped it, and open lifts that stop. ') +
     (isCutOff ? 'Its check was cut off before it answered, so another goes out once all is built. ' : '') +
     `To go on with it, call open with "${work.name}" in work.`,
+  /** Behind what `unreadShares` in mod/text/check.ts says. */
+  givesCall: 'Open gives the call for it.',
   /** Of a page of questions, for whoever takes the work up and behind a compaction, where nothing else names it. */
   pageWaits: ({ title, count, at }: { readonly title: string; readonly count: number; readonly at: string }): string =>
     `The page "${title}" at ${at} waits for ${counted(count, 'answer')} of theirs. Ask none of its questions anywhere else, and build no other page meanwhile.`,
@@ -99,6 +101,9 @@ export const workTexts = {
   /** For a work that somebody has checked by now, whose further check `end` asks for. */
   wasChecked: (reports: readonly string[]): string =>
     `It was checked before, and what was found stands in ${reports.join(', ')}: correct what of it is true and still stands. What is still to be checked end says.`,
+  /** The same for a review. */
+  wasReviewed: (reports: readonly string[]): string =>
+    `What was found so far stands in ${reports.join(', ')}: read it before you give the answer.`,
   needsBuild: 'It changes nothing, as a review or an answer. Where they want it built after all, call open again with "build" in kind.',
   /** What the person is shown as a new work begins. `isAsked` is whether Claude Code asks them about each command. */
   begins: (isAsked: boolean): string =>

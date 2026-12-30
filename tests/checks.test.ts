@@ -8,11 +8,14 @@ import { answerIsolate } from '../mod/events/isolate.ts'
 import { beginTurn } from '../mod/events/session.ts'
 import { placeWork } from '../mod/io/branches.ts'
 import { settleLooks } from '../mod/io/looks.ts'
+import { begin } from '../mod/ops/begin.ts'
 import { end } from '../mod/ops/end.ts'
+import { open } from '../mod/ops/open.ts'
 import { branchTexts } from '../mod/text/branches.ts'
 import { checkTexts } from '../mod/text/check.ts'
+import { endTexts } from '../mod/text/end.ts'
 import { stopTexts } from '../mod/text/stop.ts'
-import { sessionTexts } from '../mod/text/work.ts'
+import { sessionTexts, workTexts } from '../mod/text/work.ts'
 import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
 import { settle } from './engine.ts'
 
@@ -367,6 +370,54 @@ test('an answer is filed with its work also where another conversation took the 
     // Nothing else of the record is written from here, and nobody is sent to read what was left.
     expect([record(), appended.map(({ text }) => text)]).toMatchObject([change, [sessionTexts.wentOnForModel(said)]])
   }
+})
+
+test('a review is read only once each share of it has an answer, and until then each step names what is missing', async () => {
+  const { $, agents, report, record } = checked({ kind: 'question' })
+  const order = checkTexts.order(`${data}/works/shop/answers.jsonl`)
+  const send = (agentId: string, share: string) =>
+    sendAgent($, { ...spawned, prompt: `${order}\n${share}` }, () => Promise.resolve({ model: 'claude-opus-5-6', agentId }))
+  const answer = async (agentId: string) => {
+    await report('Two faults.\nNot opened: none', { agentId })
+    await settleLooks($, record())
+  }
+  const shares = ['Your share: till/', 'Your share: tests/', 'Your share:\nletters/ and lists/']
+  for (const [index, share] of shares.entries()) {
+    await $.clock.sleep(1000)
+    await send(`a${String(index)}`, share)
+  }
+  await answer('a1')
+  // The others went with the computer. While one is at work it is not missing.
+  const says = async (...missing: readonly string[]) => {
+    const text = checkTexts.unreadShares(missing)
+    const [begun, opened] = [(await begin($, {})).text, (await open($, { work: 'shop' })).text]
+    expect([begun.includes(text), begun.includes('all is built'), opened.includes(text), opened.includes('correct')]).toEqual([true, false, true, false])
+    expect(opened).toContain(workTexts.wasReviewed([`${data}/works/shop/reports/a1.1.md`]))
+    // With what is asked for behind an answer nobody goes out for the whole review once more.
+    expect(opened).not.toContain(checkTexts.callForReview(''))
+    return end($, {})
+  }
+  agents.push({ id: 'a0', type: 'orchestra:check', status: 'running' })
+  expect((await says(shares[2] ?? '')).text).toBe(endTexts.stillChecking)
+  agents.splice(0)
+  const held = await says(shares[0] ?? '', shares[2] ?? '')
+  expect([held.isDone, held.text.startsWith(checkTexts.unreadShares([shares[0] ?? '', shares[2] ?? '']))]).toEqual([false, true])
+  // Somebody else reads one of them.
+  await send('a3', shares[0] ?? '')
+  await answer('a3')
+  const text = checkTexts.unreadShares([shares[2] ?? ''])
+  const [first, second] = [await end($, {}), await end($, {})]
+  expect([first.isDone, first.text.startsWith(text), second.isDone]).toEqual([false, true, true])
+  expect(second.text).toContain(`${text}\n${endTexts.saysUnread}`)
+})
+
+test('a wish on the way in a review adds to it, and what was given out before still has to be read', async () => {
+  const { $, record } = checked({ kind: 'question' })
+  await sendAgent($, { ...spawned, prompt: 'Your share: till/' }, started)
+  await $.clock.sleep(1000)
+  const { text } = await open($, { work: 'shop', wish: true })
+  expect([text.includes(checkTexts.unreadShares(['Your share: till/'])), text.includes(checkTexts.callForReview(''))]).toEqual([true, true])
+  expect(record().wishAt).toBe(workRecord().wishAt)
 })
 
 test('of two answers to one look the later one says what was left unopened', async () => {

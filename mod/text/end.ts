@@ -12,6 +12,8 @@ export const endTexts = {
   // For the closing message
   ended: (name: string): string => `The work "${name}" has ended. For the closing message:`,
   notChecked: 'Nobody has checked it: say so in its first line.',
+  /** Behind what nobody has read of a review. */
+  saysUnread: 'Say so in the first line of the closing message.',
   /** `harms` is how many of them tried one harm alone. */
   checked: (count: number, harms: number): string =>
     `${count === 1 ? 'One fresh agent' : `${String(count)} fresh agents`} checked it` +

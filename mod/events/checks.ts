@@ -137,9 +137,10 @@ async function startCheck(
   const commit = brought ?? (await commitAt($, work.folder, `refs/heads/${branchOf(agentId)}`))
   const look: Look = { askedAt, commit, answeredAt: null, status: null, tokens: null, notOpened: null }
   const startedIn = await $.session.id()
+  const share = work.kind === 'build' ? null : (await maskWords($, e.prompt.replace(await orderOf($, work), '').trim())).text
   await changeWork($, work.name, ({ checks }) => {
     const known = checks.find((one) => one.agentId === agentId)
-    const check: Check = known ?? { agentId, ...errandIn(e.prompt, checks), startedIn, looks: [] }
+    const check: Check = known ?? { agentId, ...errandIn(e.prompt, checks), share, startedIn, looks: [] }
     return { checks: [...checks.filter((one) => one !== known), { ...check, looks: [...check.looks, look] }] }
   })
   return started

@@ -253,7 +253,8 @@ test('a later wish goes by one message to the check that this conversation start
   expect([call.includes(message), call.includes('This check takes the place of a1.')]).toEqual([false, true])
   // Without Git nobody has a copy. Who only answers needs none, and what is built is tried by somebody who has one.
   const review = { checks: [checkRecord({ looks: [lookRecord({ askedAt: later, answeredAt: later })] })] }
-  expect(await wish(true, { ...review, kind: 'question' })).toContain(message)
+  const again = await wish(true, { ...review, kind: 'question' })
+  expect([again.includes(message), again.includes(checkTexts.callForReview('')), again.includes('correct')]).toEqual([false, true, false])
   expect(await wish(true, review)).not.toContain(message)
   // A stage is far more than a wish: somebody fresh looks at all of it.
   const stage = await wish(true, { nextStage: 'The letters.' })

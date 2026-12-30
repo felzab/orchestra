@@ -2,10 +2,10 @@
 // this conversation. Only the first two set `wishAt`, `from` and the level anew.
 import type { EngineInterface } from 'claude-code'
 import type { Said } from '../../types/index.d.ts'
-import { looksAtWish, reportsOf, wholeLooks } from '../core/check.ts'
+import { looksAtWish, reportsOf, unreadShares, wholeLooks } from '../core/check.ts'
 import { numberedName, refuseName } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
-import { answersFile, holderOf, type Level, type Work } from '../core/work.ts'
+import { answersFile, type Check, holderOf, type Level, type Work } from '../core/work.ts'
 import { findChecking } from '../io/agents.ts'
 import { branchOf, checkedOut, isBranch, placeWork } from '../io/branches.ts'
 import { callForAll, callToCheck, sayLook } from '../io/check-call.ts'
@@ -116,7 +116,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
   const work = await takeWork($, name, (was) => {
     const taken = { kind, workedAt: now, stoppedAt: null, ...(was !== null && holderOf(was) === own ? {} : { title: null }) }
     if (was?.endedAt === null)
-      return { ...was, ...taken, ...(isWish ? takeWish(was, input, set, now) : {}), ...(begins === 'no' ? {} : start) }
+      return { ...was, ...taken, ...(isWish && kind === 'build' ? takeWish(was, input, set, now) : {}), ...(begins === 'no' ? {} : start) }
     const begun = {
       ...taken,
       ...start,
@@ -149,7 +149,8 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     const { value: mode = '' } = await $.state.get({ plugin: 'engine', key: 'mode' })
     $.ui.log(workTexts.begins(mode === 'default' || mode === 'acceptEdits'), { to: 'transcript' })
   }
-  const isChecking = await isWholeChecked($, work)
+  const checking = await findChecking($, work.checks)
+  const isChecking = checking.some(({ errand }) => errand === 'all')
   // A check that is still to go out covers such a wish too.
   const isUnseen = levelOf(input, set) === 'unchecked' && (isChecking || looksAtWish(work).length > 0)
   const isTakenOver = old !== null && holderOf(old) !== own
@@ -163,7 +164,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     workTexts.answers(path),
     place === null ? workTexts.needsBuild : place.said,
     await askCredits($, work),
-    isChecking ? checkTexts.isChecking : await sayCheck($, work),
+    ...(kind === 'question' ? await sayReview($, work, checking, isWish) : [isChecking ? checkTexts.isChecking : await sayCheck($, work)]),
     kind === 'build' ? await sayUnasked($, work) : null,
     isTakenOver && work.awaySince !== null ? awayTexts.forClaude(work.awaySince) : null,
   )
@@ -222,16 +223,24 @@ async function findMeant(
   }
 }
 
-/** Whether an agent checks all of the work now. */
-async function isWholeChecked($: EngineInterface, { checks }: Work): Promise<boolean> {
-  return (await findChecking($, checks)).some(({ errand }) => errand === 'all')
+/** What of a review is still to be read, by whom, and what was found so far. `checking` are the agents at work. */
+async function sayReview($: EngineInterface, work: Work, checking: readonly Check[], isWish: boolean): Promise<readonly string[]> {
+  const unread = unreadShares(work, checking)
+  const call = await callToCheck($, work, undefined)
+  const reports = reportsOf(await workFolder($, work.name), work.checks)
+  const isNew = work.level !== 'unchecked' && (isWish || !work.checks.some(({ looks }) => looks.some(({ askedAt }) => askedAt >= work.wishAt)))
+  return [
+    ...(unread.length === 0 ? [] : [checkTexts.unreadShares(unread), checkTexts.giveAgain(call)]),
+    ...(isNew ? [checkTexts.callForReview(call)] : []),
+    ...(checking.length === 0 ? [] : [checkTexts.isChecking]),
+    ...(reports.length === 0 ? [] : [workTexts.wasReviewed(reports)]),
+  ]
 }
 
 /** Who checks what is built next: a new agent, or one who knows the work, by a message. */
 async function sayCheck($: EngineInterface, work: Work): Promise<string | null> {
   if (work.level === 'unchecked') return null
   const last = wholeLooks(work).at(-1)
-  if (last === undefined && work.kind === 'question') return checkTexts.callForReview(await callToCheck($, work, undefined))
   const isUnseen = looksAtWish(work).length === 0
   // A stage is far larger than a wish that somebody who knows the work looks at.
   if (last === undefined || (isUnseen && work.isStage)) return checkTexts.makeCall(await callForAll($, work, work.from))

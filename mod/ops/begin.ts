@@ -1,6 +1,6 @@
 // Says what waits in the folder and what a new work has to settle first. It takes nothing over: `open` does.
 import type { EngineInterface } from 'claude-code'
-import { wholeLooks } from '../core/check.ts'
+import { unreadShares, wholeLooks } from '../core/check.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
 import { answersFile, holderOf, type Work, worksIn } from '../core/work.ts'
 import { findChecking } from '../io/agents.ts'
@@ -13,6 +13,7 @@ import { findFolder } from '../io/scope.ts'
 import { readSettings } from '../io/settings.ts'
 import { changeWork, readWorks, wasClearedHere, workFolder } from '../io/store.ts'
 import { readWeek } from '../io/usage.ts'
+import { checkTexts } from '../text/check.ts'
 import { workTexts } from '../text/work.ts'
 import { offerSetUp } from './setup.ts'
 
@@ -87,14 +88,16 @@ async function sayWaiting($: EngineInterface, work: Work): Promise<string> {
   const checking = await findChecking($, work.checks)
   // Once somebody has looked at all of it later, nobody goes out for one that was cut off.
   const answered = wholeLooks(work).at(-1)?.askedAt ?? ''
-  const isCutOff = work.checks.some((check) => {
+  const isCutOff = work.kind === 'build' && work.checks.some((check) => {
     const { answeredAt = '', askedAt = '' } = check.looks.at(-1) ?? {}
     return answeredAt === null && askedAt > answered && !checking.includes(check)
   })
+  const unread = unreadShares(work, checking)
   const page = await findWaitingPage($, work.name)
   const loose = await looseFiles($, work.folder)
   return [
     workTexts.waits(work, answersFile(await workFolder($, work.name)), isCutOff),
+    ...(unread.length === 0 ? [] : [checkTexts.unreadShares(unread), workTexts.givesCall]),
     ...(loose.length === 0 ? [] : [workTexts.leftLoose(loose)]),
     ...(page === null ? [] : [workTexts.pageWaits(page)]),
   ].join('\n')
