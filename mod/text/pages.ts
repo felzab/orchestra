@@ -80,7 +80,7 @@ export const showTexts = {
   noWork: 'No work is open in this conversation, so no page was built. Call open first, and then show again.',
   away:
     'The person is away, so no page was built: ask nothing now. Once they are back, call show with the same ' +
-    'title and items, and do what it answers.',
+    'fields, and do what it answers.',
   /** `faults` name each picture that is wrong, by its place in the input. */
   faulty: (faults: readonly string[]): string => `No page was built:\n${faults.map((fault) => `- ${fault}`).join('\n')}`,
   /** `why` is a clause of `pictureTexts`. */

@@ -74,7 +74,7 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
   if (block !== null && block.lines.length > 0) {
     const { given, faults } = judgeBlock(block, own.items)
     if (faults.length > 0) return refuse(answersTexts.faulty(faults))
-    return tell([(await record($, work, asked, own, { given, thread: null })) ?? answersTexts.again(asked.page, own.round)])
+    return tell([(await record($, work, asked, own, given, null)) ?? answersTexts.again(asked.page, own.round)])
   }
   const { link } = asked
   if (link === null) return refuse(answersTexts.noLink)
@@ -87,7 +87,7 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
     const drafts = await readDrafts($, link, one.round)
     const unsent = drafts.filter(({ changedAt }) => changedAt > sent.at).length
     return tell([
-      (await record($, work, asked, one, sent)) ?? answersTexts.again(asked.page, one.round),
+      (await record($, work, asked, one, sent.given, sent)) ?? answersTexts.again(asked.page, one.round),
       unsent === 0 ? null : answersTexts.unsent(unsent),
     ])
   }
@@ -118,22 +118,20 @@ export async function findSentAt($: EngineInterface): Promise<number | null | un
   return (await compare($, own, sent.given)).changed.length === 0 ? null : sent.at
 }
 
-/** The round whose answers were written down last, as long as the comment that called Claude for it may still stand open. */
-let taken: { readonly link: string; readonly round: number; readonly thread: string | null } | null = null
+/** A press whose answers were written down before the page had written the thread of its comment beside them. */
+let taken: { readonly link: string; readonly round: number; readonly at: number } | null = null
 
 /**
- * Closes that comment. Run as the answers are written down, and once more as the turn ends, since a look can come before the
- * comment: the notice of one that stays open begins a turn of its own, only to say that all is here.
+ * Closes that comment, whose notice would begin a turn of its own only to say that all is here. Run at the end of a turn. What
+ * was sent since is not written down yet, so the notice of that has to come.
  */
 export async function closeTaken($: EngineInterface): Promise<void> {
   if (taken === null) return
-  const { link, round } = taken
+  const { link, round, at } = taken
+  taken = null
   const close = async (): Promise<void> => {
-    const sent = taken?.thread == null ? await readSent($, link, round) : null
-    const thread = taken?.thread ?? (sent?.kind === 'answered' ? sent.value?.thread : null)
-    if (!thread) return
-    taken = null
-    await closeThread($, link, thread)
+    const sent = await readSent($, link, round)
+    if (sent.kind === 'answered' && sent.value?.at === at && sent.value.thread !== null) await closeThread($, link, sent.value.thread)
   }
   await inTime($, orFault($, { event: 'turn.complete' }, close), lookLimit, null)
 }
@@ -156,7 +154,7 @@ export async function takeSent($: EngineInterface, work: Work, asked: AskedPage,
   const own = asked.rounds.at(-1)
   if (asked.link === null || own === undefined) return null
   const sent = await inTime($, readFromPage($, asked.link, own), lookLimit, null)
-  return sent === null || typeof sent === 'string' ? null : record($, work, asked, own, sent, ending)
+  return sent === null || typeof sent === 'string' ? null : record($, work, asked, own, sent.given, sent, ending)
 }
 
 interface Sent {
@@ -203,7 +201,9 @@ async function record(
   work: Work,
   asked: AskedPage,
   own: Round,
-  { given, thread }: Pick<Sent, 'given' | 'thread'>,
+  given: ReadonlyMap<number, Given>,
+  /** What the page says of the press, or `null` for a paste. */
+  sent: Sent | null,
   ending = work.endedAt === null ? answersTexts.ending : answersTexts.endingOver,
 ): Promise<string | null> {
   const { kept, fields, changed } = await compare($, own, given)
@@ -226,8 +226,10 @@ async function record(
   const path = answersFile(await workFolder($, work.name))
   await addLines($, path, lines)
   await changeRound($, work, asked, own.round, { answers: kept, takenAt: at, isSettled: false })
-  if (asked.link !== null) taken = { link: asked.link, round: own.round, thread }
-  if (thread !== null) await closeTaken($)
+  if (asked.link !== null && sent !== null) {
+    if (sent.thread === null) taken = { link: asked.link, round: own.round, at: sent.at }
+    else await inTime($, orFault($, { event: 'tool.call' }, () => closeThread($, asked.link ?? '', sent.thread ?? '')), lookLimit, null)
+  }
 
   const rows = news.map(({ item: { number, question }, note, decision, recommended, later }) => {
     const said = answersTexts.stands(decision, recommended, note)

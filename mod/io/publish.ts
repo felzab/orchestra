@@ -100,6 +100,7 @@ export async function readSent(
 
 /** Closes a thread of the page at this link, so that no notice of its comment comes any more. */
 export async function closeThread($: EngineInterface, link: string, thread: string): Promise<void> {
+  if ((await ruleOn($, 'get_artifact', 'resolve_comment')) !== 'none') return
   const page = await findPublished($, link)
   if (page.kind === 'failed' || page.value === null) return
   const { slug, read } = page.value

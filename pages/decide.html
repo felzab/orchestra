@@ -1027,8 +1027,8 @@ async function giveBack() {
     sent = block
     const thread = await callClaude(block)
     const isCalled = thread !== null
-    // By it the comment is closed once Claude has the answers.
-    if (isCalled) place.set({ ...answers, thread }).catch(() => {})
+    // By it the comment is closed once Claude has the answers. Another device can have sent others meanwhile.
+    if (isCalled && sent === block) place.set({ ...answers, thread }).catch(() => {})
     // An answer that changed meanwhile was not sent.
     if (writeBlock() === block) tell(isCalled ? (open > 0 ? say('goneSome', open) : words.gone) : words.kept)
   } catch {

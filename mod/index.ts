@@ -137,7 +137,7 @@ export const register: Register = (on) => {
     const place = placeOf(e, next)
     await guard($, place, next.signal, async () => {
       goOnBehind($, e)
-      await closeTaken($)
+      if (e.agentId === undefined) await closeTaken($)
       await orFault($, place, () => waitForReset($, e))
       await tellNothingRuns($, e)
     })

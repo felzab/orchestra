@@ -220,10 +220,14 @@ test('the comment that called Claude is closed once its answers are written down
   // A look can come between the answers and the comment.
   one.press('1 A\n2 as recommended')
   await one.look(60_000)
-  await closeTaken(one.$)
   expect(one.page.closed).toEqual(['t1'])
   one.press('1 A\n2 as recommended', 1, 1000, 't2')
   await closeTaken(one.$)
+  expect(one.page.closed).toEqual(['t1', 't2'])
+  // What they sent since is not written down, and its notice has to come.
+  one.press('1 B\n2 as recommended')
+  await one.look(60_000)
+  one.press('1 A\n2 as recommended', 1, 2000, 't3')
   await closeTaken(one.$)
   expect([one.page.closed, faultsIn(one)]).toEqual([['t1', 't2'], []])
 })

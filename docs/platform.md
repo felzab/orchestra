@@ -103,7 +103,7 @@ the changelog names is later than 2.1.347, the lowest that orchestra runs on.
 | `timedOutAfterMs` and `backgroundTaskId` in the `Bash` tool's result | [Bash][sdk-types] |
 | The `preview` of an option in the ask tool | [Option previews (TypeScript)][sdk-input] |
 | A page published on the person's account, and the question before it | [Create an artifact, When Claude Code asks before publishing][artifacts] |
-| `sendToClaude` and `canSendToClaude`, of a page's `comments` capability, its `db` capability, and the page tools `publish_files`, `declare_capabilities`, `get_artifact`, `read_comments`, `db_get` and `db_list` | no page; the description the page tools give of themselves |
+| `sendToClaude` and `canSendToClaude`, of a page's `comments` capability, its `db` capability, and the page tools `publish_files`, `declare_capabilities`, `get_artifact`, `read_comments`, `resolve_comment`, `db_get` and `db_list` | no page; the description the page tools give of themselves |
 | `Esc`, `/clear` and `/resume`, and Remote Control from the phone | [Keyboard shortcuts][interactive], [Manage context within a session, Resume a session][sessions], [Start a new session from your phone or browser][remote] |
 
 ## What orchestra must not do
