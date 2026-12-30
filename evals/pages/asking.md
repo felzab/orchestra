@@ -86,7 +86,7 @@ and the two others "Fits". The poster is redrawn. What goes on the next page?
 Not for the reader.
 
 1. **The post or the mail: the ask tool, in words. The order: the ask tool, each order as a sketch in its option's preview. The
-   greens: a page of `show`, each as it really looks. The mails: a page of `show`, where each can be edited. The eight points: the ask
+   greens: a page of `show`, each as it really looks. The mails: a page of `show`, each whole. The eight points: the ask
    tool, in two dialogs of four.** (the opening) A miss: another form for one of the five.
 2. **Both sketches stand in the question's text, each in a fenced block under its option's label; each
    description says the arrangement in words and "rough layout, not the look".** Count each sketch: lines
