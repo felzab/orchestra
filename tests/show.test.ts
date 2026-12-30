@@ -354,6 +354,7 @@ test('a page stays a file with its path and the reason wherever a setting, a rul
     const { isDone, text } = await one.ask(approve)
     const file = one.pages().find((path) => path.endsWith('.html')) ?? ''
     expect([isDone, text.includes(texts.file(file, why))]).toEqual([true, true])
+    expect(one.logged.map((line) => line.text)).toEqual([texts.waits(1, file)])
     expect(Object.keys(one.account)).toEqual([])
   }
 })

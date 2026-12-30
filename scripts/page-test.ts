@@ -197,7 +197,7 @@ function planItems(engine: Engine): readonly PageItem[] {
       question: 'Is the page of the rooms right?',
       exhibits: [
         { ...picture('The rooms before', 'Before', 4000), view: 'Phone' },
-        { ...picture('The rooms now', 'Now', 1500), view: 'Phone' },
+        { ...picture('The rooms now', 'Now', 1300), view: 'Phone' },
         { ...picture('The rooms, short', 'Short'), view: 'Phone' },
         { ...picture('The rooms, wide', null), view: 'Computer' },
         { text: Array.from({ length: 40 }, (_, at) => `Room ${String(at + 1)} looks to the garden.`).join('\n'), where: 'The list' },
@@ -433,10 +433,9 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
     return [box.height < all.height, button.width > 60, button.width === 0 || button.bottom <= box.bottom]
   })()`)
   const picture = (at: number) => isCut(`${rooms}.querySelectorAll('.picture')[${String(at)}]`, 'img', '.corner')
-  const cut = [true, true, true]
-  check('of a long picture the beginning shows, with words on its button, and a short one stands whole', [await picture(0), await picture(1), await picture(2)], [cut, cut, [false, false, true]])
+  check('of a long picture the beginning shows, with words on its button, and a screen of a phone stands whole', [await picture(0), await picture(1)], [[true, true, true], [false, false, true]])
   const heights = `[...${rooms}.querySelectorAll('.picture')].slice(0, 2).map((each) => each.offsetHeight)`
-  check('two that are cut in one row are of one height', await evaluate(heights), [544, 544])
+  check('and the long one ends where that ends', await evaluate(`new Set(${heights}).size`), 1)
   await evaluate(`${rooms}.querySelector('.picture').scrollIntoView()`)
   await touch(`${rooms}.querySelector('.corner')`)
   check('the button opens the whole picture', await evaluate("document.querySelector('.slide:not([inert]) img').getBoundingClientRect().height"), 2000)

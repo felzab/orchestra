@@ -121,7 +121,7 @@ export const publishTexts = {
       : 'the button on the page copies their answers, for them to paste into this conversation.'),
 
   file: (path: string, why: string): string =>
-    'Publish nothing yourself, and do not ask whether you may. Name the file in your reply by its whole path, ' +
+    'Publish nothing yourself, and do not ask whether you may. Name the file in the message that ends your turn by its whole path, ' +
     `${path}, and say why, unless you have said it before: ${why} The file's button copies the answers: ask ` +
     'them to paste these into this conversation.',
   never:
@@ -222,7 +222,7 @@ export const answersTexts = {
   /** Where the turn was stopped for a press whose own notice did not come. */
   fetch: 'The person sent answers from the page: call answers without any field, and then go on with the work.',
   /** What the person is shown where the notice of a press comes behind its answers. The app can put before it that a hook stopped a message. */
-  late: 'Your answers from the page had arrived before it, so nothing is missing.',
+  late: 'Claude has your answers from the page already, so nothing is missing.',
   settled: 'The page waits for no answers any more. What the person said of it in this conversation counts.',
 
   // Why nothing was recorded

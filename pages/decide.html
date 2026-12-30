@@ -152,7 +152,8 @@ html { scroll-padding-top: 0.75rem; }
 @media not print {
   .text.long > .more { display: flex; }
   .more[aria-expanded="true"] > .down { rotate: 180deg; }
-  .long:not(.whole) { max-height: 34rem; overflow: clip; }
+  /* A picture of one screen of a phone, 17rem wide, is up to 37.75rem high, and stays whole. */
+  .long:not(.whole) { max-height: var(--cut, 38rem); overflow: clip; }
   .text.long:not(.whole) { max-height: 21rem; }
   .long:not(.whole)::after { content: ""; position: absolute; inset: auto 0 0; height: 7rem; background: linear-gradient(transparent, var(--behind)); pointer-events: none; }
   .long:not(.whole) :is(.more, .corner) { position: absolute; z-index: 1; right: auto; bottom: 0.75rem; left: 50%; translate: -50%; white-space: nowrap; }
@@ -417,17 +418,19 @@ const isOpen = (question) => !isAnswered(question)
  */
 const nameOf = (question, what) => `${what}-${data.round}-${question.number}`
 
-/** Marks what is cut: a text or a picture that is higher by a third than what the style leaves of it, so that no button opens next to nothing. */
+/** Marks what is cut: a text or a picture that is well above the height which the style leaves of it, so that no button opens next to nothing. */
 const lengths = new ResizeObserver((entries) => {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
   for (const { target } of entries) {
     const row = target.closest('.pictures')
     if (row === null) target.parentElement.classList.toggle('long', target.offsetHeight > 28 * rem)
     else {
-      // Beside one that is cut each other one ends where that ends.
+      // Beside one that is cut no other one is higher, and beside a whole screen of a phone it ends where that ends.
       const heights = [...row.querySelectorAll('img')].map((img) => [img, img.offsetHeight])
       const isCut = heights.some(([, height]) => height > 45 * rem)
-      for (const [img, height] of heights) img.parentElement.classList.toggle('long', isCut && height > 34 * rem)
+      const screens = heights.map(([, height]) => height).filter((height) => height > 34 * rem && height <= 38 * rem)
+      row.style.setProperty('--cut', screens.length > 0 ? `${Math.max(...screens)}px` : '38rem')
+      for (const [img, height] of heights) img.parentElement.classList.toggle('long', isCut && height > 38 * rem)
     }
   }
 })

@@ -662,13 +662,6 @@ an open question of the ask tool did, by Claude Code itself (2.1.358). Used in: 
   began goes on to its end, and only a `consent` no longer counts.
 - **While a dialog is open,** of the ask tool or for a permission, the terminal hides the row with the button.
 - **`$.ui.log`** shows the signs of Markdown as they are.
-- **What the model writes between two calls** can reach the person as a short summary of it alone: in the desktop app a
-  link in such a text was gone, twice of two. It stands in the transcript as a block of thinking with `thinkingDisplay`
-  at `updates`. So `show` tells them the link by `$.ui.log`, which the app draws as a notice in the conversation, by its
-  own code (2.1.358 on Windows, app 20.3155).
-- **A prompt that a hook drops** begins no turn, a notice of Claude Code's too. The person reads the reason: alone in the
-  app's Code tab, and else behind "A hook stopped a message, so Claude didn't reply to it", by the app's own code. Seen in
-  a run on Windows with the stand-in (2.1.358). Used in: `mod/events/page-answers.ts`.
 
 Seen with 2.1.358 in a terminal in WSL, with the stand-in. Used in: `mod/events/button.ts`,
 `mod/ops/away.ts`, `mod/text/away.ts`.
@@ -715,6 +708,11 @@ phone. A text in front of a tool call can be missing from the conversation: only
 person whole for certain (2.1.352 and 2.1.358 on Windows; the editor extension was not tried). Used in:
 `guide/asking.md`.
 
+What stands in place of such a text can be a short summary of it: twice of two a link was gone from it in the desktop
+app. The transcript holds it as a block of thinking with `thinkingDisplay` at `updates` (2.1.358 on Windows). So `show`
+tells the person the link by `$.ui.log`, which the app draws as a notice in the conversation, by its own code (app
+20.3155). Used in: `mod/ops/show.ts`.
+
 ## Pages and pictures
 
 ### D36: Whether a session can publish a page
@@ -735,6 +733,11 @@ the tool off the list too, and `$.tool.check` tells the two apart: it rejects wh
   prompt of the origin `task-notification` with the type `artifact-auto-react`. It names the page's address and the
   thread and not the text, orders the model to answer in that thread, and says that a comment from the page's code is
   not to be taken as the user's own words.
+
+**A notice that a hook drops** begins no turn, and the person reads the hook's reason: behind "Prompt dropped by a hook:" in
+what Claude Code writes, alone in the app's Code tab, and elsewhere in the app behind "A hook stopped a message, so Claude
+didn't reply to it:". The first was seen in a run with the stand-in (2.1.358 on Windows), and the app's two stand in its
+own code (app 20.3155).
 
 One press can reach several conversations, once as a message and once as a notice: the one that is open beside the page
 in the app, and each terminal that published the page. The two name one page by different addresses,
