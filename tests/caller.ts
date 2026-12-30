@@ -26,6 +26,7 @@ export const lookRecord = (change: Partial<Look> = {}): Look => ({
 export const checkRecord = (change: Partial<Check> = {}): Check => ({
   agentId: 'a1',
   errand: 'all',
+  olderFrom: null,
   inPlaceOf: null,
   share: null,
   startedIn: me,

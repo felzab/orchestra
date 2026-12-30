@@ -1,7 +1,7 @@
 // What of a work is still to be checked: by its size, its level, and who looked at which commit since the last wish.
 import { expect, test } from 'claude-code/testing'
 import type { Changes } from '../mod/core/changed-lines.ts'
-import { type Due, dueOf } from '../mod/core/check.ts'
+import { type Due, dueOf, spanOfCheck } from '../mod/core/check.ts'
 import type { Check, Work } from '../mod/core/work.ts'
 import { checkRecord, lookRecord, workRecord } from './caller.ts'
 
@@ -126,4 +126,8 @@ test('a check of more than 5,000 lines wants one more beside it, and two at `tho
   // One that looked for the check before this part says nothing of it.
   expect(due({ checks: [first, harm, check('y', 'all', [[5, 'd']])] }, 0, 5001)).toEqual(beside('own'))
   expect(due({ checks: [twice, harm, check('y', 'all', [[5, 'd']])] }, 0, 5001)).toEqual(beside('own'))
+  // One whose order named an older state looked at all since that, until a later check has its own.
+  const older = { ...first, olderFrom: 'z' }
+  const from = (checks: readonly Check[]) => spanOfCheck(workRecord({ from: 'a', wishAt: at(0), checks }))?.from
+  expect([from([older]), from([older, check('y', 'all', [[5, 'd']])])]).toEqual(['z', 'b'])
 })

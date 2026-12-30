@@ -79,7 +79,8 @@ export const workTexts = {
       'One of about 6,400 to 28,700 changed lines took 47 to 467 minutes' +
       (weeks === undefined
         ? '. Say nothing of their week, since nobody can tell how much their plan holds.'
-        : ` and about ${share(0.55)} to ${share(6.4)} % of a week on their plan, and a small one takes less than 1 %. Say that it is a rough guess.`)
+        : ` and about ${share(0.55)} to ${share(6.4)} % of a week on their plan, and a small one takes less than 1 %. Say that it is a rough guess.`) +
+      ' Where nothing is to be asked, say so of a large work in one sentence before you build.'
     )
   },
   leftOfWeek: (share: number, stop: number): string =>

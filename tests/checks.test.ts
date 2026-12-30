@@ -1,7 +1,7 @@
 // What is written down of an agent that checks, as Claude Code tells of it.
 import type { AgentReportInput, AgentSpawnInput, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { errandLines, placeLine } from '../mod/core/check.ts'
+import { errandLines, olderLine, placeLine } from '../mod/core/check.ts'
 import type { Check, Look, Work } from '../mod/core/work.ts'
 import { refuseCall, sendAgent, takeReport } from '../mod/events/checks.ts'
 import { answerIsolate } from '../mod/events/isolate.ts'
@@ -290,7 +290,7 @@ test('a check without a copy of the project gets the right call, and one with no
   expect(await refusal({ ...given, prompt: order })).toBe(checkTexts.nothingToCheck)
   expect(await refusal({ ...given, prompt: `${order}\n${line}` })).toBe(null)
   await sendAgent($, { ...spawned, prompt: `${order}\n${line}` }, started)
-  expect(record().checks[0]).toMatchObject({ errand: 'all', inPlaceOf: null })
+  expect(record().checks[0]).toMatchObject({ errand: 'all', olderFrom: from, inPlaceOf: null })
   expect(await refuseCall(makeCaller({ work: {} }).$, given as unknown as ToolCallInput)).toBe(null)
 })
 
@@ -340,6 +340,13 @@ test('above 5,000 lines the first check waits once for somebody who reads how th
   }
   expect([await read(3, 'completed', 100), await read(4, 'failed', 100), await read(5, 'completed', 5001)]).toEqual([true, false, false])
   expect(await built(5001, { wishAt: wishAt(6), kind: 'question' }).call()).toBe(null)
+  // What stood there before the work began counts once it is to be checked too.
+  const behind = built(5001, { wishAt: wishAt(9) })
+  behind.add('wish', 100)
+  const head = behind.made.commitOf('shop~1')
+  behind.files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...behind.record(), from: head }))
+  const older = olderLine(behind.made.commitOf('main') ?? '')
+  expect([await behind.call(), (await behind.call(`${behind.order}\n${older}`))?.includes(behind.order.split('\n').at(-1) ?? '')]).toEqual([null, true])
   // A correction of what a check found is no first check.
   const seen = built(5001, { wishAt: wishAt(7) })
   const looks = [lookRecord({ askedAt: wishAt(8), commit: seen.made.commitOf('main') })]
@@ -508,7 +515,7 @@ test('what an answer names as not opened, or does not say, is told to Claude and
     const { told: said, first } = await told(...given)
     return said.length === 0 && first.isDone
   }
-  for (const line of ['Not opened: none.', '"Not opened: none"', '`Not opened: none`', '> ## Not opened: "none".', 'Not opened: `none`', 'Not opened: nothing', 'Not opened: `.git` (a file of Git)']) {
+  for (const line of ['Not opened: none.', '"Not opened: none"', '`Not opened: none`', '> ## Not opened: "none".', 'Not opened: `none`', 'Not opened: nothing', 'Not opened: `.git` (a file of Git)', 'Not opened: none (b.lock read as its changes)']) {
     expect([line, await isQuiet([`One fault.\n\n${line}`])]).toEqual([line, true])
   }
   expect(await isQuiet(['It loses money.'], `\n${errandLines.harm} the till loses money.`)).toBe(true)

@@ -8,6 +8,8 @@ export interface Check {
   readonly agentId: string
   /** `all` of it, one `harm` alone, or how it is `made`, which counts as no look at the work. */
   readonly errand: 'all' | 'harm' | 'made'
+  /** The commit since which its order has it check what stood there before the work began too, or `null`. */
+  readonly olderFrom: string | null
   /** The agent whose place this one took, whose next look is this one's first, or `null`. */
   readonly inPlaceOf: string | null
   /** Of a review what stood behind the order, the share that this one was to read, and `null` where something is built. */

@@ -28,6 +28,10 @@ const linesForOwnHarm = 20_000
 export const errandLines = { made: 'How is it made?', harm: 'Make this happen:' } as const
 /** What the line opens with that has it take somebody's place. */
 export const placeLine = (agentId: string): string => `This check takes the place of ${agentId}.`
+/** The line that has it check commits too which stood there before the work began. */
+export const olderLine = (commit: string): string => `Nobody has checked the state before either: read all since commit ${commit}.`
+/** The commit in that line, or `null` without one. */
+export const olderIn = (prompt: string): string | null => new RegExp(olderLine('([0-9a-f]+)')).exec(prompt)?.[1] ?? null
 
 /** What the last line of every answer opens with, but that of who was sent for one harm alone. */
 export const notOpenedLine = 'Not opened:'
@@ -35,9 +39,10 @@ export const notOpenedLine = 'Not opened:'
 /** The files behind that line, an empty text where the answer has no such line, or `null` for none. */
 function notOpenedIn(answer: string): string | null {
   // The page shows the line between quotation marks, and an agent may keep them or make a heading of it. A `.git` in its copy
-  // is Git's own, with nothing of the project's in it.
+  // is Git's own, with nothing of the project's in it. A remark behind "none", such as that a file was read as its changes, leaves
+  // it at none, unless it takes something out.
   const said = [...answer.matchAll(new RegExp(`^[ \\t*_>#"'\`-]*${notOpenedLine}[ \\t*_]*(.*?)[\\s*_.]*$`, 'gim'))].at(-1)?.[1] ?? ''
-  return /^["'`]*(?:none|nothing|\.git["'`]*(?: \([^)]*\))?)["'`.]*$/i.test(said) ? null : said
+  return /^["'`]*(?:none|nothing|\.git)["'`]*(?: \((?![^)]*\b(?:but|except|only)\b)[^)]*\))?["'`.]*$/i.test(said) ? null : said
 }
 
 /**
@@ -85,6 +90,7 @@ export type Due =
 /** An answered look at all of the work. */
 interface Seen extends Look {
   readonly agentId: string
+  readonly olderFrom: string | null
   /** Whether that agent, or the one whose place it took, had looked before. */
   readonly isAgain: boolean
 }
@@ -116,8 +122,8 @@ function firstOf(agentId: string, checks: readonly Check[]): Check | undefined {
 export const wholeLooks = ({ checks }: Pick<Work, 'checks'>): readonly Seen[] =>
   checks
     .filter(({ errand }) => errand === 'all')
-    .flatMap(({ agentId, inPlaceOf, looks }) =>
-      looks.map((look, index) => ({ ...look, agentId, isAgain: index > 0 || inPlaceOf !== null })),
+    .flatMap(({ agentId, olderFrom, inPlaceOf, looks }) =>
+      looks.map((look, index) => ({ ...look, agentId, olderFrom, isAgain: index > 0 || inPlaceOf !== null })),
     )
     .filter(isAnswered)
     .toSorted((one, other) => one.askedAt.localeCompare(other.askedAt))
@@ -132,12 +138,15 @@ export const uncheckedFrom = (work: Work): string | null => {
   return last === undefined ? work.from : last.commit
 }
 
-/** The commit since which nobody was sent to read how the work is made, for a work whose last wish nobody has looked at. */
-export function unreadFrom(work: Work): string | null {
+/**
+ * The commit since which nobody was sent to read how the work is made, for a work whose last wish nobody has looked at. `start` is
+ * the state before all that is to be checked.
+ */
+export function unreadFrom(work: Work, start: string | null): string | null {
   const before = wholeLooks(work).at(-1)?.askedAt ?? ''
   const readers = work.checks.filter(({ errand }) => errand === 'made').flatMap(({ looks }) => looks)
   const isRead = ({ askedAt, status }: Look): boolean => askedAt > before && status !== 'failed' && status !== 'stopped'
-  return readers.findLast(isRead)?.commit ?? work.from
+  return readers.findLast(isRead)?.commit ?? start
 }
 
 /** What the last fresh check had to look at. */
@@ -151,10 +160,11 @@ interface Span {
 
 export function spanOfCheck(work: Work): Span | null {
   const looks = looksAtWish(work)
-  const to = looks.findLast(({ isAgain }) => !isAgain)?.commit ?? null
+  const fresh = looks.findLast(({ isAgain }) => !isAgain)
+  const to = fresh?.commit ?? null
   // Several who go out at once look at the same commit and are one check.
   const before = looks.slice(0, looks.findIndex(({ commit }) => commit === to)).at(-1)
-  const from = before?.commit ?? work.from
+  const from = before?.commit ?? fresh?.olderFrom ?? work.from
   return to === null || from === null ? null : { from, to, after: before?.askedAt ?? '' }
 }
 

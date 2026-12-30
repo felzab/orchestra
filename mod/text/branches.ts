@@ -1,4 +1,5 @@
 // The Git commands of a work, exact for its folder. Claude runs them; the program only looks.
+import { olderLine } from '../core/check.ts'
 import { counted } from './words.ts'
 
 /** Without the option git writes over a file of the person's that it ignores, and says nothing: git-switch, "--no-overwrite-ignore". */
@@ -20,7 +21,7 @@ export const branchTexts = {
   /** Of a new work whose branch begins with commits that are not merged. `before` is the commit at which those begin. */
   beginsBehind: (main: string, before: string): string =>
     `The work begins with commits that "${main}" lacks, and its check looks only at what follows them. Where nobody has checked those yet, put this line behind the prompt of the check: ` +
-    `"Nobody has checked the state before either: read all since commit ${before}."`,
+    `"${olderLine(before)}"`,
   /** In a linked worktree, or on a branch that is the work's already. */
   staysOn: (branch: string): string => `Work on the Git branch "${branch}", which this folder stands on, and make no other.`,
   buildsOn: (branch: string, isHere: boolean, main: string): string =>

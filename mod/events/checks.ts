@@ -2,7 +2,7 @@
 // down here, so that no word of the conversation's own says that somebody looked.
 import type { AgentReportInput, AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput } from 'claude-code'
 import { branchOf } from '../core/agent-tree.ts'
-import { errandLines, leftBehind, linesOfLargeCheck, looksAtWish, placeLine, uncheckedFrom, unreadFrom } from '../core/check.ts'
+import { errandLines, leftBehind, linesOfLargeCheck, looksAtWish, olderIn, placeLine, uncheckedFrom, unreadFrom } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import { changeLastLooks, type Check, type Look, messageFile, reportFile, type Work } from '../core/work.ts'
 import { findAgent } from '../io/agents.ts'
@@ -46,10 +46,11 @@ async function holdUnread($: EngineInterface, work: Work, prompt: string): Promi
   const { errand } = errandIn(prompt, work.checks)
   const key = [work.name, work.wishAt, errand].join(' ')
   if (work.kind !== 'build' || errand === 'made' || looksAtWish(work).length > 0 || held.has(key)) return null
-  const unread = await countChanges($, work.folder, unreadFrom(work), 'HEAD')
+  const start = olderIn(prompt) ?? work.from
+  const unread = await countChanges($, work.folder, unreadFrom(work, start), 'HEAD')
   if (unread === null || unread.lines <= linesOfLargeCheck) return null
   held.add(key)
-  return checkTexts.unread(await callToCheck($, work, work.from, [errandLines.made]))
+  return checkTexts.unread(await callToCheck($, work, start, [errandLines.made]))
 }
 
 /**
@@ -147,11 +148,11 @@ async function startCheck(
 }
 
 /** What the lines behind the order of a new agent send it out for. */
-function errandIn(prompt: string, checks: readonly Check[]): Pick<Check, 'errand' | 'inPlaceOf'> {
+function errandIn(prompt: string, checks: readonly Check[]): Pick<Check, 'errand' | 'olderFrom' | 'inPlaceOf'> {
   const lines = prompt.split('\n')
   const holds = (opening: string): boolean => lines.some((line) => line.startsWith(opening))
   const errand = holds(errandLines.made) ? 'made' : holds(errandLines.harm) ? 'harm' : 'all'
-  return { errand, inPlaceOf: checks.find(({ agentId }) => holds(placeLine(agentId)))?.agentId ?? null }
+  return { errand, olderFrom: olderIn(prompt), inPlaceOf: checks.find(({ agentId }) => holds(placeLine(agentId)))?.agentId ?? null }
 }
 
 /** So Claude Code opens its own note in auto mode where an agent ended without handing its report over. */
