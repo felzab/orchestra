@@ -87,8 +87,10 @@ textarea {
 textarea::placeholder { color: var(--quiet); opacity: 1; }
 textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 
-/* A card. Its strip stays at the top edge while the card is read. */
-.item { border-radius: 0.75rem; background: var(--card); }
+/* A card. Its strip stays at the top edge while the card is read, so what takes the focus, and the line written in, are
+   scrolled to clear of it. The card itself goes up to the edge. */
+html { scroll-padding-top: calc(var(--strip) + 0.75rem); }
+.item { border-radius: 0.75rem; background: var(--card); scroll-margin-top: calc(-0.75rem - var(--strip)); }
 .item + .item { margin-top: 1rem; }
 .strip { position: sticky; top: 0; z-index: 1; background: var(--ground); }
 .head { display: flex; align-items: center; gap: 0.75rem; height: var(--strip); padding-inline: var(--side); border-radius: 0.75rem 0.75rem 0 0; background: var(--fill); }
@@ -96,8 +98,6 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 .state { display: flex; flex: none; }
 .figure { display: flex; align-items: center; gap: 0.5rem; }
 .body { padding: 1.25rem var(--side) var(--side); }
-/* What takes the focus is scrolled to clear of the strip. */
-.body :is(a, button, input, textarea) { scroll-margin-top: calc(var(--strip) + 0.75rem); }
 .ask > * + *, .shown > * + *, .box + .group { margin-top: 1.25rem; }
 .ask > :is(.about, .others, .add) { margin-top: 0.5rem; }
 /* The parts stand in the same order on every card, a line above each: what is asked, the pictures, what is recommended, and
@@ -179,7 +179,7 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 /* The note decides nothing, so its button has no fill. */
 .add { display: flex; align-items: center; gap: 0.5rem; margin-bottom: -0.5rem; padding-inline: 0; background: none; }
 /* The button that takes a note back stands close above its field, and in view with it. */
-.add:not([hidden]) ~ textarea { margin-top: 0.75rem; scroll-margin-top: calc(var(--strip) + 3.25rem); }
+.add:not([hidden]) ~ textarea { margin-top: 0.75rem; scroll-margin-top: 2.5rem; }
 
 /* The bar stands clear of a phone's round lower corners. What it says after a tap stands above its buttons. */
 .bar { position: sticky; bottom: 0; z-index: 2; padding: 0.5rem 1.5rem 1rem; background: var(--ground); }
@@ -281,7 +281,7 @@ dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 
   .side .give { flex-direction: column; }
   .next > .down { position: absolute; right: 0.875rem; }
   main { width: 100%; max-width: 68rem; padding: 1.5rem 2rem; }
-  .item { scroll-margin-top: 1.5rem; }
+  .item { scroll-margin-top: calc(0.75rem - var(--strip)); }
   .item + .item { margin-top: 1.5rem; }
   .body { padding-block: 1.5rem; }
   :is(.question, .about, .reason > *, .answer > *) { max-width: 46rem; }

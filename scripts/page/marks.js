@@ -83,13 +83,19 @@ async function marks(check, data) {
     write(field, changeWord(field.value))
   }
   check('each control takes the focus, shows it and is 44 pixels high and wide', faults, [])
-  const hidden = cards.toReversed().flatMap((card) =>
-    every('button, input, textarea, a', card).toReversed().filter((control) => {
+  const hidden = cards.flatMap((card) =>
+    every('button, input, textarea, a', card).filter((control) => {
       if (!control.checkVisibility()) return false
+      const whole = control.closest('.answer') ?? control
+      document.activeElement.blur()
+      scrollBy(0, boxOf(whole).top)
       control.focus()
-      return boxOf(control.closest('.answer') ?? control).top < boxOf(card.querySelector('.strip')).bottom - 1
+      // Of a field the browser brings the line that is written in into view: the last one, 12 pixels from the field's edge.
+      const { top, bottom } = boxOf(whole)
+      const seen = !control.matches('textarea') ? top : control.value ? bottom - 36 : top + 12
+      return seen < boxOf(card.querySelector('.strip')).bottom - 1
     }))
-  check('whoever goes back through them with the keys finds none below the strip of its card', hidden.map((control) => control.outerHTML), [])
+  check('none that takes the focus at the top edge stays below the strip of its card', hidden.map((control) => control.outerHTML), [])
   check('a note opens by its button, with "None of these" or with "Change", which opens the draft in a field too', seeMarks(), expectMarks(data, plan))
   check('each question tells that it is answered', cards.filter((card) => stateOf(card) !== 'answered').length, 0)
   const { next, button } = foot()
