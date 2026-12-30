@@ -165,7 +165,8 @@ export const register: Register = (on) => {
     const place = placeOf(e, next)
     await guard($, place, next.signal, () => noteWorking($))
     const done = await next(e)
-    if (e.agentId !== undefined || done.deny !== undefined) return done
+    // What came goes to Claude alone: with a call of a mod's own, such as the one that reads the page, it would be lost.
+    if (e.agentId !== undefined || next.origin.plugin !== 'engine' || done.deny !== undefined) return done
     const answers = await guard($, place, next.signal, () => bringAnswers($))
     return answers === null ? done : { ...done, context: [...(done.context ?? []), answers] }
   }).catch(noted)

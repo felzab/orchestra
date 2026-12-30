@@ -223,13 +223,17 @@ test('it looks again after 30 seconds, also while they are away, and a draft, a 
   expect([await file.look(), file.used]).toEqual([nothing, []])
 })
 
-test('what came goes with the result of a call of Bash, and not of one of an agent', { timeoutMs: loadLimit }, async ($, on) => {
-  const one = await desk()
+test('what came goes with the result of a call of Bash, and not of one of an agent or of the program', { timeoutMs: loadLimit }, async ($, on) => {
+  const one = await desk({ work: { awaySince: at, told: ['alone'] } })
   one.press('1 B\n2 as recommended')
   answerFrom(one, on)
-  on('tool.call', () => ({ result: 'done' }))
+  on('tool.call', (_$, e) => (one.used.push(e.tool), { result: 'done' }))
   on('tool.check', () => ({ decision: 'allow' }))
   on('mcp.call', async (_$, e) => ({ value: await one.$.mcp.call(e.server, e.tool, e.args) }))
+  on('turn.complete', () => ({ text: 'done' }))
+  // The program's own calls raise the event too, and what went with one of them would reach nobody.
+  await $.turn.complete({ answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  expect(one.used).toEqual(['PushNotification'])
   expect(await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'a1' })).toEqual({ result: 'done' })
   const context = [expect.stringContaining(texts.endingWithin)]
   expect(await $.tool.call({ tool: 'Bash', command: 'ls' })).toEqual({ result: 'done', context })

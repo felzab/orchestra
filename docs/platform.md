@@ -757,6 +757,8 @@ sent, and the answers stand in [the page's database](#the-database-of-a-page). U
   first text of the answer is JSON, `{"exists":false}` where there is no document. The documents stand in a second text,
   one JSON object to a line between two lines with a tag, and a line of `db_list` holds `id`, `data`, `updatedAt` and
   `version`. 110 KB in one document came whole. No reading call waits for a change.
+  Such a call raises `tool.call` too, in every hook but the calling one, with the mod's name in `next.origin.plugin`; for
+  Claude's own calls that is `engine`. What a hook puts into `context` there reaches nobody (2.1.358 on Windows).
 - **On the page** `onSnapshot` first gives what the browser's own copy holds, with `metadata.fromCache` true, and then
   what the server holds. The page's own `set` replaces a document without naming its version.
 - **What a mod's call asks.** `$.tool.check` answers `ask` without a rule in the modes default and accept-edits, and
