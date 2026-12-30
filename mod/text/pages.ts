@@ -6,7 +6,7 @@ import { asOneLine } from '../core/one-line.ts'
 export const fixedWords = {
   send: 'Send',
   copy: 'Copy answers',
-  rest: 'Where you tap nothing, the recommendation counts.',
+  rest: 'Where you tap nothing and write nothing, the recommendation counts.',
   background: 'Background',
   problem: 'The problem',
   example: 'Example',
@@ -27,6 +27,10 @@ export const fixedWords = {
   sending: 'Sending',
   sent: 'Sent',
   gone: 'Your answers have gone to Claude, and you can close this page.',
+  /** Of those they left open. */
+  goneSome: 'Your answers have gone to Claude, {n} of them as recommended, and you can close this page.',
+  /** Where no conversation can be reached from the page. */
+  kept: 'Your answers are sent, but Claude does not hear of it from here: tell it in the conversation that you sent them.',
   copied: 'Nothing is lost. Your answers are copied and not sent yet: paste them into the conversation. Copy them again if you change one.',
   copyByHand: 'Nothing is lost, and nothing is sent yet: copy the text below and paste it into the conversation.',
   open: 'Open',
@@ -80,6 +84,10 @@ export const showTexts = {
   /** `why` is a clause of `pictureTexts`. */
   picture: (place: string, why: string): string => `"${place}.file": ${why}`,
   built: (page: string, round: number): string => `Round ${String(round)} of the page "${page}" is built.`,
+  /** What the person had marked goes on into a new round only where that asks it in the same words. */
+  left: (questions: readonly string[]): string =>
+    `On the round before they had marked or written at ${questions.map((one) => JSON.stringify(one)).join(', ')} and not sent it. ` +
+    'This round does not ask that in the same words, so it is not on the page any more: name it in your reply, for them to answer it again.',
 }
 
 /** The question whether a page may go onto the person's Claude account, and what is said of one that did or stayed a file. */
@@ -157,11 +165,15 @@ export const answersTexts = {
   oneAlone: 'give "block" or "inConversation", and not both',
   noBlock: '"block" holds no answers from a page: their first line reads "orchestra answers <page> round <round>"',
 
-  opening: (page: string, round: number, path: string): string =>
-    `The person's answers to page ${page}, round ${String(round)}. All of them are recorded, word for word, in ${path}: write them down nowhere else.`,
-  openingAgain: (page: string, round: number, path: string): string =>
-    `The person sent page ${page}, round ${String(round)}, once more. What they changed is recorded in ${path}: write it ` +
-    'down nowhere else. Their other answers stand.',
+  // `isWhole` is whether each of them is recorded, and none stands below as asked anew since.
+  opening: (page: string, round: number, path: string, isWhole: boolean): string =>
+    `The person's answers to page ${page}, round ${String(round)}. ` +
+    (isWhole
+      ? `All of them are recorded, word for word, in ${path}: write them down nowhere else.`
+      : `They are recorded, word for word, in ${path}, but for each whose line says that it is not.`),
+  openingAgain: (page: string, round: number, path: string, isWhole: boolean): string =>
+    `The person sent page ${page}, round ${String(round)}, once more. What they changed is recorded in ${path}` +
+    `${isWhole ? ': write it down nowhere else' : ', but for each whose line says that it is not'}. Their other answers stand.`,
   // One line for each item, in the page's order. `said` is one of the clauses below.
   item: (number: number, question: string, said: string, note: string | null, isMasked: boolean): string =>
     `${String(number)}. ${JSON.stringify(question)}: ${said}.` +
@@ -169,13 +181,21 @@ export const answersTexts = {
     (isMasked ? ' Part of this looked like a secret and was not kept.' : ''),
   answered: (answer: string, isMarked: boolean): string => `${JSON.stringify(answer)}, ${isMarked ? 'marked' : 'left as recommended'}`,
   open: 'not decided, so the question stays open',
+  /** Of a note alone beside a recommendation, which can be a yes to it, a change of it or a question back. */
+  openBeside: (recommended: string): string =>
+    `they tapped nothing and wrote the note, so judge by it whether ${JSON.stringify(recommended)}, which was recommended, holds, ` +
+    'and ask only where it leaves that open',
   /** The same as it stands in the file of what the person said, or `null` where they said nothing of it. */
-  recorded: (decision: Decision | null, note: string | null): string | null => {
-    if (decision === null) return note === null ? null : `Not decided. Note: ${note}`
+  recorded: (decision: Decision | null, recommended: string | null, note: string | null): string | null => {
+    if (decision === null) {
+      if (note === null) return null
+      return `${recommended === null ? 'Not decided' : `Nothing tapped, and ${recommended} was recommended`}. Note: ${note}`
+    }
     const answer = decision.isMarked ? decision.answer : `${decision.answer} (left as recommended)`
     return note === null ? answer : `${answer}\nNote: ${note}`
   },
-  anew: (later: number): string => `not recorded, since round ${String(later)} asks it anew`,
+  /** `said` is one of the clauses above. */
+  anew: (said: string, later: number): string => `${said}, but not recorded, since round ${String(later)} asks it anew`,
   unmarked: 'What they left as recommended is answered too, unless they said something else of it in this conversation.',
   builtAfter: (later: number): string =>
     `Round ${String(later)} was built since, so look whether something there rests on an earlier answer.`,
@@ -186,6 +206,8 @@ export const answersTexts = {
   endingWithin:
     'They came while you work. Finish the step under way, then do first what they change or stop, and go on with the work. ' +
     leavePage,
+  /** Where they came before a further round that Claude wanted to show. */
+  endingUnbuilt: `No page was built, since these answers came before it. Go by them, and call show again with what is still to be asked. ${leavePage}`,
   endingOver: `Reply here from this. The work has ended: what these answers ask for beyond it is a later wish of it. ${leavePage}`,
   again: (page: string, round: number): string =>
     `What the person sent of page ${page}, round ${String(round)}, is recorded already, so there is nothing to do. ${leavePage}`,
@@ -202,11 +224,14 @@ export const answersTexts = {
   faulty: (faults: readonly string[]): string =>
     'Nothing was recorded, since these answers do not fit what the page asked. The person can give them again from the page.\n' +
     faults.map((fault) => `- ${fault}`).join('\n'),
-  /** `call` is what Claude can do in the program's place, and `why` one of the four below. */
-  unread: (why: string, call: { readonly tool: string; readonly input: object }): string =>
-    `Nothing is recorded yet. The person's answers are kept on their page, and orchestra could not read them there: ${why} Call ` +
-    `${call.tool} with ${JSON.stringify(call.input)}. What it reads has a text under "block": then call answers with that text, ` +
-    `unchanged, in its field "block". Where that fails too, tell the person that nothing is lost, and ask for their answers here. ${leavePage}`,
+  /** `call` is what Claude can do in the program's place, `null` where it can as little, and `why` one of the four below. */
+  unread: (why: string, call: { readonly tool: string; readonly input: object } | null): string =>
+    `Nothing is recorded yet. The person's answers are kept on their page, and orchestra could not read them there: ${why} ` +
+    (call === null
+      ? 'Tell'
+      : `Call ${call.tool} with ${JSON.stringify(call.input)}. What it reads has a text under "block": then call answers with that ` +
+        'text, unchanged, in its field "block". Where that fails too, tell') +
+    ` the person that nothing is lost, and ask for their answers here. ${leavePage}`,
   missing: "this conversation has none of Claude Code's page tools.",
   deny: "a permission rule of the person's keeps Claude from reading them.",
   ask: 'a permission rule of theirs wants them to be asked first.',

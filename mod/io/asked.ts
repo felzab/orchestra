@@ -22,8 +22,12 @@ export interface Round {
   /** The page on this computer. */
   readonly file: string
   readonly items: readonly AskedItem[]
+  /** Of each item in its order the digest of its `wordsOf`, by which a later round knows the same question. */
+  readonly digests: readonly string[]
   /** What the person sent, by the number of each item, or `null` before that. */
   readonly answers: Readonly<Record<string, Given>> | null
+  /** When something they sent was taken in last, or `null` before that. */
+  readonly takenAt: string | null
   /** Whether they answered it in the conversation instead. */
   readonly isSettled: boolean
 }
@@ -65,7 +69,7 @@ export async function changePage(
 
 export interface WaitingPage {
   readonly title: string
-  /** How many of its questions have no answer yet. */
+  /** How many of its questions have neither an answer nor a note yet. */
   readonly count: number
   /** Where they open it: its address, or the path of its file. */
   readonly at: string
@@ -73,12 +77,13 @@ export interface WaitingPage {
 
 /**
  * The page of a work, by its name, where a question on it waits for the person, or `null`. One that they left open as they
- * answered the others waits too. A record that cannot be read is named to the person and hides nothing else.
+ * answered the others waits too, and one with a note alone waits for Claude. A record that cannot be read is named to the person and hides nothing else.
  */
 export async function findWaitingPage($: EngineInterface, work: string): Promise<WaitingPage | null> {
   const page = await orFault($, { event: 'pages' }, () => findPage($, work))
   const last = page?.rounds.at(-1)
   if (page === null || last === undefined || last.isSettled) return null
-  const count = last.items.filter((item) => decisionOn(item, last.answers?.[item.number]) === null).length
+  const given = (item: AskedItem): Given | undefined => last.answers?.[item.number]
+  const count = last.items.filter((item) => decisionOn(item, given(item)) === null && (given(item)?.note ?? null) === null).length
   return count === 0 ? null : { title: last.title, count, at: page.link ?? last.file }
 }

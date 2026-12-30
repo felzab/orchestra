@@ -2,12 +2,10 @@
 // there is read back. `$.mcp.call` hands over a file by its path, as a call of Claude's does, but no permission rule holds it
 // back (docs/platform.md, D44), so whoever publishes or reads asks `ruleOn` first.
 import type { EngineInterface } from 'claude-code'
-import { publishTool } from '../core/names.ts'
+import { pageServer, pageTool } from '../core/names.ts'
 import type { JsonObject } from '../core/types.ts'
 
-const server = 'claude-artifacts'
 type Tool = 'publish_files' | 'declare_capabilities' | 'get_artifact' | 'read_comments' | 'db_get' | 'db_list'
-const nameOf = (tool: Tool): string => publishTool.replace('publish_files', tool)
 
 /** What a page tool says of a page. */
 export interface Published {
@@ -25,7 +23,7 @@ type Answered<T> = { readonly kind: 'answered'; readonly value: T } | { readonly
 
 /** What the person set for these page tools: `missing` where the session has none, and `ask` where a rule of theirs says so. */
 export async function ruleOn($: EngineInterface, ...tools: readonly Tool[]): Promise<'missing' | 'deny' | 'ask' | 'none'> {
-  const verdicts = await Promise.all(tools.map((tool) => $.tool.check({ tool: nameOf(tool), input: {} }))).catch(() => null)
+  const verdicts = await Promise.all(tools.map((tool) => $.tool.check({ tool: pageTool(tool), input: {} }))).catch(() => null)
   if (verdicts === null) return 'missing'
   if (verdicts.some(({ decision }) => decision === 'deny')) return 'deny'
   // An ask that names no rule is the mode's own, and what the person set for pages answers it.
@@ -79,7 +77,7 @@ const liveOf = ({ slug, version, read, title }: Published) => ({
 
 /** The call that reads what the button of a round sent, for Claude where the program itself cannot. */
 export const sentCall = (link: string, round: number) => ({
-  tool: nameOf('db_get'),
+  tool: pageTool('db_get'),
   input: { slug: link, path: `sent/${String(round)}` },
 })
 
@@ -97,10 +95,21 @@ export async function readSent(
     : { kind: 'failed', why: text }
 }
 
-/** How many questions of a round they marked or wrote at after `at`, which counts for nothing until the button is pressed. */
-export async function countUnsent($: EngineInterface, link: string, round: number, at: number): Promise<number> {
+/** What stands on the page at a question, which counts for nothing until the button is pressed. */
+export interface Draft {
+  readonly number: number
+  readonly changedAt: number
+  /** Whether an answer or a note stands there, or was taken back since. */
+  readonly isMarked: boolean
+}
+
+/** What the person marked and wrote on a round, a draft for each question they were at. */
+export async function readDrafts($: EngineInterface, link: string, round: number): Promise<readonly Draft[]> {
   const { documents } = await use($, 'db_list', { slug: link, collection: `draft-${String(round)}` })
-  return documents.filter(({ data }) => (data as { readonly changedAt: number }).changedAt > at).length
+  return documents.map(({ id, data }) => {
+    const { pick, note, isClosed, changedAt } = data as { pick: string | null; note: string; isClosed: boolean; changedAt: number }
+    return { number: Number(id), changedAt, isMarked: pick !== null || (note.trim() !== '' && !isClosed) }
+  })
 }
 
 /** The first words of the comment that began this thread of the page at this link, or `null` where it cannot be read. */
@@ -117,7 +126,7 @@ export async function readFirstComment($: EngineInterface, link: string, thread:
  */
 async function use($: EngineInterface, tool: Tool, input: JsonObject) {
   const { content, isError } = await $.mcp
-    .call(server, tool, input)
+    .call(pageServer, tool, input)
     .catch((error: unknown) => ({ content: [{ type: 'text', text: String(error) }], isError: true }))
   const text = content[0]?.text ?? ''
   const documents = isError ? [] : (content[1]?.text ?? '').split('\n').filter((line) => line.startsWith('{')).map(objectIn)

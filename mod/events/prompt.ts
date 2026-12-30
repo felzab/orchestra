@@ -1,6 +1,6 @@
 // A prompt as it is sent, before Claude reads it.
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
-import { holdsAnswers } from '../core/block.ts'
+import { findBlock } from '../core/block.ts'
 import { orFault } from '../io/fault.ts'
 import { liftHold } from '../io/usage.ts'
 import { noteWords } from './answers.ts'
@@ -17,7 +17,7 @@ import { beginTurn } from './session.ts'
 export async function takePrompt($: EngineInterface, e: PromptSubmitInput): Promise<PromptSubmitInput> {
   const place = { event: 'prompt.submit' }
   await orFault($, place, () => beginTurn($))
-  if (!holdsAnswers(e.text)) await orFault($, place, () => noteWords($, e))
+  if (findBlock(e.text) === null) await orFault($, place, () => noteWords($, e))
   const text = await orFault($, place, () => takePageAnswers($, e))
   const isFromPerson = e.origin.kind === 'composer' || e.origin.kind === 'bridge'
   if (isFromPerson) {

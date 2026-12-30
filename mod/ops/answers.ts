@@ -2,11 +2,11 @@
 // puts them. The handler of a prompt calls `takeAnswers` by itself, and Claude calls the tool where no message came.
 import type { EngineInterface } from 'claude-code'
 import type { Said } from '../../types/index.d.ts'
-import { type AskedItem, type Block, decisionOn, findBlock, type Given, judgeBlock } from '../core/block.ts'
+import { type AskedItem, type Block, decisionOn, findBlock, type Given, judgeBlock, recommendedFor } from '../core/block.ts'
 import type { Answer, JsonObject, ToolForm } from '../core/types.ts'
 import { answersFile, type Work } from '../core/work.ts'
 import { type AskedPage, changePage, findPage, findWaitingPage, type Round } from '../io/asked.ts'
-import { countUnsent, readSent, ruleOn, sentCall } from '../io/publish.ts'
+import { readDrafts, readSent, ruleOn, sentCall } from '../io/publish.ts'
 import { inTime, readTime } from '../io/scope.ts'
 import { addLines, findLastWork, findOwnWork, workFolder } from '../io/store.ts'
 import { maskValue } from '../io/words.ts'
@@ -79,7 +79,8 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
   if (link === null) return refuse(answersTexts.noLink)
   const sent = await readFromPage($, link, own)
   if (typeof sent === 'string') return refuse(sent)
-  const unsent = await countUnsent($, link, own.round, sent?.at ?? 0)
+  const drafts = await readDrafts($, link, own.round)
+  const unsent = drafts.filter(({ changedAt }) => changedAt > (sent?.at ?? 0)).length
   if (sent === null) return refuse(answersTexts.notSent(unsent))
   return tell([
     (await record($, work, asked, own, sent.given)) ?? answersTexts.again(asked.page, own.round),
@@ -89,19 +90,32 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
 
 /** The longest that a call of Claude's waits for the look at a page. */
 const lookLimit = 3000
+/** So long after a press the page is looked at for a further one, by which the person corrects it. */
+const correctedFor = 60 * 60_000
 
 /**
- * Records what was sent from the round that waits, and gives the text for Claude in the middle of its work, or `null`. What this
- * cannot read is left to the notice that follows the turn.
+ * Gives what was sent from the page for Claude in the middle of its work, or `null`: from a round that waits, and for an hour from
+ * one that was taken in.
  */
 export async function findNews($: EngineInterface): Promise<string | null> {
   const work = await findOwnWork($)
-  if (work === null || work.awaySince !== null || (await findWaitingPage($, work.name)) === null) return null
-  const asked = await findPage($, work.name)
-  const own = asked?.rounds.at(-1)
-  if (asked === null || asked.link === null || own === undefined) return null
+  const asked = work === null ? null : await findPage($, work.name)
+  const takenAt = asked?.rounds.at(-1)?.takenAt ?? null
+  if (work === null || asked === null) return null
+  const isJustTaken = takenAt !== null && (await $.clock.now()) - Date.parse(takenAt) < correctedFor
+  if (!isJustTaken && (await findWaitingPage($, work.name)) === null) return null
+  return takeSent($, work, asked, answersTexts.endingWithin)
+}
+
+/**
+ * Records what was sent from the last round, and gives the text for Claude, or `null` where nothing is new. What this cannot read
+ * is left to the notice that follows the turn.
+ */
+export async function takeSent($: EngineInterface, work: Work, asked: AskedPage, ending: string): Promise<string | null> {
+  const own = asked.rounds.at(-1)
+  if (asked.link === null || own === undefined) return null
   const sent = await inTime($, readFromPage($, asked.link, own), lookLimit, null)
-  return sent === null || typeof sent === 'string' ? null : record($, work, asked, own, sent.given, answersTexts.endingWithin)
+  return sent === null || typeof sent === 'string' ? null : record($, work, asked, own, sent.given, ending)
 }
 
 /** What the button of a round sent, `null` where it was not pressed yet, or why it cannot be taken. */
@@ -112,7 +126,8 @@ async function readFromPage(
 ): Promise<{ readonly given: ReadonlyMap<number, Given>; readonly at: number } | string | null> {
   const unread = (why: string): string => answersTexts.unread(why, sentCall(link, round))
   const rule = await ruleOn($, 'db_get', 'db_list')
-  if (rule !== 'none') return unread(answersTexts[rule])
+  if (rule === 'ask') return unread(answersTexts.ask)
+  if (rule !== 'none') return answersTexts.unread(answersTexts[rule], null)
   const read = await readSent($, link, round)
   if (read.kind === 'failed') return unread(answersTexts.said(read.why))
   if (read.value === null) return null
@@ -146,31 +161,34 @@ async function record(
     asked.rounds.findLast(({ round, items }) => round > own.round && items.some((one) => labelOf(one) === labelOf(item)))?.round
   const at = await readTime($)
   const lines = changed.flatMap((item): readonly Said[] => {
-    const words = answersTexts.recorded(decisionOn(item, kept[item.number]), kept[item.number]?.note ?? null)
+    const words = answersTexts.recorded(decisionOn(item, kept[item.number]), recommendedFor(item), kept[item.number]?.note ?? null)
     if (words === null || laterOf(item) !== undefined) return []
     return [{ at, by: 'page', key: keyOf(asked.page, own.items, item), question: item.question, words }]
   })
   const path = answersFile(await workFolder($, work.name))
   await addLines($, path, lines)
-  await changeRound($, work, asked, own.round, { answers: kept, isSettled: false })
+  await changeRound($, work, asked, own.round, { answers: kept, takenAt: at, isSettled: false })
 
   const rows = changed.map((item) => {
     const { number, question } = item
+    const note = kept[number]?.note ?? null
     const decision = decisionOn(item, kept[number])
-    const later = laterOf(item)
+    const recommended = note === null ? null : recommendedFor(item)
     const said =
-      later !== undefined
-        ? answersTexts.anew(later)
-        : decision === null
+      decision !== null
+        ? answersTexts.answered(decision.answer, decision.isMarked)
+        : recommended === null
           ? answersTexts.open
-          : answersTexts.answered(decision.answer, decision.isMarked)
+          : answersTexts.openBeside(recommended)
+    const later = laterOf(item)
     const isMasked = fields.some((field) => field.startsWith(`${String(number)}.`))
-    return answersTexts.item(number, question, said, kept[number]?.note ?? null, isMasked)
+    return answersTexts.item(number, question, later === undefined ? said : answersTexts.anew(said, later), note, isMasked)
   })
   const last = asked.rounds.at(-1)?.round ?? own.round
-  const isUnmarked = changed.some((item) => decisionOn(item, kept[item.number])?.isMarked === false)
+  const standing = changed.filter((item) => laterOf(item) === undefined)
+  const isUnmarked = standing.some((item) => decisionOn(item, kept[item.number])?.isMarked === false)
   return joined([
-    (own.answers === null ? answersTexts.opening : answersTexts.openingAgain)(asked.page, own.round, path),
+    (own.answers === null ? answersTexts.opening : answersTexts.openingAgain)(asked.page, own.round, path, standing.length === changed.length),
     rows.join('\n'),
     isUnmarked ? answersTexts.unmarked : null,
     last > own.round ? answersTexts.builtAfter(last) : null,

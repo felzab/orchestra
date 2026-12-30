@@ -1,8 +1,8 @@
 // The block of answers a page gives back: how it is found in a message, what its lines say, and what of it does not fit what
 // the page asked. tests/blocks.ts holds one with every form of a line.
 import { blockTexts } from '../text/pages.ts'
-import { readComment, readNotice } from './comment-frame.ts'
-import type { PageItem } from './page-input.ts'
+import { readComment } from './comment-frame.ts'
+import { letterAt, type PageItem } from './page-input.ts'
 
 /** An item as the record of its page keeps it. */
 export type AskedItem = PageItem & { readonly number: number }
@@ -76,9 +76,6 @@ function findBelow(text: string): Block | null {
   if (block === null || block.words !== '' || block.lines.length === 0 || block.lines.includes(null)) return null
   return { ...block, words: [...lines.slice(0, first), before].join('\n').trim() }
 }
-
-/** Whether a prompt holds the answers of a page of orchestra's, so that it is no word of the person's own. */
-export const holdsAnswers = (text: string): boolean => findBlock(text) !== null || readNotice(text) !== null
 
 /**
  * Reads a bare block, or the first line of one in a page's comment. What stands behind the last line with a form is the
@@ -162,8 +159,6 @@ export function judgeBlock(
   return { given, faults: [...new Set(faults)] }
 }
 
-const letterAt = (index: number): string => String.fromCharCode(65 + index)
-
 const answersOf = ({ kind, options = [] }: PageItem): readonly string[] =>
   kind === 'choose' ? [...options.map((_, index) => letterAt(index)), 'none'] : ['fits', 'change', 'text']
 
@@ -180,10 +175,14 @@ export interface Decision {
   readonly isMarked: boolean
 }
 
+/** What is recommended for an item, in the words of the page, or `null`. */
+export const recommendedFor = (item: PageItem): string | null =>
+  item.recommended === undefined ? null : wordsFor(item, item.recommended)
+
 /** What an item is answered with, or `null` where it stays open: a recommendation is no answer once the person asks back. */
 export function decisionOn(item: PageItem, given: Given | undefined): Decision | null {
   if (given === undefined) return null
   if (given.answer !== null) return { answer: given.answer, isMarked: true }
-  if (given.note !== null || item.recommended === undefined) return null
-  return { answer: wordsFor(item, item.recommended), isMarked: false }
+  const recommended = recommendedFor(item)
+  return given.note !== null || recommended === null ? null : { answer: recommended, isMarked: false }
 }
