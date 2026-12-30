@@ -32,7 +32,7 @@ words too, since a phone shows no drawing, and "rough layout, not the look".
 - Before it goes out, open each picture on it, and read its texts once against the project as it is.
 - While a page waits, build no other unasked.
 - After its answers, first answer each note that asks, then list what was decided, and in one line what was left as
-  recommended, which is answered too. Ask an item again only where a note leaves it open.
+  recommended, which is answered too. Ask an item again only where its answer leaves it open.
 - Their own words in place of its answers count for what they cover. What they object to or do not name stays open.
 - The next page leaves out what is settled. A changed item bears their note word for word, and the earlier picture
   captioned "Before".

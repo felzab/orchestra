@@ -18,12 +18,13 @@ Leave what you do not know, and say so.
    keeps its files and what each is. Of one work goes its folder in `works/`. Of everything goes all that the page names.
    - Work may still be under way where a work's `work.json` has `null` in `endedAt` and in `stoppedAt` and a `workedAt` less
      than five minutes old, or where a look of a check there has no `answeredAt` and its `status` is neither `failed` nor
-     `stopped`. Then delete nothing: the person first types `/orchestra:stop` in the conversation of that work. Where that
-     look was asked for more than an hour ago, say in the question that you cannot tell.
+     `stopped`. Then delete nothing: the person first types `/orchestra:stop` in the conversation of that work. Once that has
+     answered, go on, unless it says that an agent is still working. Where that look was asked for more than an hour ago, say
+     in the question that you cannot tell.
    - Copies of the project that agents worked in, and Git branches, stay. `folder` in `work.json` is the project's folder.
-     Look there with Git which copies still stand under `.claude/worktrees/`, whether the work's branch does, and which of
-     them hold commits that the main branch lacks, or changes in no commit. Where the project's folder is gone, say that
-     you could not look.
+     Look there with Git which copies still stand as `.claude/worktrees/agent-<agentId>`, by each `agentId` in `checks`,
+     whether the work's branch does, which bears its name where `branch` is `null`, and which of them hold commits that the
+     main branch lacks, or changes in no commit. Where the project's folder is gone, say that you could not look.
 2. **Ask once,** with the ask tool. The dialog hides what you write before it, so the question itself names:
    - what goes, each work by its name, and the folder it lies in;
    - that their answers and the reports lie nowhere else, so they first copy what they want to keep;

@@ -57,6 +57,18 @@ test('a wish that nobody checks leaves what was due as it was, and is told as un
   expect(await wish({ checks: earlier })).toBe(workTexts.wishTaken('shop', 'simple'))
 })
 
+test('a wish on the way in a review sets how it is read, and a small question in one sends nobody out', async () => {
+  const wish = async (level: Work['level'], input: Omit<OpenInput, 'work' | 'wish'>) => {
+    const { $, record } = inProject(makeCaller({ work: { kind: 'question', level, checks: [checkRecord()] } }))
+    const { text } = await open($, { work: 'shop', wish: true, ...input })
+    const { level: set } = record()
+    return [set, text.startsWith(workTexts.wishTaken('shop', input.unchecked === true ? 'unchecked' : set)), text.includes(checkTexts.callForReview(''))]
+  }
+  expect(await wish('unchecked', { way: 'thorough' })).toEqual(['thorough', true, true])
+  expect(await wish('thorough', {})).toEqual(['thorough', true, true])
+  expect(await wish('thorough', { unchecked: true })).toEqual(['thorough', true, false])
+})
+
 test('while an agent checks all of the work, a wish sends nobody else out', async () => {
   const wish = async (errand: Check['errand']) => {
     const checks = [checkRecord({ errand, looks: [lookRecord({ answeredAt: null, status: null })] })]

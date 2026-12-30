@@ -39,7 +39,7 @@ export const checkTexts = {
   /** Of a review, for `shares` that nobody has read. */
   unreadShares: (shares: readonly string[]): string =>
     [
-      'Nobody has read this of the review, since whoever was sent for it gave no answer:',
+      'This of the review has no answer that counts: whoever was sent for it gave none, was cut off, or is still at work in another conversation:',
       ...shares.map((share) => (share === '' ? '- all of it, by the call as it stands' : `- "${share}"`)),
     ].join('\n'),
   giveAgain: (call: string): string =>

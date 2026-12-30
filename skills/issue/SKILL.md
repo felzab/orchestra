@@ -36,7 +36,7 @@ Call `mcp__orchestra__issue`. It adds the versions, takes keys and the home fold
 - `title`: what it is about, on one line and without the kind;
 - `where`: the command, page or part of orchestra it is about, on one line;
 - `what`: what happened, with the errors you found, or the question or the wish;
-- `expected`: what they expected in its place, or what the answer is for;
+- `expected`: what should happen in its place, or what the answer is for;
 - `signature`: the twelve hex digits of a fault, else leave it out.
 
 ## 2. Give it to them

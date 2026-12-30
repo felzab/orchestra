@@ -116,7 +116,9 @@ what it built in Git, ends its turn and tells you that the rest waits. A work th
 check, up to two percent of the week above your share, but never at the limit itself.
 
 Write a message when the new week has begun, and the work goes on. It does so by itself if you
-[chose that](configuration.md#the-settings). To go on at once, say "run to the limit": that holds for this work alone.
+[chose that](configuration.md#the-settings), as long as this computer is on and Claude Code still runs in the conversation.
+The desktop app can end it in a quiet one, and then your message lets the work go on. To go on at once, say "run to the
+limit": that holds for this work alone.
 
 ## Changing course or stopping
 
@@ -136,7 +138,8 @@ without you, as long as this computer stays awake and the conversation stays ope
   afterwards.
 - **Requests for permission** are refused and listed. With a Team or Enterprise account, or where an organization manages
   Claude Code, they may wait for you instead. The answer to the button says so.
-- **Your five-hour limit** ends a turn wherever it is. The work goes on by itself a few minutes after the reset.
+- **Your five-hour limit** ends a turn wherever it is. The work goes on by itself a few minutes after the reset,
+  if Claude Code still runs in the conversation. The desktop app can end it in a quiet one: one message then lets it go on.
 - **You count as away until you press I'm back,** whatever you write, and also when the work has ended.
 
 The button acts at once. `/orchestra:away` and `/orchestra:back` do the same, but wait while Claude is working. What you type

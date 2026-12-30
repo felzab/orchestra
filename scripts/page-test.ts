@@ -151,8 +151,7 @@ function planItems(engine: Engine): readonly PageItem[] {
       kind: 'choose',
       question: 'Which start page?',
       line: 'Most guests come from a search.\nPrices stand on the second page today: https://example.org/prices, or\nhttps://example.org/prices?from=search&to=rooms\nBoth stay.',
-      // Longer than the list beside the questions is wide.
-      short: 'The page on which most of your guests arrive',
+      short: 'Start page',
       recommended: 'B',
       reason: 'It names the prices.',
       options: [

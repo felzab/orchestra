@@ -6,8 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title></title>
 <style>
-/* Tones make the structure: the ground, a question's card on it, and on the card `--fill` for what is read, `--strong` for
-   what decides and `--press` for what else is pressed or written in. Green is for answers and recommendations alone.
+/* Tones make the structure: the ground, a question's card on it, and on the card `--fill` for its strip, `--read` for a text
+   to judge, `--strong` for what decides and `--press` for what else is pressed or written in. Green is for answers and recommendations alone.
    Type has three sizes: 18, 16 and 14 pixels.
    Parts of one text stand 2 pixels apart, parts of one block 8, and blocks 20.
    Each colour has its light and its dark value, and the page looks as the device does. The light ones are steps of Radix
@@ -19,6 +19,7 @@
   --aside: light-dark(#e0e0e0, #1c1c1c);
   --card: light-dark(#ffffff, #1c1c1c);
   --fill: light-dark(#e0e0e0, #2a2a2a);
+  --read: light-dark(#f0f0f0, #2a2a2a);
   --strong: light-dark(#d9d9d9, #3b3b3b);
   --press: light-dark(#ffffff, #2a2a2a);
   --edge: light-dark(#bbbbbb, transparent);
@@ -139,7 +140,8 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 
 /* Texts to judge: a small heading for each group, and below it one box with the texts of that group. */
 .group { margin-bottom: 0.5rem; font-weight: 600; }
-.box { padding-left: 0.75rem; border-radius: 0.5rem; background: var(--fill); }
+.shown .text > figcaption { margin-bottom: 0.5rem; }
+.box { padding-left: 0.75rem; border-radius: 0.5rem; background: var(--read); }
 .box > * { padding: 0.75rem 0.75rem 0.75rem 0; white-space: pre-wrap; }
 .box > * + * { border-top: 1px solid var(--line); }
 .box .meaning { margin-top: 0.125rem; }
@@ -160,8 +162,6 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 .answer .letter { position: absolute; left: 0.875rem; }
 .answer .line { margin-top: 0.125rem; }
 .meaning + .line, .answer .text { margin-top: 0.5rem; }
-/* What tells of an option is one paragraph, also where it came with a line break. */
-.name, .line, .answer > div > .meaning { white-space: normal; }
 .answer .box { padding: 0; background: none; }
 .mark { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.125rem; color: var(--accent); font-weight: 600; }
 .none { background: var(--press); }
@@ -349,7 +349,7 @@ function readStored(round = data.round) {
 /** Stores this question alone over what is there, since another tab may have stored others meanwhile. */
 function store(question) {
   try {
-    localStorage.setItem(keyOf(data.round), JSON.stringify({ ...readStored(), [question.number]: { ...draftOf(question), savedAt: question.savedAt } }))
+    localStorage.setItem(keyOf(data.round), JSON.stringify({ ...readStored(), [question.number]: { ...draftOf(question), savedAt: question.savedAt, takenAt: question.takenAt } }))
   } catch {}
 }
 
@@ -664,8 +664,8 @@ function showQuestion(item, stored) {
   if (about?.id) body.setAttribute('aria-describedby', about.id)
   question.card.append(make('div', { className: 'strip' }, head), body)
 
-  // Up to when a draft of an earlier round was taken over. Of a question that is kept on this one none is.
-  question.takenAt = stored[item.number] === undefined ? 0 : Infinity
+  // Up to when the drafts of the rounds before were taken over, also where that was before a reload.
+  question.takenAt = stored[item.number]?.takenAt ?? 0
   fill(question, stored[item.number] ?? {})
   return question
 }
@@ -843,8 +843,8 @@ async function listen() {
 }
 
 /**
- * Takes over the last draft of each question from the rounds before, as long as nothing was kept of it on this one, and each
- * draft once, since the person may have changed it here since. What came before a round that was sent is answered.
+ * Takes over the last draft of each question from the rounds before, as long as the database has none of it on this one, and
+ * each draft once, since the person may have changed it here since. What came before a round that was sent is answered.
  */
 function takeEarlier(earlier, sentRounds = []) {
   for (const question of questions.filter(({ savedAt }) => savedAt === 0)) {
@@ -853,9 +853,10 @@ function takeEarlier(earlier, sentRounds = []) {
     const drafts = open.flatMap(({ round, number }) => [readStored(round)[number], earlier[round]?.[number]]).filter(Boolean)
     const [last] = drafts.sort((one, other) => other.changedAt - one.changedAt)
     if (!last || last.changedAt <= question.takenAt) continue
+    // What was answered here since is the later one, whatever the clock of the other device said. What was only taken over
+    // gives way whole.
+    question.changedAt = question.changedAt > question.takenAt ? Math.max(question.changedAt, last.changedAt + 1) : 0
     question.takenAt = last.changedAt
-    // What was answered here since is the later one, whatever the clock of the other device said.
-    if (question.changedAt > 0) question.changedAt = Math.max(question.changedAt, last.changedAt + 1)
     // The database has it under the earlier round alone.
     takeDraft(question, last, 0)
   }

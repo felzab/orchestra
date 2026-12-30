@@ -13,12 +13,17 @@ export const endTexts = {
   ended: (name: string): string => `The work "${name}" has ended. For the closing message:`,
   notChecked: 'Nobody has checked it: say so in its first line.',
   /** Behind what nobody has read of a review. */
-  saysUnread: 'Say so in the first line of the closing message.',
+  saysUnread: 'Say in the first line of the closing message that nobody read it, unless somebody has by an order in other words.',
   /** `harms` is how many of them tried one harm alone. */
   checked: (count: number, harms: number): string =>
     `${count === 1 ? 'One fresh agent' : `${String(count)} fresh agents`} checked it` +
     `${harms === 0 ? '' : `, and ${harms === 1 ? 'one more' : `${String(harms)} more`} tried to make one harm happen`}.`,
-  reports: (paths: readonly string[]): string => `What they found stands in ${paths.join(', ')}.`,
+  /** `isBuilt` is `false` for a review. One that answered in another conversation is named nowhere before. */
+  reports: (paths: readonly string[], isBuilt: boolean): string =>
+    `What they found stands in ${paths.join(', ')}. Read each that you have not read before you ` +
+    (isBuilt
+      ? 'bring the work in: where a fault in it still stands that the person does not know of, open the work again and correct that first.'
+      : 'give the answer.'),
   nothingSince: 'No commit changed anything since.',
   /** `count` is `null` where Git counts no lines in a file that changed. */
   since: (count: number | null, files: number, isChecked: boolean): string =>

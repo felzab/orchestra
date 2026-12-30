@@ -125,7 +125,7 @@ test('a checked work ends with who checked it, what they found and what nobody h
   for (const part of [
     endTexts.ended('shop'),
     endTexts.checked(1, 1),
-    endTexts.reports([`${reports}/a1.1.md`, `${reports}/a2.1.md`]),
+    endTexts.reports([`${reports}/a1.1.md`, `${reports}/a2.1.md`], true),
     endTexts.since(40, 1, true),
     endTexts.loose(['draft.txt']),
     '`git merge shop`',

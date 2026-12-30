@@ -1,7 +1,7 @@
 // The conversation that holds a work: as it is taken up again, as another one goes on with the work, and as it is compacted.
 import type { EngineInterface, SessionCompactInput, SessionLoadInput } from 'claude-code'
-import { reportsOf, wholeLooks } from '../core/check.ts'
-import { answersFile, holderOf } from '../core/work.ts'
+import { mayStand, reportsOf, wholeLooks } from '../core/check.ts'
+import { answersFile, holderOf, type Look } from '../core/work.ts'
 import { findRunning, stopOne } from '../io/agents.ts'
 import { findWaitingPage } from '../io/asked.ts'
 import { seeBranch } from '../io/branches.ts'
@@ -86,13 +86,16 @@ export async function noteWorking($: EngineInterface): Promise<void> {
  */
 export async function nameFiles($: EngineInterface, { trigger, agentId }: SessionCompactInput): Promise<void> {
   if (trigger === 'precompute' || agentId !== undefined) return
-  const work = await findOwnWork($)
-  if (work === null) return
+  const held = await findOwnWork($)
+  if (held === null) return
+  // An agent may have answered within this turn.
+  const work = await settleLooks($, held)
   const start = `${$.plugin.root.replaceAll('\\', '/')}/skills/start/SKILL.md`
   const folder = await workFolder($, work.name)
   const said = [sessionTexts.compacted(work.name, start, answersFile(folder))]
-  const reports = reportsOf(folder, work.checks)
-  const found = wholeLooks(work).length === 0 ? workTexts.wasFound : workTexts.wasChecked
+  const isMeant = (look: Look): boolean => mayStand(work, look)
+  const reports = reportsOf(folder, work.checks, isMeant)
+  const found = wholeLooks(work).some(isMeant) ? workTexts.wasChecked : workTexts.wasFound
   if (reports.length > 0) said.push((work.kind === 'question' ? workTexts.wasReviewed : found)(reports))
   const page = await findWaitingPage($, work.name)
   if (page !== null) said.push(workTexts.pageWaits(page))

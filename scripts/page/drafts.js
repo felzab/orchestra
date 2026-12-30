@@ -200,12 +200,26 @@ async function isOver(check, data) {
 }
 
 /** A local file has the browser's storage alone. Opened a second time, it holds what was changed on it since. */
-async function goesOnHere(check) {
+async function goesOnHere(check, data) {
   check('what was marked in a local file stands in its next round, and what is changed there stays so', seeMarks(), documents.get('seen/marks').marks)
   radioOf(1, 'A').click()
   writeNote(2, 'Another note')
   const marks = seeMarks()
   await comeBack()
   check('also behind a look at another window', seeMarks(), marks)
+  // The file of the round before still opens too.
+  const changeBefore = (number, pick, note) => {
+    const key = `orchestra ${data.page} ${data.round - 1}`
+    const kept = JSON.parse(localStorage.getItem(key))
+    kept[number] = { ...kept[number], pick, note, changedAt: kept[number].changedAt + 1 }
+    localStorage.setItem(key, JSON.stringify(kept))
+    marks[number - 1] = [pick, note, null]
+  }
+  changeBefore(6, 'B', 'Rather this one')
+  await comeBack()
+  check('what is changed on the round before takes the place of what was only taken over from it', seeMarks(), marks)
+  // This one shows only as the page is opened again.
+  questions[8].takenAt = Infinity
+  changeBefore(9, 'fits', 'As it is')
   documents.set('seen/marks', { marks })
 }

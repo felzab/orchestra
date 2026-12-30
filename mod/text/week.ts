@@ -27,15 +27,22 @@ const forThisWork = (words: string, set: Partial<PersonSettings>): string =>
 /** Wherever the person is offered to run to the limit. */
 export const onToLimit = forThisWork('"run to the limit"', { usageStopPercent: 100 })
 
+/**
+ * On what a going on by itself hangs, in the middle of a sentence: what waits for a reset lives in this run of Claude Code
+ * alone, which the desktop app can end (docs/platform.md, D74).
+ */
+export const whileItRuns = 'if this computer is on and Claude Code still runs in this conversation; the desktop app can end it in a quiet one'
+/** Behind the same on their phone, where what they can do has to come first. */
+export const ifNot = 'If it does not, write a message: the computer was off, or the desktop app has ended Claude Code in the quiet conversation.'
+
 /** What happens at the reset, in the words the person reads. */
 function whatFollows({ resetsAt, continueAfterReset }: Stand): string {
   const write = `${raised(onceAnew(resetsAt))}, write me a message here and I go on`
   const closed = 'If this conversation is closed by then, type `/orchestra:start` in a new one.'
   if (resetsAt === null) return `${write}. ${closed}`
-  // What waits for it lives in this run of Claude Code alone.
   return continueAfterReset
-    ? `I go on by myself ${onceAnew(resetsAt)}, if this computer is on and this conversation still open then. If not, write me a message here, or type \`/orchestra:start\` in a new conversation. Say "wait for me" if you do not want that.`
-    : `${write}, or say now that I should go on by myself then, for which this computer has to stay on and this conversation open. ${closed}`
+    ? `I go on by myself ${onceAnew(resetsAt)}, ${whileItRuns}. If nothing goes on then, write me a message here, or type \`/orchestra:start\` in a new conversation. Say "wait for me" if you do not want that.`
+    : `${write}, or say now that I should go on by myself then, ${whileItRuns}. ${closed}`
 }
 
 /** What the person reads at the stop, and behind it what Claude does on each of the words it offers them. */
@@ -92,14 +99,14 @@ export const weekTexts = {
     const nothing = `Nothing new starts in "${work}"`
     const reached = share < 100 ? `your weekly stop of ${String(stop)} % is reached` : 'your weekly limit is reached'
     if (continueAfterReset && resetsAt !== null)
-      return `${nothing}: ${reached}. It goes on by itself ${onceAnew(resetsAt)}, if this computer is on and the conversation open.`
+      return `${nothing}: ${reached}. It goes on by itself ${onceAnew(resetsAt)}. ${ifNot}`
     return share < 100
       ? `${nothing}: ${reached}. Open the conversation to say how it goes on.`
       : `${nothing}: ${reached}. ${raised(onceAnew(resetsAt))}, a message of yours lets it go on.`
   },
 
   /** The prompt after the reset, where the work goes on by itself. */
-  begun: "The week has begun anew, and by the person's setting the work goes on by itself. It has not ended: go on with it now to its end. Where all that is left waits for the person, end the turn.",
+  begun: "The week has begun anew, and by the person's setting the work goes on by itself. It has not ended: go on with it now to its end, unless the person has said otherwise since. Where all that is left waits for them, end the turn.",
 }
 
 /** What the person reads of paid use above the weekly limit, which Claude Code calls usage credits, or extra usage. */

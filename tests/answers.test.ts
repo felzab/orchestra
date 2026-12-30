@@ -238,6 +238,8 @@ test('what came goes with the result of a call of Bash, and not of one of an age
 test('a draft counts for nothing, alone or behind what was sent, and Claude hears of it', async () => {
   const one = await desk()
   one.page.documents['draft-1/2'] = { pick: 'B', note: 'Not yet', changedAt: 2000 }
+  // An answer that was taken back.
+  one.page.documents['draft-1/1'] = { pick: null, note: '', changedAt: 2000 }
   expect(await one.answer()).toBe(texts.notSent(1, 1))
   expect([one.lines(), await one.waiting()]).toEqual([[], 2])
   one.page.documents['draft-1/1'] = { pick: 'B', note: '', changedAt: 900 }

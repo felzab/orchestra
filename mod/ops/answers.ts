@@ -78,7 +78,7 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
   const { link } = asked
   if (link === null) return refuse(answersTexts.noLink)
   // The press of an earlier round can have been missed, as where the page tools were slow, and a later round built since.
-  const missed = block === null ? asked.rounds.filter(({ round, answers }) => round !== own.round && answers === null) : []
+  const missed = asked.rounds.filter(({ round, answers }) => round !== own.round && answers === null)
   for (const one of [own, ...missed.toReversed()]) {
     const sent = await readFromPage($, link, one)
     if (typeof sent === 'string') return refuse(sent)
@@ -90,7 +90,7 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
       unsent === 0 ? null : answersTexts.unsent(unsent),
     ])
   }
-  return refuse(answersTexts.notSent(own.round, (await readDrafts($, link, own.round)).length))
+  return refuse(answersTexts.notSent(own.round, (await readDrafts($, link, own.round)).filter(({ isMarked }) => isMarked).length))
 }
 
 /** The longest that a call of Claude's waits for the look at a page. */

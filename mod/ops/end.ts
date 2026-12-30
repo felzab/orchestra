@@ -1,6 +1,6 @@
 // Ends a work: what keeps it open, the copies of its checks, the recorded end, and the facts for the closing message.
 import type { EngineInterface } from 'claude-code'
-import { type Due, isAtWish, looksAtWish, reportsOf, spanOfCheck, unreadShares } from '../core/check.ts'
+import { type Due, isAnswered, isAtWish, looksAtWish, reportsOf, spanOfCheck, unreadShares } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
 import type { Work } from '../core/work.ts'
@@ -83,7 +83,7 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
 
   const unread = unreadShares(work, [])
   const left = work.checks.flatMap(({ agentId, looks }) => {
-    const files = looks.at(-1)?.notOpened ?? null
+    const files = looks.findLast(isAnswered)?.notOpened ?? null
     return files === null ? [] : [checkTexts.notOpened(agentId, files)]
   })
   if (unread.length > 0) left.push(checkTexts.unreadShares(unread), checkTexts.giveAgain(await callToCheck($, work, undefined)))
@@ -161,7 +161,7 @@ async function sayChecked($: EngineInterface, work: Work, { since }: Unchecked):
   const count = answered.filter(({ errand }) => errand === 'all').length
   const reports = reportsOf(await workFolder($, work.name), answered, (look) => isAtWish(work, look))
   const said = [count === 0 ? endTexts.notChecked : endTexts.checked(count, answered.length - count)]
-  if (reports.length > 0) said.push(endTexts.reports(reports))
+  if (reports.length > 0) said.push(endTexts.reports(reports, work.kind === 'build'))
   if (since === null) return said
   if (since.files > 0) said.push(endTexts.since(since.hasUncounted ? null : since.lines, since.files, count > 0))
   else if (count > 0) said.push(endTexts.nothingSince)

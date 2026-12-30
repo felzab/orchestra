@@ -42,7 +42,7 @@ const entries: Readonly<Record<SettingName, Entry>> = {
     type: 'boolean',
     default: false,
     description:
-      'Whether work that was held at the weekly stop goes on by itself after the weekly reset, up to seven days later, where the computer is on and the conversation still open; with `false` it waits for you.',
+      'Whether work that was held at the weekly stop goes on by itself after the weekly reset, up to seven days later, where the computer is on and Claude Code still runs in the conversation, which the desktop app can end in a quiet one; with `false` it waits for you.',
     'x-owner': 'person',
   },
   faultReports: {

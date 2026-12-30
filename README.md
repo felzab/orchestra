@@ -67,6 +67,7 @@ type `/plugin`, open **Marketplaces**, choose `orchestra` and turn them on.
    [**Add plugins**](https://code.claude.com/docs/en/plugins/install#install-a-plugin), or **Plugins** and
    **Browse plugins**.
 4. Choose `orchestra` and your user account.
+5. Open a new conversation in the folder of [your first task](docs/start.md).
 
 ### Update by hand
 

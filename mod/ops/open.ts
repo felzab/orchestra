@@ -116,7 +116,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
   const work = await takeWork($, name, (was) => {
     const taken = { kind, workedAt: now, stoppedAt: null, ...(was !== null && holderOf(was) === own ? {} : { title: null }) }
     if (was?.endedAt === null)
-      return { ...was, ...taken, ...(isWish && kind === 'build' ? takeWish(was, input, set, now) : {}), ...(begins === 'no' ? {} : start) }
+      return { ...was, ...taken, ...(isWish ? takeWish(was, kind, input, set, now) : {}), ...(begins === 'no' ? {} : start) }
     const begun = {
       ...taken,
       ...start,
@@ -164,7 +164,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     workTexts.answers(path),
     place === null ? workTexts.needsBuild : place.said,
     await askCredits($, work),
-    ...(kind === 'question' ? await sayReview($, work, checking, isWish) : [isChecking ? checkTexts.isChecking : await sayCheck($, work)]),
+    ...(kind === 'question' ? await sayReview($, work, checking, isWish && levelOf(input, set) !== 'unchecked') : [isChecking ? checkTexts.isChecking : await sayCheck($, work)]),
     kind === 'build' ? await sayUnasked($, work) : null,
     isTakenOver && work.awaySince !== null ? awayTexts.forClaude(work.awaySince) : null,
   )
@@ -184,19 +184,16 @@ function levelOf({ way, unchecked }: OpenInput, set: Level): Level {
  * before stays until somebody has looked at all of it, and is then that look's commit (`settleLooks` moves it for a look that
  * ends behind the wish). What still has to be looked at keeps its level, also where the wish alone would need less.
  */
-function takeWish(work: Work, input: OpenInput, set: Level, now: string): Partial<Work> {
-  const level = levelOf(input, set)
-  const hasBuilt = work.kind === 'build'
-  if (hasBuilt && level === 'unchecked') return {}
+function takeWish(work: Work, kind: Work['kind'], input: OpenInput, set: Level, now: string): Partial<Work> {
+  const wanted = levelOf(input, set)
+  if (wanted === 'unchecked' && work.kind === kind) return {}
   const seen = looksAtWish(work).at(-1)
-  const isFree = !hasBuilt || seen !== undefined
-  const isGiven = input.way !== undefined || level === 'unchecked'
-  return {
-    wishAt: now,
-    isStage: work.isStage && seen === undefined,
-    from: seen?.commit ?? work.from,
-    level: isFree && isGiven ? level : higherOf(work.level, level),
-  }
+  const isFree = work.kind === 'question' || seen !== undefined
+  const isGiven = input.way !== undefined || wanted === 'unchecked'
+  const level = isFree && isGiven ? wanted : higherOf(work.level, wanted)
+  // In a review it adds to what is read.
+  if (kind === 'question') return { level }
+  return { wishAt: now, isStage: work.isStage && seen === undefined, from: seen?.commit ?? work.from, level }
 }
 
 /**
@@ -223,12 +220,15 @@ async function findMeant(
   }
 }
 
-/** What of a review is still to be read, by whom, and what was found so far. `checking` are the agents at work. */
-async function sayReview($: EngineInterface, work: Work, checking: readonly Check[], isWish: boolean): Promise<readonly string[]> {
+/**
+ * What of a review is still to be read, by whom, and what was found so far. `checking` are the agents at work, and `isMore` is
+ * whether a wish wants more of it read.
+ */
+async function sayReview($: EngineInterface, work: Work, checking: readonly Check[], isMore: boolean): Promise<readonly string[]> {
   const unread = unreadShares(work, checking)
   const call = await callToCheck($, work, undefined)
-  const reports = reportsOf(await workFolder($, work.name), work.checks)
-  const isNew = work.level !== 'unchecked' && (isWish || !work.checks.some(({ looks }) => looks.some(({ askedAt }) => askedAt >= work.wishAt)))
+  const reports = reportsOf(await workFolder($, work.name), work.checks, (look) => isAtWish(work, look))
+  const isNew = work.level !== 'unchecked' && (isMore || !work.checks.some(({ looks }) => looks.some(({ askedAt }) => askedAt >= work.wishAt)))
   return [
     ...(unread.length === 0 ? [] : [checkTexts.unreadShares(unread), checkTexts.giveAgain(call)]),
     ...(isNew ? [checkTexts.callForReview(call)] : []),

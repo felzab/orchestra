@@ -53,6 +53,10 @@ test('an agent that waited for a command goes on with the same look, and the lon
   await report('The till is wrong, and so is the list of what was sold.')
   expect(looks()).toMatchObject([{ status: 'completed' }])
   expect(filed()).toBe('The till is wrong, and so is the list of what was sold.\n\n---\n\nI wait for the tests.\n')
+  // Woken by a server that it had left running, it has nothing to add.
+  await sendAgent($, woken, started)
+  await report('')
+  expect(looks()).toMatchObject([{ status: 'completed' }])
 })
 
 test('an answer that comes before the start is written down belongs to that look', async () => {
@@ -425,6 +429,31 @@ test('a wish on the way in a review adds to it, and what was given out before st
   const { text } = await open($, { work: 'shop', wish: true })
   expect([text.includes(checkTexts.unreadShares(['Your share: till/'])), text.includes(checkTexts.callForReview(''))]).toEqual([true, true])
   expect(record().wishAt).toBe(workRecord().wishAt)
+})
+
+test('what one answered before the last wish leaves its share unread, and what it answered since holds where it is cut off later', async () => {
+  const { $, report, record } = checked({ kind: 'question' })
+  const go = async (agentId: string, answer: string | null, resume = {}) => {
+    await $.clock.sleep(1000)
+    await sendAgent($, { ...spawned, ...resume, prompt: checkTexts.order(`${data}/works/shop/answers.jsonl`) }, () => Promise.resolve({ model: 'claude-opus-5-6', agentId }))
+    await report(answer ?? '', { agentId, status: answer === null ? 'stopped' : 'completed' })
+    await settleLooks($, record())
+  }
+  const again = (agentId: string) => go(agentId, null, { resume: { agentId } })
+  const unread = async () => (await open($, { work: 'shop' })).text.includes(checkTexts.unreadShares(['']))
+  await go('a1', 'Two faults.\nNot opened: none')
+  await again('a1')
+  expect([await unread(), (await end($, {})).isDone]).toEqual([false, true])
+  // They want it reviewed again, and neither somebody new nor the one who knows it comes to an answer.
+  await $.clock.sleep(1000)
+  await open($, { work: 'shop' })
+  await go('a2', null)
+  expect(await unread()).toBe(true)
+  await again('a1')
+  expect([await unread(), (await end($, {})).isDone]).toEqual([true, false])
+  await go('a3', 'It holds.\nNot opened: b.ts')
+  await again('a3')
+  expect([await unread(), (await end($, {})).text]).toEqual([false, checkTexts.leftUnread([checkTexts.notOpened('a3', 'b.ts')])])
 })
 
 test('of two answers to one look the later one says what was left unopened', async () => {
