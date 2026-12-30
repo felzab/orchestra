@@ -161,7 +161,8 @@ async function sends(check, data) {
   const sent = []
   const never = new Promise(() => {})
   let answer = () => new Promise((resolve) => setTimeout(resolve, 2000, 'available'))
-  let send = async () => {}
+  const post = async () => ({ threadId: 't1', commentId: 'c1' })
+  let send = post
   const comments = {
     canSendToClaude: () => answer(),
     anchorFor: async (element) => ({ on: element.textContent }),
@@ -209,6 +210,7 @@ async function sends(check, data) {
   check('then one tap sends', await use(), sending)
   check('the whole block goes into the database', documents.get(kept)?.block, answered.block)
   check('later than every draft', data.items.every(({ number }) => !(documents.get(`draft-${data.round}/${number}`)?.changedAt > documents.get(kept).at)), true)
+  check('and with it the thread of the comment, by which that is closed once Claude has the answers', documents.get(kept).thread, 't1')
   check('and the comment says where it is', sent, [[{ anchor: { on: data.title }, text: answered.block.split('\n')[0] }]])
   check('the button itself then says that they have gone, and nothing asks for a tap', button(), [word('sent'), false])
   readWords(check, data)
@@ -227,17 +229,17 @@ async function sends(check, data) {
   await comeBack()
   await tap()
   check('a second tap then copies and sends nothing twice', [sent.length, clipboard.copied.at(-1), foot().told], [2, answered.block, word('copied')])
-  allow()
+  allow({ threadId: 't2' })
   await moment()
   check('once it went through, the page says so', foot().told, word('goneSome', open))
   readWords(check, data)
   await tap()
   pickAnswer(1, 'A')
-  allow()
+  allow({ threadId: 't2' })
   await moment()
   check('but not where an answer changed meanwhile, and the button can send again', [foot().told, tidy(foot().button.textContent)], ['', word('send')])
   pickAnswer(1, 'B')
-  send = async () => {}
+  send = post
 
   answer = () => never
   await comeBack()
@@ -256,7 +258,7 @@ async function sends(check, data) {
   await comeBack()
   send = async () => Promise.reject(new Error('consent_required'))
   check('where the call is refused, they are kept there too', await use(), [word('sent'), 1, 0, word('kept'), true])
-  send = async () => {}
+  send = post
 
   database.set = async () => Promise.reject(new Error('quota_exceeded'))
   check('where the database refuses, nobody is called and the answers are copied', await use(), [word('sent'), 0, 1, word('copied'), true])

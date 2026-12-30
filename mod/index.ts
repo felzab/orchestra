@@ -34,6 +34,7 @@ import { noteWeek, waitForReset } from './events/week.ts'
 import { afterFault, type FaultPlace, guard, onward, orFault } from './io/fault.ts'
 import { isOffered, setOffered } from './io/offered.ts'
 import { findOwnWork } from './io/store.ts'
+import { closeTaken } from './ops/answers.ts'
 import { refusalWhileStopped } from './ops/stop.ts'
 import { faultTexts } from './text/fault.ts'
 import { copyTexts } from './text/folder.ts'
@@ -101,10 +102,9 @@ export const register: Register = (on) => {
     return isAnswered(e.command) ? { text: faultTexts.noAnswer, exitCode: 1 } : undefined
   })
 
-  on('prompt.submit', async ($, e, next) => {
-    const prompt = await guard($, placeOf(e, next), next.signal, () => takePrompt($, e))
-    return 'drop' in prompt ? prompt : next(prompt)
-  }).catch(noted)
+  on('prompt.submit', async ($, e, next) =>
+    next(await guard($, placeOf(e, next), next.signal, () => takePrompt($, e))),
+  ).catch(noted)
 
   on('classic.UserPromptSubmit', async ($, e, next) => {
     await guard($, placeOf(e, next), next.signal, () => noteTitle($, e))
@@ -137,6 +137,7 @@ export const register: Register = (on) => {
     const place = placeOf(e, next)
     await guard($, place, next.signal, async () => {
       goOnBehind($, e)
+      await closeTaken($)
       await orFault($, place, () => waitForReset($, e))
       await tellNothingRuns($, e)
     })

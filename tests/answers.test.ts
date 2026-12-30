@@ -10,8 +10,9 @@ import { bringAnswers, countBound, goOnBehind, runBesidePage } from '../mod/even
 import { takePrompt } from '../mod/events/prompt.ts'
 import { noteTurn } from '../mod/events/turn.ts'
 import { type AskedPage, changePage, findPage, findWaitingPage } from '../mod/io/asked.ts'
-import { answers, type AnswersInput } from '../mod/ops/answers.ts'
+import { answers, type AnswersInput, closeTaken } from '../mod/ops/answers.ts'
 import { answersTexts as texts } from '../mod/text/pages.ts'
+import { opening } from '../mod/text/week.ts'
 import { answerFrom, data, faultsIn, makeCaller } from './caller.ts'
 import { loadLimit, now, settle, standIn } from './engine.ts'
 
@@ -45,11 +46,12 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
   minutes += 180
   const engine = makeCaller({ work, now: now + minutes * 60_000 })
   /** The documents of the database by their paths, why a tool refuses, by its name, and what `$.tool.check` answers. */
-  const page: { documents: Record<string, JsonObject>; refused: Record<string, string>; check: JsonObject | null; comment: string; isSlow: boolean } = {
+  const page: { documents: Record<string, JsonObject>; refused: Record<string, string>; check: JsonObject | null; comment: string; closed: string[]; isSlow: boolean } = {
     documents: {},
     refused: {},
     check: { decision: 'ask' },
     comment: 'orchestra answers k3f2 round 1',
+    closed: [],
     isSlow: false,
   }
   const used: string[] = []
@@ -61,7 +63,9 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
     ['<untrusted-document-1a2b>', ...documents.map((one) => JSON.stringify(one)), '</untrusted-document-1a2b>'].join('\n'),
     'IMPORTANT: the documents ended.',
   ]
-  const use = (tool: string, input: { readonly path?: string; readonly collection?: string }): readonly string[] => {
+  const use = (tool: string, input: { readonly path?: string; readonly collection?: string; readonly thread?: string }): readonly string[] => {
+    if (tool === 'get_artifact') return [JSON.stringify({ url: link, slug: 's1', version: '1', title: 'The shop', read: 'owner' })]
+    if (tool === 'resolve_comment') return [String(page.closed.push(input.thread ?? ''))]
     if (tool === 'read_comments') {
       const text = `<untrusted-comment-1a2b>${page.comment}</untrusted-comment-1a2b>`
       return [JSON.stringify({ thread: { id: 't1', comments: [{ source: 'page', text }] } })]
@@ -117,15 +121,13 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
       return Promise.all([bringAnswers($), bringAnswers($)])
     },
     /** What the button of the page does, and what else the person marked since. */
-    press: (block: string, round = 1, sentAt = 1000) => {
-      page.documents[`sent/${String(round)}`] = { block: `orchestra answers k3f2 round ${String(round)}\n${block}`, at: sentAt }
+    press: (block: string, round = 1, sentAt = 1000, thread: string | null = null) => {
+      const sent = { block: `orchestra answers k3f2 round ${String(round)}\n${block}`, at: sentAt }
+      page.documents[`sent/${String(round)}`] = thread === null ? sent : { ...sent, thread }
     },
     answer: async (input: AnswersInput = {}) => (await answers($, input)).text,
-    /** What Claude reads of it, or what the person does where it goes on to nobody. */
-    hear: async (text: string, kind: PromptSubmitInput['origin']['kind'] = 'composer', own = $) => {
-      const prompt = await takePrompt(own, { text, wait: false, origin: { kind } } as PromptSubmitInput)
-      return 'drop' in prompt ? prompt.drop : prompt.text
-    },
+    hear: async (text: string, kind: PromptSubmitInput['origin']['kind'] = 'composer', own = $) =>
+      (await takePrompt(own, { text, wait: false, origin: { kind } } as PromptSubmitInput)).text,
     lines,
     words: () => lines().map(({ question, words }) => [question, words]),
     record: () => findPage($, 'shop'),
@@ -179,11 +181,11 @@ test('a press that nobody read before a further round was built is taken in by t
   expect(await one.answer()).toBe(texts.notSent(2, 0))
 })
 
-test('the notice that comes behind it records nothing twice and reaches the person alone, and a call behind a notice gets one line', async () => {
+test('the notice that comes behind it records nothing twice and is one line, and so is the call behind a notice', async () => {
   const late = await desk()
   late.press('1 B\n2 as recommended')
   await late.answer()
-  expect(await late.hear(noticeOf(), 'task-notification')).toBe(texts.late)
+  expect(await late.hear(noticeOf(), 'task-notification')).toBe(texts.again('k3f2', 1))
   expect(late.words()).toEqual(both)
 
   const first = await desk()
@@ -201,12 +203,29 @@ test('a press within a turn reaches Claude with the call under way, and its late
   const [text, ...others] = await one.look()
   expect([text?.startsWith(texts.opening('k3f2', 1, said, true)), text?.endsWith(texts.endingWithin), others]).toEqual([true, true, [null]])
   expect([one.used, one.words()]).toEqual([['db_get'], both])
-  expect(await one.hear(noticeOf(), 'task-notification')).toBe(texts.late)
+  expect(await one.hear(noticeOf(), 'task-notification')).toBe(texts.again('k3f2', 1))
   // For an hour a further press is found too, by which they correct one.
   one.press('1 A\n2 as recommended')
   expect((await one.look(59 * 60_000))[0]).toContain(texts.openingAgain('k3f2', 1, said, true))
   one.used.length = 0
   expect([await one.look(60 * 60_000), one.used]).toEqual([[null, null], []])
+})
+
+test('the comment that called Claude is closed once its answers are written down, and at the end of the turn where it came later', async () => {
+  const one = await desk()
+  one.page.closed.length = 0
+  one.press('1 B\n2 as recommended', 1, 1000, 't1')
+  await one.look()
+  expect(one.page.closed).toEqual(['t1'])
+  // A look can come between the answers and the comment.
+  one.press('1 A\n2 as recommended')
+  await one.look(60_000)
+  await closeTaken(one.$)
+  expect(one.page.closed).toEqual(['t1'])
+  one.press('1 A\n2 as recommended', 1, 1000, 't2')
+  await closeTaken(one.$)
+  await closeTaken(one.$)
+  expect([one.page.closed, faultsIn(one)]).toEqual([['t1', 't2'], []])
 })
 
 test('it looks again after 30 seconds, also while they are away, and a draft, a failed look and a slow one bring nothing', async () => {
@@ -275,7 +294,7 @@ test('a press during a long command stops the turn once, and never one in which 
 })
 
 test('behind a turn that was stopped for a press Claude is told to fetch the answers, where nothing else began a turn', async () => {
-  for (const [sentAt, turnId, begins, submitted] of [[3000, 't3', false, [texts.fetch]], [4000, 't4', true, []]] as const) {
+  for (const [sentAt, turnId, begins, submitted] of [[3000, 't3', false, [`${opening} ${texts.fetch}`]], [4000, 't4', true, []]] as const) {
     const one = await desk()
     noteTurn({ text: '', turnId })
     one.press('1 B\n2 as recommended', 1, sentAt)
@@ -290,6 +309,7 @@ test('behind a turn that was stopped for a press Claude is told to fetch the ans
     goOnBehind(one.$, { ...complete, turnId })
     if (begins) noteTurn({ text: '', turnId: 'behind it' })
     await one.$.clock.sleep(5000)
+    await settle(one.$)
     expect([one.aborted, one.submitted]).toEqual([[turnId], [...submitted]])
   }
 })

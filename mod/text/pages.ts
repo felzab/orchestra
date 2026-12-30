@@ -124,7 +124,7 @@ export const publishTexts = {
   never:
     'such pages stay on this computer unless they say otherwise. Tell them as well that they can say ' +
     '"publish my pages" to open them on their phone (the setting "publishPages"). Once they say so, set it with config ' +
-    'and call show again with the same title and items, which publishes the page. Where they have begun to answer the ' +
+    'and call show again with the same fields, which publishes the page. Where they have begun to answer the ' +
     'file, let them finish that first.',
   missing: `this conversation has none of Claude Code's page tools, ${stays}`,
   deny: `a permission rule of theirs keeps Claude from publishing a page or from reading it, ${stays}`,
@@ -221,8 +221,6 @@ export const answersTexts = {
   /** Behind the turn that gave them the page. */
   goOn:
     'The person has the page now. Go on with the work that does not wait for its answers. Where none is left after all, end the turn with one short line.',
-  /** What the person is shown where the notice of a press comes behind its answers. The app can put before it that a hook stopped a message. */
-  late: 'Claude has your answers from the page already, so nothing is missing.',
   settled: 'The page waits for no answers any more. What the person said of it in this conversation counts.',
 
   // Why nothing was recorded

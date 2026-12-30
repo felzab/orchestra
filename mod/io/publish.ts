@@ -5,7 +5,7 @@ import type { EngineInterface } from 'claude-code'
 import { pageServer, pageTool } from '../core/names.ts'
 import type { JsonObject } from '../core/types.ts'
 
-type Tool = 'publish_files' | 'declare_capabilities' | 'get_artifact' | 'read_comments' | 'db_get' | 'db_list'
+type Tool = 'publish_files' | 'declare_capabilities' | 'get_artifact' | 'read_comments' | 'resolve_comment' | 'db_get' | 'db_list'
 
 /** What a page tool says of a page. */
 export interface Published {
@@ -81,18 +81,29 @@ export const sentCall = (link: string, round: number) => ({
   input: { slug: link, path: `sent/${String(round)}` },
 })
 
-/** The block that the button of a round sent last, and when, or `null` where it was not pressed yet. */
+/**
+ * The block that the button of a round sent last, when, and the thread of the comment that called Claude then, or `null` where
+ * it was not pressed yet.
+ */
 export async function readSent(
   $: EngineInterface,
   link: string,
   round: number,
-): Promise<Answered<{ readonly block: string; readonly at: number } | null>> {
+): Promise<Answered<{ readonly block: string; readonly at: number; readonly thread: string | null } | null>> {
   const { isError, text, value, documents } = await use($, 'db_get', sentCall(link, round).input)
   if (!isError && value.exists === false) return { kind: 'answered', value: null }
-  const { block, at } = documents[0] ?? {}
+  const { block, at, thread } = documents[0] ?? {}
   return typeof block === 'string' && typeof at === 'number'
-    ? { kind: 'answered', value: { block, at } }
+    ? { kind: 'answered', value: { block, at, thread: typeof thread === 'string' ? thread : null } }
     : { kind: 'failed', why: text }
+}
+
+/** Closes a thread of the page at this link, so that no notice of its comment comes any more. */
+export async function closeThread($: EngineInterface, link: string, thread: string): Promise<void> {
+  const page = await findPublished($, link)
+  if (page.kind === 'failed' || page.value === null) return
+  const { slug, read } = page.value
+  await use($, 'resolve_comment', { slug, thread, ...(read === 'owner' ? {} : { shared_live: read }) })
 }
 
 /** What stands on the page at a question, which counts for nothing until the button is pressed. */

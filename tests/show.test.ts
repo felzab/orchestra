@@ -12,8 +12,9 @@ import { findPage } from '../mod/io/asked.ts'
 import { writePage } from '../mod/io/page-file.ts'
 import { show, showForm } from '../mod/ops/show.ts'
 import { answersTexts, publishTexts as texts, showTexts } from '../mod/text/pages.ts'
+import { opening } from '../mod/text/week.ts'
 import { data, makeCaller } from './caller.ts'
-import { type Calls, loadLimit, standIn } from './engine.ts'
+import { type Calls, loadLimit, settle, standIn } from './engine.ts'
 
 const png = '\x89PNG\r\n\x1a\n'
 const [head, foot] = ['<title></title><script type="application/json" id="data">', '</script>'] as const
@@ -273,14 +274,19 @@ test('one call puts the page on the account, lets its button send and gives the 
   expect([...one.files.keys()].filter((path) => path.startsWith(scratchpad))).toEqual([])
 })
 
-test('behind the turn that gives them the page Claude goes on where work is left, and not where all of it waits', async () => {
-  for (const [turnId, goesOn, submitted] of [['t1', { goesOn: true }, [answersTexts.goOn]], ['t2', {}, []]] as const) {
-    const one = desk()
+test('behind the turn that gives them the page Claude goes on where work is left, and not where all of it waits or they stopped it', async () => {
+  for (const [turnId, goesOn, stoppedAt, submitted] of [
+    ['t1', true, null, [`${opening} ${answersTexts.goOn}`]],
+    ['t2', false, null, []],
+    ['t3', true, '2026-01-02T03:04:05.000Z', []],
+  ] as const) {
+    const one = desk({ work: { stoppedAt } })
     noteTurn({ text: '', turnId })
-    const call = { tool: 'mcp__orchestra__show', title: 'The header', items: [approve], ...goesOn }
+    const call = { tool: 'mcp__orchestra__show', title: 'The header', items: [approve], goesOn }
     await answerTool(one.$, call as unknown as Parameters<typeof answerTool>[1], new AbortController().signal)
     goOnBehind(one.$, { answer: '', durationMs: 1, isAborted: false, reason: 'answer', turnId })
     await one.$.clock.sleep(5000)
+    await settle(one.$)
     expect([one.submitted, 'goesOn' in one.onPage()]).toEqual([[...submitted], false])
   }
 })

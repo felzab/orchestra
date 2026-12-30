@@ -6,7 +6,8 @@ import { type AskedItem, type Block, decisionOn, findBlock, type Given, judgeBlo
 import type { Answer, JsonObject, ToolForm } from '../core/types.ts'
 import { answersFile, type Work } from '../core/work.ts'
 import { type AskedPage, changePage, findPage, type Round, waitingOn } from '../io/asked.ts'
-import { readDrafts, readSent, ruleOn, sentCall } from '../io/publish.ts'
+import { closeThread, readDrafts, readSent, ruleOn, sentCall } from '../io/publish.ts'
+import { orFault } from '../io/fault.ts'
 import { inTime, readTime } from '../io/scope.ts'
 import { addLines, findLastWork, findOwnWork, workFolder } from '../io/store.ts'
 import { maskValue } from '../io/words.ts'
@@ -73,7 +74,7 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
   if (block !== null && block.lines.length > 0) {
     const { given, faults } = judgeBlock(block, own.items)
     if (faults.length > 0) return refuse(answersTexts.faulty(faults))
-    return tell([(await record($, work, asked, own, given)) ?? answersTexts.again(asked.page, own.round)])
+    return tell([(await record($, work, asked, own, { given, thread: null })) ?? answersTexts.again(asked.page, own.round)])
   }
   const { link } = asked
   if (link === null) return refuse(answersTexts.noLink)
@@ -86,7 +87,7 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
     const drafts = await readDrafts($, link, one.round)
     const unsent = drafts.filter(({ changedAt }) => changedAt > sent.at).length
     return tell([
-      (await record($, work, asked, one, sent.given)) ?? answersTexts.again(asked.page, one.round),
+      (await record($, work, asked, one, sent)) ?? answersTexts.again(asked.page, one.round),
       unsent === 0 ? null : answersTexts.unsent(unsent),
     ])
   }
@@ -117,6 +118,26 @@ export async function findSentAt($: EngineInterface): Promise<number | null | un
   return (await compare($, own, sent.given)).changed.length === 0 ? null : sent.at
 }
 
+/** The round whose answers were written down last, as long as the comment that called Claude for it may still stand open. */
+let taken: { readonly link: string; readonly round: number; readonly thread: string | null } | null = null
+
+/**
+ * Closes that comment. Run as the answers are written down, and once more as the turn ends, since a look can come before the
+ * comment: the notice of one that stays open begins a turn of its own, only to say that all is here.
+ */
+export async function closeTaken($: EngineInterface): Promise<void> {
+  if (taken === null) return
+  const { link, round } = taken
+  const close = async (): Promise<void> => {
+    const sent = taken?.thread == null ? await readSent($, link, round) : null
+    const thread = taken?.thread ?? (sent?.kind === 'answered' ? sent.value?.thread : null)
+    if (!thread) return
+    taken = null
+    await closeThread($, link, thread)
+  }
+  await inTime($, orFault($, { event: 'turn.complete' }, close), lookLimit, null)
+}
+
 /** The page of this conversation's work from which answers can still come. */
 async function findAwaited($: EngineInterface): Promise<{ readonly work: Work; readonly asked: AskedPage } | null> {
   const work = await findOwnWork($)
@@ -135,7 +156,14 @@ export async function takeSent($: EngineInterface, work: Work, asked: AskedPage,
   const own = asked.rounds.at(-1)
   if (asked.link === null || own === undefined) return null
   const sent = await inTime($, readFromPage($, asked.link, own), lookLimit, null)
-  return sent === null || typeof sent === 'string' ? null : record($, work, asked, own, sent.given, ending)
+  return sent === null || typeof sent === 'string' ? null : record($, work, asked, own, sent, ending)
+}
+
+interface Sent {
+  readonly given: ReadonlyMap<number, Given>
+  readonly at: number
+  /** That of the comment which called Claude, or `null` where the page has not written it down yet. */
+  readonly thread: string | null
 }
 
 /** What the button of a round sent, `null` where it was not pressed yet, or why it cannot be taken. */
@@ -143,7 +171,7 @@ async function readFromPage(
   $: EngineInterface,
   link: string,
   { round, items }: Round,
-): Promise<{ readonly given: ReadonlyMap<number, Given>; readonly at: number } | string | null> {
+): Promise<Sent | string | null> {
   const unread = (why: string): string => answersTexts.unread(why, sentCall(link, round))
   const rule = await ruleOn($, 'db_get', 'db_list')
   if (rule === 'ask') return unread(answersTexts.ask)
@@ -154,7 +182,7 @@ async function readFromPage(
   const block = findBlock(read.value.block)
   if (block === null) return unread(answersTexts.said(answersTexts.noBlock))
   const { given, faults } = judgeBlock(block, items)
-  return faults.length > 0 ? answersTexts.faulty(faults) : { given, at: read.value.at }
+  return faults.length > 0 ? answersTexts.faulty(faults) : { ...read.value, given }
 }
 
 /** What of a round's answers is new, beside all of them as they are kept, and which of their fields held a secret. */
@@ -175,7 +203,7 @@ async function record(
   work: Work,
   asked: AskedPage,
   own: Round,
-  given: ReadonlyMap<number, Given>,
+  { given, thread }: Pick<Sent, 'given' | 'thread'>,
   ending = work.endedAt === null ? answersTexts.ending : answersTexts.endingOver,
 ): Promise<string | null> {
   const { kept, fields, changed } = await compare($, own, given)
@@ -198,6 +226,8 @@ async function record(
   const path = answersFile(await workFolder($, work.name))
   await addLines($, path, lines)
   await changeRound($, work, asked, own.round, { answers: kept, takenAt: at, isSettled: false })
+  if (asked.link !== null) taken = { link: asked.link, round: own.round, thread }
+  if (thread !== null) await closeTaken($)
 
   const rows = news.map(({ item: { number, question }, note, decision, recommended, later }) => {
     const said = answersTexts.stands(decision, recommended, note)

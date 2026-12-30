@@ -1021,9 +1021,14 @@ async function giveBack() {
   tell(words.sending)
   try {
     // A draft that was changed later than this is not sent.
-    await db.doc(`sent/${data.round}`).set({ block, at: Math.max(Date.now(), ...questions.map(({ changedAt }) => changedAt)) })
+    const place = db.doc(`sent/${data.round}`)
+    const answers = { block, at: Math.max(Date.now(), ...questions.map(({ changedAt }) => changedAt)) }
+    await place.set(answers)
     sent = block
-    const isCalled = await callClaude(block)
+    const thread = await callClaude(block)
+    const isCalled = thread !== null
+    // By it the comment is closed once Claude has the answers.
+    if (isCalled) place.set({ ...answers, thread }).catch(() => {})
     // An answer that changed meanwhile was not sent.
     if (writeBlock() === block) tell(isCalled ? (open > 0 ? say('goneSome', open) : words.gone) : words.kept)
   } catch {
@@ -1034,16 +1039,15 @@ async function giveBack() {
   tellCounts()
 }
 
-/** Calls Claude by a comment, and gives whether one went out. It can still find the answers without. */
+/** Calls Claude by a comment, and gives its thread, or `null` where none went out. Claude can still find the answers without. */
 async function callClaude(block) {
-  if (!canCall) return false
+  if (!canCall) return null
   try {
     const anchor = await comments.anchorFor(title.querySelector('h1'))
     // A comment holds 4 KiB, which many answers do not fit into. So it says where they are, by the first line alone.
-    await comments.sendToClaude({ anchor, text: block.split('\n')[0] })
-    return true
+    return (await comments.sendToClaude({ anchor, text: block.split('\n')[0] })).threadId
   } catch {
-    return false
+    return null
   }
 }
 

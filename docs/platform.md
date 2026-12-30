@@ -710,10 +710,9 @@ person whole for certain (2.1.352 and 2.1.358 on Windows; the editor extension w
 
 What stands in place of such a text can be a short summary of it: twice of two a link was gone from it in the desktop
 app. The transcript holds it as a block of thinking with `thinkingDisplay` at `updates` (2.1.358 on Windows). Nothing that
-a mod shows takes its place. A line of `$.ui.log` with a link did not come on the phone, over Remote Control, and by the
-app's own code it stands in the desktop app for ten seconds, one at a time, while the conversation is open; `$.ui.status`
-stays, cut short. Neither makes a link of an address (app 20.3155). So Claude ends its turn with the link, and goes on
-behind it where work is left. Used in: `mod/events/tools.ts`, `mod/text/pages.ts`.
+a mod shows takes its place: a line of `$.ui.log` stands in the conversation of the desktop app and stays there, and did
+not come on the phone, over Remote Control (2.1.358 on Windows). So Claude ends its turn with the link, and goes on behind
+it where work is left. Used in: `mod/events/tools.ts`, `mod/text/pages.ts`.
 
 ## Pages and pictures
 
@@ -736,10 +735,9 @@ the tool off the list too, and `$.tool.check` tells the two apart: it rejects wh
   thread and not the text, orders the model to answer in that thread, and says that a comment from the page's code is
   not to be taken as the user's own words.
 
-**A notice that a hook drops** begins no turn, and the person reads the hook's reason: behind "Prompt dropped by a hook:" in
-what Claude Code writes, alone in the app's Code tab, and elsewhere in the app behind "A hook stopped a message, so Claude
-didn't reply to it:". The first was seen in a run with the stand-in (2.1.358 on Windows), and the app's two stand in its
-own code (app 20.3155).
+**A notice that comes late,** once the answers are written down, begins a turn only to say so. Dropped by a hook it stands in
+the desktop app as a warning, "A hook blocked your prompt" (2.1.358 on Windows). So the page keeps the thread of its comment
+beside the answers, and the program closes it by `resolve_comment` once it has them.
 
 One press can reach several conversations, once as a message and once as a notice: the one that is open beside the page
 in the app, and each terminal that published the page. The two name one page by different addresses,
