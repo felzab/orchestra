@@ -24,6 +24,8 @@ export interface Round {
   readonly items: readonly AskedItem[]
   /** What the person sent, by the number of each item, or `null` before that. */
   readonly answers: Readonly<Record<string, Given>> | null
+  /** When something they sent was taken in last, or `null` before that. */
+  readonly takenAt: string | null
   /** Whether they answered it in the conversation instead. */
   readonly isSettled: boolean
 }

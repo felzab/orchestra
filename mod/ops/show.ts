@@ -72,7 +72,7 @@ export async function show($: EngineInterface, input: ShowInput): Promise<Answer
   await writePage($, await pagesFolder($, work.name), name, html)
   const asked: AskedPage = before ?? { page, link: null, rounds: [] }
   await changePage($, work.name, asked, ({ rounds }) => ({
-    rounds: [...rounds, { round, title: content.title, file, items, answers: null, isSettled: false }],
+    rounds: [...rounds, { round, title: content.title, file, items, answers: null, takenAt: null, isSettled: false }],
   }))
   const said = [
     showTexts.built(page, round),

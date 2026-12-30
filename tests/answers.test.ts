@@ -41,7 +41,7 @@ let minutes = 0
 /** A conversation whose work has a page, with what lies in the page's database. */
 async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Which colour?')]], link: address = link }: Setting = {}) {
   // Each later than all that the one before did, since the look counts its 30 seconds for the whole process.
-  minutes += 10
+  minutes += 180
   const engine = makeCaller({ work, now: now + minutes * 60_000 })
   /** The documents of the database by their paths, why a tool refuses, by its name, and what `$.tool.check` answers. */
   const page: { documents: Record<string, JsonObject>; refused: Record<string, string>; check: JsonObject | null; comment: string; isSlow: boolean } = {
@@ -94,6 +94,7 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
       file: `/pages/k3f2-${String(index + 1)}.html`,
       items: items.map((item, place) => ({ ...item, number: place + 1 })),
       answers: null,
+      takenAt: null,
       isSettled: false,
     })),
   }
@@ -184,14 +185,16 @@ test('a press within a turn reaches Claude with the call under way, and its late
   expect([text?.startsWith(texts.opening('k3f2', 1, said)), text?.endsWith(texts.endingWithin), others]).toEqual([true, true, [null]])
   expect([one.used, one.words()]).toEqual([['db_get'], both])
   expect(await one.hear(noticeOf(), 'task-notification')).toBe(texts.again('k3f2', 1))
-  // With nothing left that waits, nothing is asked.
+  // For an hour a further press is found too, by which they correct one.
+  one.press('1 A\n2 as recommended')
+  expect((await one.look(59 * 60_000))[0]).toContain(texts.openingAgain('k3f2', 1, said))
   one.used.length = 0
-  expect([await one.look(30_000), one.used]).toEqual([[null, null], []])
+  expect([await one.look(60 * 60_000), one.used]).toEqual([[null, null], []])
 })
 
-test('it looks again after 30 seconds, and a draft, a failed look, a slow one and an absence bring nothing', async () => {
+test('it looks again after 30 seconds, also while they are away, and a draft, a failed look and a slow one bring nothing', async () => {
   const nothing = [null, null]
-  const one = await desk()
+  const one = await desk({ work: { awaySince: at } })
   one.page.documents['draft-1/1'] = { pick: 'B', note: '', changedAt: 2000 }
   expect([await one.look(), await one.look(29_000), one.used]).toEqual([nothing, nothing, ['db_get']])
   one.press('1 B\n2 as recommended')
@@ -206,11 +209,9 @@ test('it looks again after 30 seconds, and a draft, a failed look, a slow one an
   one.page.isSlow = false
   expect((await one.look(30_000))[0]).toContain(texts.endingWithin)
 
-  for (const change of [{ work: { awaySince: at } }, { link: null }]) {
-    const other = await desk(change)
-    other.press('1 B\n2 as recommended')
-    expect([await other.look(), other.used]).toEqual([nothing, []])
-  }
+  const file = await desk({ link: null })
+  file.press('1 B\n2 as recommended')
+  expect([await file.look(), file.used]).toEqual([nothing, []])
 })
 
 test('what came goes with the result of a call of Bash, and not of one of an agent', { timeoutMs: loadLimit }, async ($, on) => {

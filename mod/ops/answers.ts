@@ -89,19 +89,32 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
 
 /** The longest that a call of Claude's waits for the look at a page. */
 const lookLimit = 3000
+/** So long after a press the page is looked at for a further one, by which the person corrects it. */
+const correctedFor = 60 * 60_000
 
 /**
- * Records what was sent from the round that waits, and gives the text for Claude in the middle of its work, or `null`. What this
- * cannot read is left to the notice that follows the turn.
+ * Gives what was sent from the page for Claude in the middle of its work, or `null`: from a round that waits, and for an hour from
+ * one that was taken in.
  */
 export async function findNews($: EngineInterface): Promise<string | null> {
   const work = await findOwnWork($)
-  if (work === null || work.awaySince !== null || (await findWaitingPage($, work.name)) === null) return null
-  const asked = await findPage($, work.name)
-  const own = asked?.rounds.at(-1)
-  if (asked === null || asked.link === null || own === undefined) return null
+  const asked = work === null ? null : await findPage($, work.name)
+  const takenAt = asked?.rounds.at(-1)?.takenAt ?? null
+  if (work === null || asked === null) return null
+  const isJustTaken = takenAt !== null && (await $.clock.now()) - Date.parse(takenAt) < correctedFor
+  if (!isJustTaken && (await findWaitingPage($, work.name)) === null) return null
+  return takeSent($, work, asked, answersTexts.endingWithin)
+}
+
+/**
+ * Records what was sent from the last round, and gives the text for Claude, or `null` where nothing is new. What this cannot read
+ * is left to the notice that follows the turn.
+ */
+async function takeSent($: EngineInterface, work: Work, asked: AskedPage, ending: string): Promise<string | null> {
+  const own = asked.rounds.at(-1)
+  if (asked.link === null || own === undefined) return null
   const sent = await inTime($, readFromPage($, asked.link, own), lookLimit, null)
-  return sent === null || typeof sent === 'string' ? null : record($, work, asked, own, sent.given, answersTexts.endingWithin)
+  return sent === null || typeof sent === 'string' ? null : record($, work, asked, own, sent.given, ending)
 }
 
 /** What the button of a round sent, `null` where it was not pressed yet, or why it cannot be taken. */
@@ -152,7 +165,7 @@ async function record(
   })
   const path = answersFile(await workFolder($, work.name))
   await addLines($, path, lines)
-  await changeRound($, work, asked, own.round, { answers: kept, isSettled: false })
+  await changeRound($, work, asked, own.round, { answers: kept, takenAt: at, isSettled: false })
 
   const rows = changed.map((item) => {
     const { number, question } = item
