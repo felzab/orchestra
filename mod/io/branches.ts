@@ -1,5 +1,6 @@
 // How the Git branches of a folder stand, for the commands that `begin`, `open` and `end` give Claude.
 import type { EngineInterface } from 'claude-code'
+import { wholeLooks } from '../core/check.ts'
 import { refuseName } from '../core/names.ts'
 import type { Work } from '../core/work.ts'
 import { branchTexts } from '../text/branches.ts'
@@ -239,12 +240,18 @@ export async function placeWork(
     }
   }
   const from = begins === 'no' ? null : await commitAt($, folder, start)
-  if (begins === 'new') {
-    const before = line(await ask($, folder, ['merge-base', start, main.ref]))
-    if (before !== null && before !== from) said = `${said ?? ''} ${branchTexts.beginsBehind(main.name, before)}`
-  }
   const bringsIn = branchTexts.bringsIn(base.ref, base.ref === base.name ? null : branches.remote)
   return { from, branch: isAnew ? null : work.branch, said: said === null ? bringsIn : `${said}\n${bringsIn}` }
+}
+
+/** The line for whoever checks a work that began with commits which are not merged, as long as nobody has looked at all of it, or `null`. */
+export async function sayOlder($: EngineInterface, work: Work): Promise<string | null> {
+  const { folder, stoodOn, from } = work
+  if (from === null || wholeLooks(work).length > 0) return null
+  const branches = await readBranches($, folder, stoodOn)
+  if (branches === null) return null
+  const before = line(await ask($, folder, ['merge-base', from, branches.main.ref]))
+  return before === null || before === from ? null : branchTexts.beginsBehind(branches.main.name, before)
 }
 
 /** What `begin` says before a new work: of the last work's branch that is not merged, or of the person's own that is checked out. */

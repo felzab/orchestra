@@ -4,6 +4,7 @@ import { isAnswered, reportsOf } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import { answersFile, type Check, messageFile, type Work } from '../core/work.ts'
 import { checkTexts } from '../text/check.ts'
+import { sayOlder } from './branches.ts'
 import { commitAt } from './git.ts'
 import { readSettings } from './settings.ts'
 import { workFolder } from './store.ts'
@@ -39,9 +40,14 @@ export async function callToCheck(
   return JSON.stringify(call, null, 2)
 }
 
-/** The call that has all looked at which came since the last wish. A stage is one that later breaks what stood before it. */
-export function callForAll($: EngineInterface, work: Work, from: string | null): Promise<string> {
-  return callToCheck($, work, from, work.isStage ? [checkTexts.furtherPart] : [])
+/**
+ * The call that has all looked at which came since the last wish, and behind it the line for what stood there before. A stage is
+ * one that later breaks what stood before it.
+ */
+export async function callForAll($: EngineInterface, work: Work, from: string | null): Promise<string> {
+  const call = await callToCheck($, work, from, work.isStage ? [checkTexts.furtherPart] : [])
+  const older = await sayOlder($, work)
+  return older === null ? call : `${call}\n${older}`
 }
 
 /**

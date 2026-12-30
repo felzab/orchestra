@@ -18,9 +18,9 @@ export const branchTexts = {
     ])}. Where Git refuses since files of theirs are in the way, leave those files as they are and ask them.`,
   /** Behind it where the folder stands on a branch of theirs that holds more than the main version. */
   goesBack: (own: string): string => `The work goes back into "${own}".`,
-  /** Of a new work whose branch begins with commits that are not merged. `before` is the commit at which those begin. */
+  /** Behind the call that has all of a work checked which began with commits that are not merged. `before` is the commit at which those begin. */
   beginsBehind: (main: string, before: string): string =>
-    `The work begins with commits that "${main}" lacks, and its check looks only at what follows them. Where nobody has checked those yet, put this line behind the prompt of the check: ` +
+    `The work begins with commits that "${main}" lacks, and its check looks only at what follows them. Where nobody has checked those yet, put this line behind the prompt of that call: ` +
     `"${olderLine(before)}"`,
   /** In a linked worktree, or on a branch that is the work's already. */
   staysOn: (branch: string): string => `Work on the Git branch "${branch}", which this folder stands on, and make no other.`,

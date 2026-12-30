@@ -80,7 +80,7 @@ export const workTexts = {
       (weeks === undefined
         ? '. Say nothing of their week, since nobody can tell how much their plan holds.'
         : ` and about ${share(0.55)} to ${share(6.4)} % of a week on their plan, and a small one takes less than 1 %. Say that it is a rough guess.`) +
-      ' Where nothing is to be asked, say so of a large work in one sentence before you build.'
+      ` Where nothing is to be asked, tell them before you build, in one sentence, how long a large work takes${weeks === undefined ? '' : ' and how much of their week'}.`
     )
   },
   leftOfWeek: (share: number, stop: number): string =>

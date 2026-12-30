@@ -282,10 +282,11 @@ test('a check without a copy of the project gets the right call, and one with no
   files.set('/shop/hers.ts', 'one')
   made.run('/shop', ['add', '-A'])
   made.run('/shop', ['commit', '-m', 'hers'])
-  const { said, from: start } = await placeWork($, { folder: '/shop', name: 'shop', stoodOn: 'hers', branch: null }, 'new')
-  const line = /"(Nobody has checked[^"]+)"/.exec(said ?? '')?.[1] ?? ''
-  expect(line).toContain(from)
-  files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), from: start }))
+  const { from: start } = await placeWork($, { folder: '/shop', name: 'shop', stoodOn: 'hers', branch: null }, 'new')
+  files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), from: start, stoodOn: 'hers' }))
+  const line = olderLine(from ?? '')
+  // The work can have gone on in a conversation that has not seen it open.
+  expect((await end($, {})).text).toContain(`"${line}"`)
   const order = checkTexts.order(`${data}/works/shop/answers.jsonl`, start)
   expect(await refusal({ ...given, prompt: order })).toBe(checkTexts.nothingToCheck)
   expect(await refusal({ ...given, prompt: `${order}\n${line}` })).toBe(null)
@@ -504,6 +505,7 @@ test('what an answer names as not opened, or does not say, is told to Claude and
     ['One fault.\n\nNot opened: b.test.ts, docs/c.md', 'b.test.ts, docs/c.md'],
     ['One fault.\n\n**Not opened:** `b.test.ts`.', '`b.test.ts`'],
     ['One fault.\n\nNot opened: none (of b.lock only the head was read)', 'none (of b.lock only the head was read)'],
+    ['One fault.\n\nNot opened: none (b.lock left out as generated)', 'none (b.lock left out as generated)'],
     ['One fault.\n\nNot opened: .gitignore', '.gitignore'],
     ['One fault.', ''],
   ] as const) {
@@ -515,7 +517,7 @@ test('what an answer names as not opened, or does not say, is told to Claude and
     const { told: said, first } = await told(...given)
     return said.length === 0 && first.isDone
   }
-  for (const line of ['Not opened: none.', '"Not opened: none"', '`Not opened: none`', '> ## Not opened: "none".', 'Not opened: `none`', 'Not opened: nothing', 'Not opened: `.git` (a file of Git)', 'Not opened: none (b.lock read as its changes)']) {
+  for (const line of ['Not opened: none.', '"Not opened: none"', '`Not opened: none`', '> ## Not opened: "none".', 'Not opened: `none`', 'Not opened: nothing', 'Not opened: `.git` (a file of Git)', 'Not opened: none (b.lock and c.ts read as their diffs, new files whole)']) {
     expect([line, await isQuiet([`One fault.\n\n${line}`])]).toEqual([line, true])
   }
   expect(await isQuiet(['It loses money.'], `\n${errandLines.harm} the till loses money.`)).toBe(true)

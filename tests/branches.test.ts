@@ -1,9 +1,9 @@
 // The Git commands that `begin`, `open` and `end` give, for each way a folder can stand. What each command does was seen in the
 // real git; here it is held that the right one is given.
 import { expect, test } from 'claude-code/testing'
-import { placeWork, sayEnding, sayReturn, sayStanding, seeBranch } from '../mod/io/branches.ts'
+import { placeWork, sayEnding, sayOlder, sayReturn, sayStanding, seeBranch } from '../mod/io/branches.ts'
 import type { Work } from '../mod/core/work.ts'
-import { data, inProject, makeCaller, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const other = (name: string, change: Partial<Work> = {}) => ({
@@ -90,18 +90,21 @@ test('a server that does not answer keeps no work from its beginning, and nobody
   expect(asked).toEqual([expect.objectContaining({ GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', GCM_INTERACTIVE: 'never' })])
 })
 
-test('a new work that begins with commits which are not merged says where those begin, for whoever checks them too', async () => {
-  const named = async (calls: readonly string[], begins: 'new' | 'again' = 'new') => {
+test('where a work began with commits that are not merged, whoever checks it first hears where those begin', async () => {
+  const named = async (calls: readonly string[], checks: Work['checks'] = []) => {
     const { $, work, made } = project(calls)
-    const { said } = await placeWork($, work, begins)
-    return said?.includes(`read all since commit ${made.commitOf('main') ?? ''}.`)
+    const { from } = await placeWork($, work, 'new')
+    const said = await sayOlder($, workRecord({ ...work, from, checks }))
+    return said?.includes(`read all since commit ${made.commitOf('main') ?? ''}.`) ?? false
   }
   expect(await named(['switch -c hers', '+hers.ts', '+more.ts'])).toBe(true)
   expect(await named(['switch -c hers', '+hers.ts', 'switch --detach hers'])).toBe(true)
   expect(await named([])).toBe(false)
   expect(await named(['switch -c hers'])).toBe(false)
-  // What a later wish finds there, the work itself has built.
-  expect(await named(['switch -c hers', '+hers.ts'], 'again')).toBe(false)
+  // One who has looked at all of it was told, and somebody who was cut off has not looked.
+  const failed = checkRecord({ looks: [lookRecord({ answeredAt: null, status: 'failed' })] })
+  expect(await named(['switch -c hers', '+hers.ts'], [failed])).toBe(true)
+  expect(await named(['switch -c hers', '+hers.ts'], [checkRecord({ looks: [lookRecord()] })])).toBe(false)
 })
 
 test('without a server and a usual name the branch on which the work began is the main version', async () => {
