@@ -1,12 +1,13 @@
 // The person's stop: whom it stops, what starts while it stands, and how it ends.
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
+import { beginTurn } from '../mod/events/session.ts'
 import { noteCleared } from '../mod/io/store.ts'
 import { open } from '../mod/ops/open.ts'
 import { refusalWhileStopped, stop } from '../mod/ops/stop.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { inProject, makeCaller, me, shownIn } from './caller.ts'
+import { inProject, makeCaller, me, recordPath, shownIn } from './caller.ts'
 import { standIn } from './engine.ts'
 
 /** A work with a check that runs, one that has answered, and an agent that is none of orchestra's. */
@@ -37,6 +38,25 @@ test('with `finish` the check ends by itself, and the person reads when the acco
   expect([statuses(), record().stoppedAt === null]).toEqual([['waiting', 'idle', 'running'], false])
   agents.splice(0, 1)
   expect(await stop($, true)).toEqual({ isDone: true, text: stopTexts.canChange })
+})
+
+test('after `finish` they hear once that the account can change, as a turn begins behind the end of the last agent', async () => {
+  const told = async (isFinishing: boolean, change: Partial<Work> = {}) => {
+    const { $, agents, appended, files, record } = atWork()
+    const notices: string[] = []
+    const turn = standIn($, { ui: { notify: (text: string) => Promise.resolve(notices.push(text)) } })
+    await stop($, isFinishing)
+    await beginTurn(turn)
+    const before = notices.length
+    files.set(recordPath, JSON.stringify({ ...record(), ...change }))
+    agents.splice(0, 1)
+    await beginTurn(turn)
+    await beginTurn(turn)
+    return [before, notices, appended.map(({ text }) => text)]
+  }
+  expect(await told(true)).toEqual([0, [stopTexts.canChangeNow], [stopTexts.canChangeForModel]])
+  expect(await told(false)).toEqual([0, [], []])
+  expect(await told(true, { stoppedAt: null })).toEqual([0, [], []])
 })
 
 test('an agent that Claude Code did not stop is named with its words, and keeps no other from being stopped', async () => {

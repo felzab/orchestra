@@ -36,7 +36,10 @@ test('a stop stands among what the person has to do, and an agent at work among 
   const looks = [lookRecord({ answeredAt: null, status: null })]
   const { agents, say } = folder([{ checks: [checkRecord({ looks })] }])
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'running' })
-  expect((await say()).at(-1)).toBe(statusTexts.checking(1))
+  expect((await say()).at(-1)).toBe(statusTexts.checking(1, false))
+  const both = folder([{ stoppedAt: at, checks: [checkRecord({ looks })] }])
+  both.agents.push({ id: 'a1', type: 'orchestra:check', status: 'running' })
+  expect((await both.say()).at(-1)).toBe(statusTexts.checking(1, true))
 })
 
 test('who checked the work is said with what changed since, and a check that found nobody as none', async () => {

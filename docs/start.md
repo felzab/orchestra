@@ -169,9 +169,9 @@ place there, [write the new one into the work](state.md#the-projects-folder-was-
 
 **With another Claude account** the work stays yours:
 
-1. Type `/orchestra:stop finish`. Agents that run finish, and nothing new begins. The answer says whether you can change now;
-   where an agent still ran, type the same once more to learn it. While Claude is working, write "finish this step, I want to
-   change the account" instead, since a command waits.
+1. Type `/orchestra:stop finish`. Agents that run finish, and nothing new begins. The answer says whether you can change now,
+   and where an agent still ran, a notice and Claude tell you once it has ended. While Claude is working, write "finish this
+   step, I want to change the account" instead, since a command waits.
 2. In the desktop app choose **Log out** in the app's menu and sign in anew. In a terminal type `/login`.
 3. Type `/orchestra:start`, in the app in a new conversation in the same folder.
 

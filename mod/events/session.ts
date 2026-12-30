@@ -9,6 +9,7 @@ import { setOffered } from '../io/offered.ts'
 import { beginWords } from '../io/said.ts'
 import { changeWork, FileTrouble, findOwnWork, noteCleared, readWork, workFolder } from '../io/store.ts'
 import { tellModel } from '../io/tell-model.ts'
+import { tellCanChange } from '../ops/stop.ts'
 import { sessionTexts, workTexts } from '../text/work.ts'
 
 /**
@@ -48,6 +49,7 @@ export async function beginTurn($: EngineInterface): Promise<void> {
   const own = await $.session.id()
   if (holderOf(work) === own) {
     if (work.endedAt === null) await settleLooks($, work)
+    await tellCanChange($, work)
     return
   }
   if ((await $.state.get({ plugin: 'orchestra', key: 'isReplaced' })).value === true) return

@@ -50,7 +50,7 @@ export async function status($: EngineInterface): Promise<Answer> {
   if (work !== undefined) {
     said.push('', statusTexts.next)
     if (!isHere) said.push(statusTexts.elsewhere(work.title))
-    else if (checking > 0) said.push(statusTexts.checking(checking))
+    else if (checking > 0) said.push(statusTexts.checking(checking, work.stoppedAt !== null))
     else said.push(needs.length === 0 ? statusTexts.goesOn : statusTexts.onceDone)
   }
   if (week.kind === 'read') said.push('', statusTexts.week(week.percent, values.usageStopPercent))
