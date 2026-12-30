@@ -39,7 +39,7 @@ export const openForm: ToolForm = {
       },
       kind: {
         enum: ['build', 'question'],
-        description: 'A review or an answer, which changes nothing, is `question`. Without it, `build`.',
+        description: 'A review or an answer, which changes nothing, is `question`. Without it, what the work was, and `build` for a new one.',
       },
       way: {
         enum: ['simple', 'thorough'],
@@ -55,7 +55,7 @@ export const openForm: ToolForm = {
         type: 'string',
         minLength: 1,
         description:
-          'What they said yes to and did not write themselves, whole, such as a plan or the list of parts, also in a work that is open.',
+          'What is not written down by itself, whole: what they wrote before they typed the start and still want, in their own words, and what they said yes to and did not write, such as a plan or the list of parts. Also in a work that is open.',
       },
       notSynced: { type: 'boolean', description: 'True once they said that no service syncs this folder.' },
     },

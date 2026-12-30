@@ -22,6 +22,10 @@ export const listed = (paths: readonly string[]): string =>
 /** How many weeks on a plan one on Ultra holds, by Anthropic's own pages: https://support.claude.com/en/articles/17728952-what-is-the-ultra-plan */
 const weeksOnUltra: Readonly<Record<string, number>> = { max_20x: 1, max_5x: 2, pro: 10 }
 
+/** Else what they wrote themselves would lie in no commit once Claude has changed the file. */
+const savesFirst =
+  'One of theirs that this work has to change goes first into a commit of its own, once open has said on which branch: that file alone, by its path and as it stands, unless it may hold a secret.'
+
 export const workTexts = {
   // How it was started
   nobodyThere:
@@ -72,7 +76,10 @@ export const workTexts = {
   /** `wrong` holds a sentence for each value in the settings files that does not count. */
   wrongSettings: (wrong: readonly string[]): string => `Tell them in your first reply: ${wrong.join(' ')}`,
   loose: (files: readonly string[]): string =>
-    `In no Git commit here: ${listed(files)}. They are the person's, or an earlier work left them half made. Leave each as it is and in no commit of yours, and name in the closing message those that touch this work.`,
+    `In no Git commit here: ${listed(files)}. They are the person's, or an earlier work left them half made. Leave each as it is and in no commit of yours, and name in the closing message those that touch this work. ${savesFirst}`,
+  /** The same as a work is taken up behind a break. */
+  leftLoose: (files: readonly string[]): string =>
+    `In no Git commit here: ${listed(files)}. The break left them so in the middle of a step of yours, or they are the person's: look at each before you build on. ${savesFirst}`,
   /**
    * From 39 trials of December 2026 and three large works that were measured then, of 47, 152 and 467 minutes. A week on Ultra
    * holds about 6.7 million weighted tokens for each percent, and they took 3.7, 9.9 and 42.7 million. `tier` is the plan as
@@ -103,7 +110,8 @@ export const workTexts = {
   wishTaken: (name: string, level: Level): string =>
     `The work "${name}" takes the wish in${level === 'unchecked' ? '. Nobody checks this wish, so say that in the closing message' : `, and its check at the level ${level} covers it`}.`,
   answers: (path: string): string =>
-    `What they asked for, each answer of theirs and what they agreed to is written down by itself in ${path}, so copy nothing there.`,
+    `What they have written since they typed the start, and each answer of theirs, is written down by itself in ${path}, so copy nothing there. ` +
+    'What they wrote before that and still want stands there only by `agreed`: where you left it out, call open once more with it.',
   /** For a work that somebody has checked by now, whose further check `end` asks for. */
   wasChecked: (reports: readonly string[]): string =>
     `It was checked before, and what was found stands in ${reports.join(', ')}: correct what of it is true and still stands. What is still to be checked end says.`,

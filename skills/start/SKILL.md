@@ -63,8 +63,9 @@ Call `open`, with `question` in `kind` where they want an answer or a review alo
 mistake could do real harm that nobody would see in time, or that could not be undone, such as wrong money, lost data,
 a door open to strangers or a wrong word that goes out, unless they set or ask for another level. Then build it
 yourself, as this project does such things. Commit your own files by their paths, nothing secret and nothing of
-theirs, nor, where Git has a remote here, what is private to somebody. Until the closing message write to them only as
-the check goes out and where they must do or decide something, in two sentences at most and nothing of tools.
+theirs but what `begin` says, nor, where Git has a remote here, what is private to somebody. Until the closing message
+write to them only as the check goes out and where they must do or decide something, in two sentences at most and
+nothing of tools.
 
 - What comes from outside, by hand or from a program, is wrong one day: name in plain words what cannot be read or does
   not fit, and count of it only what can mean one thing.
