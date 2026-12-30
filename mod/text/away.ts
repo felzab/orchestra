@@ -1,6 +1,6 @@
 // What the person and Claude read while the person is away: as they leave, where something is held for them, on their phone,
 // and as they are back.
-import { momentOf, onceAnew } from './week.ts'
+import { ifNot, momentOf, onceAnew, whileItRuns } from './week.ts'
 import { counted } from './words.ts'
 
 /** On one line, and no longer than a line of a phone can hold twice. What tells two calls apart stands at their end. */
@@ -40,7 +40,7 @@ export const awayTexts = {
   /** At the weekly stop. `isByItself` says that the work goes on after the reset without a message of theirs. */
   goesOnHeld: (resetsAt: string | null, isByItself: boolean): string => {
     const follows = isByItself
-      ? `It goes on by itself ${onceAnew(resetsAt)}, if this computer is on and this conversation still open then.`
+      ? `It goes on by itself ${onceAnew(resetsAt)}, ${whileItRuns}. If nothing goes on then, write a message here.`
       : `It waits for a message of yours ${onceAnew(resetsAt)}.`
     return `You count as away now. Agents at work now finish, and your weekly stop holds the rest back. ${follows}`
   },
@@ -110,7 +110,7 @@ export const awayTexts = {
     `Nothing runs in "${work}" now: your five-hour limit is reached. ` +
     (resetsAt === undefined
       ? 'After the reset a message of yours lets it go on.'
-      : `It goes on by itself after the reset on ${momentOf(resetsAt, ' at ')}, if this computer is on and the conversation open.`),
+      : `It goes on by itself after the reset on ${momentOf(resetsAt, ' at ')}. ${ifNot}`),
 
   // As they are back
   back: 'You count as back, and questions and permission prompts open for you again.',

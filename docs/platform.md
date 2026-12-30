@@ -27,7 +27,7 @@ What orchestra builds on is chosen in this order:
 | Knowing by one tool's name that a page can be published (D36) | No other sign exists | The person: orchestra says where pages are not available | The file on the computer is used |
 | Mods in a `claude -p` run (D79) | A bare run, in which no mod loads, is announced as the default, and no flag is named against it | The first step of the workflow that drives Claude Code | No driven run starts until it is repaired |
 | Which surfaces draw an option's `preview` (D40) | Drafts side by side in the desktop app | The session: the question comes back as an error | It is put again without it |
-| That `$.clock.every` goes on once the machine has slept (D74) | Nothing else begins a session at the weekly reset | The person | They type `/orchestra:start` |
+| That `$.clock.every` goes on once the machine has slept (D74) | Nothing else begins a session at the weekly reset | The person | They write a message, or type `/orchestra:start` |
 | The installed Edge, its folder and its flags (D25) | The page's test runs on a machine without another browser | The daily run. That Edge signs a new profile in, or that the page reaches the network because a browser no longer knows a flag, nobody notices | The page's test fails |
 | Tools offered by name without a new prompt cache (D15) | Nothing of orchestra's stands in a plain chat | Nobody | A cost of up to 37,889 tokens once a session |
 | `sendToClaude` on a page, and the frame or the notice the answers arrive in (D38) | One tap brings the answers in, also from the phone. Only the page tools' own description names the call, and nothing the frame or the notice | The page, the person or the session | The button copies the answers, or the session records them from the message as it came |
@@ -640,7 +640,13 @@ Anthropic's own service names was not seen. Used in: `mod/events/away.ts`, `mod/
 it started a turn (2.1.352 on Windows). `$.clock.every`, by which orchestra looks at the clock each minute, did so too: the
 turn it waits to begin five minutes after a weekly reset came 305 seconds after it in a terminal and 331 seconds after it
 over the desktop app's connection, with the stand-in and a reset minutes ahead (2.1.358 in WSL). Not tried: a real sleep of
-the computer, a reset that lies days ahead, and `session.measure` at the weekly reset. Used in: `mod/events/week.ts`.
+the computer, a reset that lies days ahead, and `session.measure` at the weekly reset.
+
+**The timer ends with the program of its conversation,** and the desktop app ends that of an idle one where the computer's
+memory runs short: 18 times from 4 to 29 December 2026 on one computer, after 3 minutes to 6 hours without work, and never
+one at work. The app's own log says so, as "pressure evicting ... (idle 827s)" and "Pausing session ... (governor_evict)"
+(2.1.358 and earlier on Windows). After a restart of the app a conversation has no program until it is opened. Anthropic's
+documentation says nothing of either. Used in: `mod/events/week.ts`, `mod/text/week.ts`.
 
 ### D32: A notice on the phone
 
