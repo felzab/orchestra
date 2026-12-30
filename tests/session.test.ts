@@ -116,6 +116,12 @@ test('behind a compaction Claude is told where the words of the work stand, and 
   expect(await compact({ trigger: 'manual' })).toEqual([said])
   const page = { title: 'The shop', count: 1, at: 'https://claude.ai/artifact/k3f2' }
   expect(await compact({}, {}, pageThatWaits)).toEqual([`${said}\n${workTexts.pageWaits(page)}`])
+  // What an agent found is not lost with the words of the conversation, and no agent that never answered is named.
+  const checks = [checkRecord({ looks: [lookRecord()] }), checkRecord({ agentId: 'a2', looks: [lookRecord({ answeredAt: null })] })]
+  const reports = [`${data}/works/shop/reports/a1.1.md`]
+  expect(await compact({}, { checks })).toEqual([`${said}\n${workTexts.wasChecked(reports)}`])
+  expect(await compact({}, { checks: [checkRecord({ errand: 'made', looks: [lookRecord()] })] })).toEqual([`${said}\n${workTexts.wasFound(reports)}`])
+  expect(await compact({}, { checks, kind: 'question' })).toEqual([`${said}\n${workTexts.wasReviewed(reports)}`])
   // One that is only prepared, or an agent's own, changes nothing here.
   expect(await compact({ trigger: 'precompute' })).toEqual([])
   expect(await compact({ agentId: 'a1' })).toEqual([])

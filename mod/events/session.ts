@@ -1,5 +1,6 @@
 // The conversation that holds a work: as it is taken up again, as another one goes on with the work, and as it is compacted.
 import type { EngineInterface, SessionCompactInput, SessionLoadInput } from 'claude-code'
+import { reportsOf, wholeLooks } from '../core/check.ts'
 import { answersFile, holderOf } from '../core/work.ts'
 import { findRunning, stopOne } from '../io/agents.ts'
 import { findWaitingPage } from '../io/asked.ts'
@@ -80,15 +81,20 @@ export async function noteWorking($: EngineInterface): Promise<void> {
 }
 
 /**
- * Run behind a compaction: names the files of the work to Claude, and the page that waits for the person. One that is only
- * prepared, or an agent's, changes nothing here.
+ * Run behind a compaction: names the files of the work to Claude, with what its agents found, and the page that waits for the
+ * person. One that is only prepared, or an agent's, changes nothing here.
  */
 export async function nameFiles($: EngineInterface, { trigger, agentId }: SessionCompactInput): Promise<void> {
   if (trigger === 'precompute' || agentId !== undefined) return
   const work = await findOwnWork($)
   if (work === null) return
   const start = `${$.plugin.root.replaceAll('\\', '/')}/skills/start/SKILL.md`
-  const said = sessionTexts.compacted(work.name, start, answersFile(await workFolder($, work.name)))
+  const folder = await workFolder($, work.name)
+  const said = [sessionTexts.compacted(work.name, start, answersFile(folder))]
+  const reports = reportsOf(folder, work.checks)
+  const found = wholeLooks(work).length === 0 ? workTexts.wasFound : workTexts.wasChecked
+  if (reports.length > 0) said.push((work.kind === 'question' ? workTexts.wasReviewed : found)(reports))
   const page = await findWaitingPage($, work.name)
-  await tellModel($, page === null ? said : `${said}\n${workTexts.pageWaits(page)}`)
+  if (page !== null) said.push(workTexts.pageWaits(page))
+  await tellModel($, said.join('\n'))
 }
