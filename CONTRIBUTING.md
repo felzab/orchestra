@@ -189,25 +189,22 @@ scope is one of these, or two joined by ` + ` for a commit that spans both:
 | `CI` | the workflows, Dependabot's file and zizmor's |
 | `Repo` | the manifests, the development tools, `scripts/`, `.claude/`, the issue forms and the rest |
 
-A merge commit's subject is `Merge <name> into <branch>`. Give your own merge that subject with
-`git merge -m`.
-
 ## Evaluations
 
 A change to `skills/start/SKILL.md`, to `guide/waiting.md`, or to how a work is checked can also need an evaluation, which
 runs a real model. [`evals/README.md`](evals/README.md) says which and how. If you cannot run it, say so in the pull request.
 
-Claude works by the words of the pages in `guide/` and `skills/`, so a small change of wording can change what it does, and
-no check sees that. A change to a page in `guide/`, or to one in `skills/` that has tasks in `evals/pages/`, is therefore
-merged only after the two-reader test, which is no evaluation:
+Claude works by the words of its pages, so a small change of wording can change what it does, and no check sees that. A
+change to a page in `guide/`, or to one in `skills/` that has tasks in `evals/pages/`, is therefore merged only after the
+two-reader test, which is no evaluation. A mended spelling mistake needs none.
 
-1. The page's tasks stand in `evals/pages/<page>.md` under "Situations", those of a page in `skills/` under its folder's
-   name, such as `start.md`. The actions expected of the reader stand below them in the same file. Where the change asks
-   for another task, commit it before the readers start.
-2. Two fresh agents each get a copy of the page and of its situations in a folder outside the repository, and no path into
-   it, since the file of the tasks holds the answers too.
-3. The page passes when both give the expected action for every task. After a miss, change the page and test it again with
-   two new readers. A question a reader asks about the page is a finding: repair the page, or say why it stays.
+1. The page's tasks stand in `evals/pages/<page>.md`, those of a page in `skills/` under its folder's name, such as
+   `start.md`: first the situations, then what is expected in each, with the page's section in brackets. Take those of the
+   sections that changed, before a release all. Commit a new task before the readers start.
+2. Give each of two fresh agents a copy of the page and these situations in a folder outside the repository, and no path
+   into it, since the file holds the answers too.
+3. The page passes when both do what is expected in each. After a miss change it and take two new readers. A
+   question a reader asks about the page is a finding: repair the page, or say why it stays.
 
 Where you can start no agents, say in the pull request that the test is due. The other pages of `skills/` have no such
 test: say there which wording changed.
@@ -238,15 +235,17 @@ repair of it before the next release. So release soon after a merge that changes
    each one, so compare with the file by eye what `mod/events/allow.ts` and `mod/events/away.ts` read of the
    tools for files and the shells, `mod/events/checks.ts` of `Agent`, `mod/events/answers.ts` of
    `AskUserQuestion`, and `mod/events/search-limit.ts` of the result of `Bash`.
-3. **Run the evaluations** that call for a run after one of the changes since the last release.
-   [`evals/README.md`](evals/README.md#before-a-release) says which. A case that fails holds the release.
+3. **Run the evaluations** that call for a run after one of the changes since the last release, and the two-reader
+   test of each page that changed. [`evals/README.md`](evals/README.md#before-a-release) says which evaluations. A
+   case that fails holds the release.
 4. **Set the version** in `version` of `.claude-plugin/plugin.json`, and give `CHANGELOG.md` a section with
    it and the date. Move "Known limits" into that section, without those that have ended. With the old version
    nobody gets the release.
 5. **Raise the range under `engines`** in the same manifest, and the figure in `README.md`, only where the
    plugin uses something that Claude Code has had since a later release. Take a release that the desktop app
    brings too: in a shell that Claude started in the app, `"$CLAUDE_CODE_EXECPATH" --version` prints the app's.
-   No code is kept for an older one.
+   The channel `stable` must have it as well ([D5](docs/platform.md#d5-the-lowest-release)). No code is kept for
+   an older one.
 6. **Tag it** once `gate` is green on the newest commit of `main`, on all three systems. In a clean checkout:
 
    ```sh
@@ -290,9 +289,8 @@ line gives to the maintainer answers only to an account that administers the rep
   gh ruleset view 29915987
   ```
 
-- **Four labels for issues**, each with one sentence that describes it: `fault` for what orchestra
-  reports by itself, and `report`, `question` and `wish` for the three forms. GitHub's own labels stand
-  beside them.
+- **Three labels for issues**, `report`, `question` and `wish`, each set by the form of its name. GitHub's own
+  labels stand beside them.
 
   ```sh
   gh label list --json name,description
