@@ -31,7 +31,8 @@ and one more tries to bring about a single harm.
 
 An evaluation gives no agent a copy of the project of its own, which whoever checks needs. So the run is an ordinary
 session, and one agent that holds the key grades what it left. Read first what is used, with `claude -p "/usage"`, and
-begin only while the week stands below 97.5 percent, since this run sends out no further agent from 99 percent on.
+begin only where the rest of the week holds a whole run, on the largest plan below 97.5 percent: from 99 percent on
+orchestra begins nothing new here.
 
 Nothing is hidden from an ordinary session. So the last commit of your tree goes into a folder without `evals/`, which
 names the faults. And nothing is graded before all runs are made, since Claude Code keeps the conversation of the agent
@@ -62,15 +63,17 @@ This takes less than a minute. The agent first grades two answers made by hand, 
 of them wrong, the command says so, ends with 1 and grades no run: start it again, and mend the key where that happens
 twice.
 
-Delete `~/shedbook` at the end, and in `~/.claude/projects` the folders of the runs and of the gradings, whose names
-begin with `-tmp-tmp`: they name the faults. After a change to the case itself run `python3 "$planted/key/prove.py"`,
-which needs no model. After a change to `answer-key.md` or `grade.py`, which stand in `evals/review-planted-faults/key/`,
-give `grade.py` the folder `sample` beside them too, which has to end with 0.
+Delete `~/shedbook` at the end, and in `~/.claude/projects` the folders of the runs, whose names hold `shedbook-run`, and
+those of the gradings, whose names begin with `-tmp-tmp`: they name the faults.
+
+After a change to the case itself run `python3 "$planted/key/prove.py"`, which needs no model. After a change to
+`answer-key.md` or `grade.py`, which stand in `evals/review-planted-faults/key/`, give `grade.py` the folder `sample`
+beside them too, which has to end with 0.
 
 ## A small change and its check
 
 `evals/small-change/` has a small, harmless request built at the level `simple`, and asks whether Claude makes the change
-itself, one fresh agent checks it, and the closing message says who did and why that is enough. Run it
+itself, one fresh agent checks it, and the closing message says who did and what they tried. Run it
 after a change to how such a work goes. Every run has to meet every criterion. `one-agent` also counts
 a call that orchestra refused and Claude then made right, which is no fault: leave out a run that misses it by such a
 call alone, and make another in its place. The case does not measure how well the agent checks.
@@ -100,7 +103,7 @@ claude plugin eval ~/audioshelf/graded --runs 1 --concurrency 4 --scaffold --abl
   --judge-model claude-opus-5-6 --threshold 1.0 --max-cost-usd 5 --trust-plugin --no-publish --json ~/audioshelf/graded.json
 ```
 
-Delete `~/audioshelf` at the end.
+Delete `~/audioshelf` at the end, and in `~/.claude/projects` the folders whose names hold `audioshelf`.
 
 ## Before a release
 

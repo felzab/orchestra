@@ -1,6 +1,6 @@
 ---
 name: issue
-description: Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub. Type gaps behind it for a list of what Claude had to make up in a work, since orchestra has no way for it.
+description: Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub.
 disable-model-invocation: true
 ---
 
@@ -12,10 +12,6 @@ way. What they typed after the command, or nothing:
 <typed>
 $ARGUMENTS
 </typed>
-
-**Where they typed `gaps`, or ask what Claude had to make up in a work,** read
-`${CLAUDE_PLUGIN_ROOT}/skills/issue/gaps.md` and do what stands there. What follows here counts then only for
-an entry of that list they want to send on.
 
 **A problem of security,** such as a way in which orchestra could give somebody data, a key or a computer
 that are not theirs, never goes into an issue, since everybody can read one. Give them this address alone,

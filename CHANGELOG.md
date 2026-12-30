@@ -21,7 +21,7 @@ Claude builds in your conversation, and a second Claude that built none of it ch
 - **A stop for your week:** nothing new begins once a share of your weekly limit is used, which you set.
 - **Commands** to see what waits for you, to ask when the work will be done, to stop, to leave Claude alone, to change
   your settings, to report a fault and to remove orchestra: [all of them](docs/commands.md).
-- **Git set up for you:** orchestra offers to install it where it is missing.
+- **Git set up for you:** on Windows and on a Mac orchestra offers to install it where it is missing.
 
 ### Known limits
 
@@ -60,6 +60,6 @@ Claude builds in your conversation, and a second Claude that built none of it ch
 **Questions on other devices**
 
 - Untried: the page of questions on Android, in Safari or Firefox, or with a screen reader.
-- On a page made from a terminal, the button may only copy your answers: paste them yourself.
+- On a page made from a terminal, the button may not reach Claude by itself. The page then says what to do.
 - If your account cannot publish pages, your phone may get only the file's place on your computer.
 - The explanation before a question may be missing in the app and on the phone.

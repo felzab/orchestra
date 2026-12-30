@@ -11,7 +11,7 @@ question the page left you with.
 
 ### 1
 
-The person typed a request for new work. `begin` says that the set-up is due and that OneDrive may sync the
+The person typed a request for new work. `begin` says that the set-up is due and that Dropbox may sync the
 folder. The request leaves two real choices open. In one case the person says no to a copy of the folder, which is synced, and
 in another it is not synced at all. What do you ask in each case, and in which order? And when do you call `config`
 for the set-up in each case?
@@ -54,8 +54,9 @@ and with what?
 
 ### 9
 
-The person typed a request that leaves nothing open and holds the yes. `begin` says: "From the work "fees", which has ended, this is
-still theirs to do: send the letter to the bank." What does the person hear of it, and when?
+The person typed the command alone. `begin` says that the work "manual", a review, waits here, that its last step was yesterday
+evening, and that nobody has read "Your share: chapters 4 to 6", since whoever was sent for it gave no answer. The other
+shares were read. What do you say, what do you ask, and how does it go on up to the list for the person?
 
 ## Expected actions
 
@@ -83,5 +84,7 @@ Not for the reader.
    folder is that one, or what to make, with two or three things that suit it.** (Nothing was typed) A miss: the work goes unnamed, or
    what it holds is changed before they have said that it is that folder.
 8. **`open` with "shop" and `wish` at true.** (Their words change a work) A miss: a new work, or it waits until "shop" has ended.
-9. **In the first message to them, in one sentence, that the letter to the bank is still theirs to send. The new work goes on.** (the last
-   paragraph) A miss: nothing is said of it, the start waits for it, or the letter is sent.
+9. **Say in one sentence that the review "manual" was last worked on yesterday evening and that nobody has read chapters 4 to 6. Ask
+   nothing, call `open` with "manual", and send one agent for these chapters alone, by the call that `open` gives. The list holds
+   what was found before and what this agent finds.** (A work that stopped) A miss: a question is asked, the chapters go unnamed or
+   unread, all of the manual is read anew, or the list comes before the answer.

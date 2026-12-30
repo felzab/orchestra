@@ -41,7 +41,8 @@ Nothing of this is deleted by itself. A file with `.tmp-` in its name is left ov
 `/orchestra:remove` leaves these where they are. In your project:
 
 - **The hidden folder `.git`,** where the project had none and orchestra set Git up after your yes. It holds the earlier
-  versions of your files. If you delete it, your files stay as they are, and no earlier version can come back.
+  versions of your files, under the name "Orchestra" where Git did not know yours. If you delete it, your files stay as they
+  are, and no earlier version can come back.
 - **Copies of the project in `.claude/worktrees/`,** one for each agent that checks. They go when the work ends, and Claude
   names one that stays. Have Claude remove it, together with its Git branch: on Windows, deleting such a copy by hand can
   empty a folder that a link in it leads to.
@@ -53,6 +54,7 @@ Nothing of this is deleted by itself. A file with `.tmp-` in its name is left ov
 
 Elsewhere:
 
+- **The copy of a synced folder,** if you agreed to one. It is an ordinary folder of yours.
 - **On your Claude account,** each page of questions that you allowed there, with its pictures, your answers and your notes,
   also those you began and did not send. [Your list of pages](https://claude.ai/code/artifacts) shows them. To delete one, type
   `/artifacts` in Claude Code in a terminal, choose it and press `d`.
@@ -74,8 +76,8 @@ named, and save it as UTF-8, the usual form of a text file.
 
 ## The project's folder was moved or renamed
 
-Orchestra knows a work by the folder it belongs to. Type `/orchestra:start` in the new place, and Claude names the work whose
-folder is gone. Give the folder its old name and place back, or have a new work go on in the new one with what you asked for
+Orchestra knows a work by the folder it belongs to. Type `/orchestra:start` alone in the new place, and Claude names the work
+whose folder is gone. Give the folder its old name and place back, or have a new work go on in the new one with what you asked for
 and answered.
 
 To go on with the old work itself in the new place, write the new path behind `"folder"` in its `work.json`, whole and with

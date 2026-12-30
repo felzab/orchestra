@@ -51,8 +51,8 @@ type `/plugin`, open **Marketplaces**, choose `orchestra` and turn them on.
 ### In the desktop app
 
 1. In the **Code** tab, send Claude this message. It also turns on automatic updates:
-   each new version then arrives by itself and runs with your rights. To update by hand, set
-   `"autoUpdate"` to `false`.
+   each new version then arrives by itself and runs with your rights. To
+   [update by hand](#update-by-hand), set `"autoUpdate"` to `false`.
 
    ```text
    In my own settings, ~/.claude/settings.json, add this
@@ -67,6 +67,11 @@ type `/plugin`, open **Marketplaces**, choose `orchestra` and turn them on.
    [**Add plugins**](https://code.claude.com/docs/en/plugins/install#install-a-plugin), or **Plugins** and
    **Browse plugins**.
 4. Choose `orchestra` and your user account.
+
+### Update by hand
+
+Without automatic updates, run `claude plugin update orchestra@orchestra` in a terminal, or send Claude "Update
+orchestra" in the desktop app. The new version runs from your next conversation on.
 
 ## Good to know
 

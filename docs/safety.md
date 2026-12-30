@@ -31,7 +31,8 @@ A report of a fault becomes public only if you send it.
 ## What orchestra guards, and what it does not
 
 Orchestra guards against mistakes, not against people who mean harm, and only in conversations where you typed
-`/orchestra:start`. Only the newest release is mended.
+`/orchestra:start`. It refuses commands only while a work is under way, and no longer once that has ended. It looks for secret
+keys until the conversation ends. Only the newest release is mended.
 
 **It is no way around Claude Code's questions.** Claude Code goes on asking for permission as it does without orchestra. A
 command that is set for your project runs only after your own yes.
