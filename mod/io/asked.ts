@@ -81,8 +81,13 @@ export interface WaitingPage {
  */
 export async function findWaitingPage($: EngineInterface, work: string): Promise<WaitingPage | null> {
   const page = await orFault($, { event: 'pages' }, () => findPage($, work))
-  const last = page?.rounds.at(-1)
-  if (page === null || last === undefined || last.isSettled) return null
+  return page === null ? null : waitingOn(page)
+}
+
+/** The same of a page that was read. */
+export function waitingOn(page: AskedPage): WaitingPage | null {
+  const last = page.rounds.at(-1)
+  if (last === undefined || last.isSettled) return null
   const given = (item: AskedItem): Given | undefined => last.answers?.[item.number]
   const count = last.items.filter((item) => decisionOn(item, given(item)) === null && (given(item)?.note ?? null) === null).length
   return count === 0 ? null : { title: last.title, count, at: page.link ?? last.file }

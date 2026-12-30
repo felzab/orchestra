@@ -1,6 +1,6 @@
 // Takes the secrets out of a text of the person's or an agent's before it is written to any file.
 import type { EngineInterface } from 'claude-code'
-import { cutPieces, findMasked, findSecrets, takeOut, type Span } from '../core/secrets.ts'
+import { cutPieces, findKeys, findMasked, takeOut, type Span } from '../core/secrets.ts'
 import type { JsonValue } from '../core/types.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { orFault } from './fault.ts'
@@ -12,11 +12,11 @@ export interface Masked {
 }
 
 /**
- * Looks in two ways, by Claude Code's own rules and by the shapes of `findSecrets`. Where Claude Code's cannot run, the shapes
- * decide alone. `instead` stands in a secret's place.
+ * Looks in two ways, by Claude Code's own rules and by the shapes of `findKeys`. Where Claude Code's cannot run, the shapes
+ * decide alone.
  */
-export async function maskWords($: EngineInterface, text: string, instead: string = secretStrings.removed): Promise<Masked> {
-  const spans: Span[] = [...findSecrets(text)]
+export async function maskWords($: EngineInterface, text: string): Promise<Masked> {
+  const spans: Span[] = [...findKeys(text)]
   for (const piece of cutPieces(text)) {
     const masked = await orFault($, { event: 'session.redact' }, () => $.session.redact(piece.text))
     if (masked === null) break
@@ -25,7 +25,7 @@ export async function maskWords($: EngineInterface, text: string, instead: strin
         spans.push({ start: piece.start + start, end: piece.start + end })
     }
   }
-  const kept = takeOut(text, spans, instead)
+  const kept = takeOut(text, spans, secretStrings.removed)
   return { text: kept, isMasked: kept !== text }
 }
 

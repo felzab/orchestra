@@ -5,7 +5,7 @@ import type { Said } from '../../types/index.d.ts'
 import { type AskedItem, type Block, decisionOn, findBlock, type Given, judgeBlock, recommendedFor } from '../core/block.ts'
 import type { Answer, JsonObject, ToolForm } from '../core/types.ts'
 import { answersFile, type Work } from '../core/work.ts'
-import { type AskedPage, changePage, findPage, findWaitingPage, type Round } from '../io/asked.ts'
+import { type AskedPage, changePage, findPage, type Round, waitingOn } from '../io/asked.ts'
 import { readDrafts, readSent, ruleOn, sentCall } from '../io/publish.ts'
 import { inTime, readTime } from '../io/scope.ts'
 import { addLines, findLastWork, findOwnWork, workFolder } from '../io/store.ts'
@@ -103,7 +103,7 @@ export async function findNews($: EngineInterface): Promise<string | null> {
   const takenAt = asked?.rounds.at(-1)?.takenAt ?? null
   if (work === null || asked === null) return null
   const isJustTaken = takenAt !== null && (await $.clock.now()) - Date.parse(takenAt) < correctedFor
-  if (!isJustTaken && (await findWaitingPage($, work.name)) === null) return null
+  if (!isJustTaken && waitingOn(asked) === null) return null
   return takeSent($, work, asked, answersTexts.endingWithin)
 }
 
@@ -159,34 +159,28 @@ async function record(
   /** The later round that asks an item in the same words, whose answer counts, or `undefined`. */
   const laterOf = (item: AskedItem): number | undefined =>
     asked.rounds.findLast(({ round, items }) => round > own.round && items.some((one) => labelOf(one) === labelOf(item)))?.round
+  const news = changed.map((item) => {
+    const given = kept[item.number]
+    return { item, note: given?.note ?? null, decision: decisionOn(item, given), recommended: recommendedFor(item), later: laterOf(item) }
+  })
+  const standing = news.filter(({ later }) => later === undefined)
+
   const at = await readTime($)
-  const lines = changed.flatMap((item): readonly Said[] => {
-    const words = answersTexts.recorded(decisionOn(item, kept[item.number]), recommendedFor(item), kept[item.number]?.note ?? null)
-    if (words === null || laterOf(item) !== undefined) return []
-    return [{ at, by: 'page', key: keyOf(asked.page, own.items, item), question: item.question, words }]
+  const lines = standing.flatMap(({ item, note, decision, recommended }): readonly Said[] => {
+    const words = answersTexts.recorded(decision, recommended, note)
+    return words === null ? [] : [{ at, by: 'page', key: keyOf(asked.page, own.items, item), question: item.question, words }]
   })
   const path = answersFile(await workFolder($, work.name))
   await addLines($, path, lines)
   await changeRound($, work, asked, own.round, { answers: kept, takenAt: at, isSettled: false })
 
-  const rows = changed.map((item) => {
-    const { number, question } = item
-    const note = kept[number]?.note ?? null
-    const decision = decisionOn(item, kept[number])
-    const recommended = note === null ? null : recommendedFor(item)
-    const said =
-      decision !== null
-        ? answersTexts.answered(decision.answer, decision.isMarked)
-        : recommended === null
-          ? answersTexts.open
-          : answersTexts.openBeside(recommended)
-    const later = laterOf(item)
+  const rows = news.map(({ item: { number, question }, note, decision, recommended, later }) => {
+    const said = answersTexts.stands(decision, recommended, note)
     const isMasked = fields.some((field) => field.startsWith(`${String(number)}.`))
     return answersTexts.item(number, question, later === undefined ? said : answersTexts.anew(said, later), note, isMasked)
   })
   const last = asked.rounds.at(-1)?.round ?? own.round
-  const standing = changed.filter((item) => laterOf(item) === undefined)
-  const isUnmarked = standing.some((item) => decisionOn(item, kept[item.number])?.isMarked === false)
+  const isUnmarked = standing.some(({ decision }) => decision?.isMarked === false)
   return joined([
     (own.answers === null ? answersTexts.opening : answersTexts.openingAgain)(asked.page, own.round, path, standing.length === changed.length),
     rows.join('\n'),

@@ -8,7 +8,7 @@ import { tellModel } from '../io/tell-model.ts'
 import { readStand } from '../io/usage.ts'
 import { noteTold, wasTold } from '../io/week-held.ts'
 import { awayTexts } from '../text/away.ts'
-import { opening, weekTexts } from '../text/week.ts'
+import { weekTexts } from '../text/week.ts'
 
 /**
  * Run where a window of the account's has moved, in a conversation that is offered the tools: tells Claude once to stop building.
@@ -75,7 +75,7 @@ async function goOnAlone($: EngineInterface, conversation: string): Promise<void
   if ((await $.session.id()) !== conversation) return
   const work = await findOwnWork($)
   if (work === null || work.stoppedAt !== null || work.awaySince === null) return
-  await goOnBy($, { text: `${opening} ${awayTexts.alone}` })
+  await goOnBy($, awayTexts.alone)
 }
 
 /**
@@ -89,5 +89,5 @@ async function goOn($: EngineInterface, conversation: string): Promise<void> {
   if (work === null || work.stoppedAt !== null) return
   // Asked only now, since they may change it until then, also in another conversation.
   if (!(await readSettings($, work.folder, work)).values.continueAfterReset) return
-  await goOnBy($, { text: weekTexts.begun })
+  await goOnBy($, weekTexts.begun)
 }

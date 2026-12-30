@@ -399,3 +399,19 @@ test('neither an answer nor a message that is kept holds a key', async () => {
     [false, false],
   ])
 })
+
+test('PROBE: files that were held back once are asked for again where the same agent answers without them', async () => {
+  const { $, agents, report, appended, record } = checked({ kind: 'question' })
+  await sendAgent($, spawned, started)
+  await report('One fault.\nNot opened: b.ts')
+  agents.push({ id: 'a1', type: 'orchestra:check', status: 'idle' })
+  await settleLooks($, record())
+  expect((await end($, {})).isDone).toBe(false)
+  await sendAgent($, { ...spawned, resume: { agentId: 'a1' } }, started)
+  await report('Nothing in it.')
+  agents.splice(0, 1, { id: 'a1', type: 'orchestra:check', status: 'idle' })
+  await settleLooks($, record())
+  expect(appended.map(({ text }) => text)).toEqual([checkTexts.notOpened('a1', 'b.ts'), checkTexts.notOpened('a1', '')])
+  expect((await end($, {})).isDone).toBe(false)
+  expect((await end($, {})).isDone).toBe(true)
+})

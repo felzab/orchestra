@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { refuseName } from '../core/names.ts'
 import type { Work } from '../core/work.ts'
 import { branchTexts } from '../text/branches.ts'
-import { ask, commitAt, git, listCheckouts, unasked, usualRemote } from './git.ts'
+import { ask, commitAt, git, isWithin, listCheckouts, unasked, usualRemote } from './git.ts'
 import { mainCheckoutOf } from './scope.ts'
 import { readWork } from './store.ts'
 
@@ -32,10 +32,6 @@ const line = (printed: string | null): string | null => printed?.trim() || null
 async function countBeyond($: EngineInterface, folder: string, ref: string, within: string): Promise<number | null> {
   const count = line(await ask($, folder, ['rev-list', '--count', `${within}..${ref}`]))
   return count === null ? null : Number(count)
-}
-
-async function isWithin($: EngineInterface, folder: string, ref: string, within: string): Promise<boolean> {
-  return (await countBeyond($, folder, ref, within)) === 0
 }
 
 async function isThere($: EngineInterface, folder: string, ref: string): Promise<boolean> {
@@ -100,10 +96,10 @@ async function readBranches(
 }
 
 /** The branch of a work, by the last look at the folder, or else of its name. */
-const branchOf = ({ branch, name }: Pick<Work, 'branch' | 'name'>): string => branch ?? name
+export const branchOf = ({ branch, name }: Pick<Work, 'branch' | 'name'>): string => branch ?? name
 
 /** The branch that is checked out, or `null` where none is. */
-async function checkedOut($: EngineInterface, folder: string): Promise<string | null> {
+export async function checkedOut($: EngineInterface, folder: string): Promise<string | null> {
   return line(await ask($, folder, ['branch', '--show-current']))
 }
 

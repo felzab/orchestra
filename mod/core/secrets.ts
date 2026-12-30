@@ -86,9 +86,6 @@ const keyPart = /[A-Za-z0-9+/]{32}/
 const bodyShape =
   /^(?:[A-Za-z0-9+/=]{16,})?(?:(?:(?:[\s"'`>]|\\[nr]|\+(?=\s))+(?:(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [^\n]*|[A-Za-z0-9+/=]{16,}))+(?:(?:[\s"'`>]|\\[nr]|\+(?=\s))+(?=[A-Za-z]*[0-9+/=])[A-Za-z0-9+/=]+)?)?/
 
-/** Where a text holds a secret by its shape: in order, none touching another. */
-export const findSecrets = (text: string): readonly Span[] => merge(findKeys(text))
-
 /** A key or a token in a text, `kind` being the service it belongs to, or its shape where that is of no one service. */
 export interface FoundKey extends Span {
   readonly kind: string

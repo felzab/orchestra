@@ -3,7 +3,7 @@ import type { EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-co
 import { copiesFolder } from '../core/agent-tree.ts'
 import { mayHoldRules } from '../io/deny-rules.ts'
 import { findFolder, mainCheckoutOf, realPath } from '../io/scope.ts'
-import { dataFolder, readWorks } from '../io/store.ts'
+import { dataFolder, readWork } from '../io/store.ts'
 import { copyTexts } from '../text/folder.ts'
 
 /** The fields of Claude Code's tools that can name a file. */
@@ -91,10 +91,8 @@ async function isOwnFile($: EngineInterface, asked: unknown): Promise<boolean> {
     return real !== null && (path === real || path.startsWith(`${real}/`))
   }
   if ((await isAt($.plugin.root)) || (await isAt(`${data}/my-settings.json`))) return true
-  if (!(await isAt(`${data}/works`))) return false
-  const folder = await findFolder($)
-  for (const work of (await readWorks($)).works) {
-    if (work.folder === folder && (await isAt(`${data}/works/${work.name}`))) return true
-  }
-  return false
+  const works = await realPath($, `${data}/works`)
+  if (works === null || !path.startsWith(`${works}/`)) return false
+  const work = await readWork($, path.slice(works.length + 1).split('/')[0] ?? '')
+  return work.kind === 'found' && work.value.folder === (await findFolder($))
 }

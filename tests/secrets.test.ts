@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { cutPieces, findKeys, findMasked, findSecrets, takeOut } from '../mod/core/secrets.ts'
+import { cutPieces, findKeys, findMasked, takeOut } from '../mod/core/secrets.ts'
 
 // Every key here is made up and put together as the test runs, so that no scanner takes this file for a leak.
 const body = (length: number): string => 'Zq7Rw2Lx9Tb4'.repeat(Math.ceil(length / 12)).slice(0, length)
@@ -8,7 +8,7 @@ const dashes = '-'.repeat(5)
 const line = (edge: 'BEGIN' | 'END', kind = ''): string => `${dashes}${edge} ${kind}PRIVATE KEY${dashes}`
 const signed = [`eyJ${body(20)}`, `eyJ${body(30)}`, body(43)].join('.')
 
-const clean = (text: string): string => takeOut(text, findSecrets(text), '#')
+const clean = (text: string): string => takeOut(text, findKeys(text), '#')
 
 const keys: Readonly<Record<string, string>> = {
   'an API key of Anthropic': ['sk', 'ant', 'api03', `${body(40)}_${body(20)}-${body(31)}AA`].join('-'),
@@ -87,13 +87,13 @@ test('the time of the look grows with a text made to slow it down, and not with 
   const timeOf = (text: string): number => {
     const times = Array.from({ length: 5 }, () => {
       const start = performance.now()
-      findSecrets(text)
+      findKeys(text)
       return performance.now() - start
     })
     return Math.min(...times)
   }
   const parts = ['_ghs_1_eyJ', 'sk-ant-', 'xoxb-']
-  for (const part of parts) expect(findSecrets(part.repeat(2000))).toEqual([])
+  for (const part of parts) expect(findKeys(part.repeat(2000))).toEqual([])
   // Ten times the text takes about ten times as long, on a slow computer too, and with a square about a hundred times.
   const slow = parts.map((part) => [part, timeOf(part.repeat(20_000)) / timeOf(part.repeat(2000))] as const).filter(([, growth]) => growth > 30)
   expect(slow).toEqual([])
@@ -214,7 +214,7 @@ test('words on the two lines of a private key stay, and a key in a quotation goe
 
 test('two shapes that overlap give one replacement', () => {
   const text = `${['ya29', signed].join('.')} and ${signed}`
-  expect(findSecrets(text).length).toBe(2)
+  expect(findKeys(text).length).toBe(2)
   expect(clean(text)).toBe('# and #')
   const spans = [
     { start: 4, end: 6 },

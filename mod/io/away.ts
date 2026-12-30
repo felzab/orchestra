@@ -1,8 +1,9 @@
 // Whether the person is away, what waits for them, and what they are told meanwhile.
-import type { EngineInterface, PromptSubmitArgs, SessionRateLimit } from 'claude-code'
+import type { EngineInterface, SessionRateLimit } from 'claude-code'
+import type { Said } from '../../types/index.d.ts'
 import { refusedFile, type Work } from '../core/work.ts'
 import { awayTexts } from '../text/away.ts'
-import { hasEnded } from './agents.ts'
+import { opening } from '../text/week.ts'
 import { findWaitingPage } from './asked.ts'
 import { orFault } from './fault.ts'
 import { findOpenQuestions } from './said.ts'
@@ -21,11 +22,6 @@ export async function findAwayWork($: EngineInterface): Promise<AwayWork | null>
   return work !== null && work.awaySince !== null ? { ...work, awaySince: work.awaySince } : null
 }
 
-/** Whether an agent of any type is at work, whose end begins the next turn. */
-export async function areAgentsAtWork($: EngineInterface): Promise<boolean> {
-  return (await $.agent.list()).some(({ status }) => !hasEnded(status))
-}
-
 /** A permission prompt that was refused, as a line of `refused.jsonl`. */
 export interface Refused {
   readonly at: string
@@ -42,11 +38,9 @@ export async function noteRefused($: EngineInterface, { name }: Work, refused: O
  * What waits for a person who is away, each a sentence for them: their questions, the page, and what was refused since they
  * left. A file that cannot be read is named to them and costs no other sentence.
  */
-export async function wordWaiting($: EngineInterface, work: AwayWork): Promise<readonly string[]> {
-  const place = { event: 'away' }
-  const questions = (await orFault($, place, () => findOpenQuestions($, work.name))) ?? []
+export async function wordWaiting($: EngineInterface, work: AwayWork, questions: readonly Said[]): Promise<readonly string[]> {
   const page = await findWaitingPage($, work.name)
-  const refused = (await orFault($, place, async () => (await readLines($, refusedFile(await workFolder($, work.name)))).lines)) ?? []
+  const refused = (await orFault($, { event: 'away' }, async () => readLines($, refusedFile(await workFolder($, work.name))))) ?? []
   const prompts = countAlike((refused as readonly Refused[]).filter(({ at }) => at >= work.awaySince))
   return [
     ...(questions.length === 0 ? [] : [awayTexts.questions(questions.length)]),
@@ -87,12 +81,17 @@ export async function tellWaits($: EngineInterface, work: Work): Promise<void> {
  * Begins a turn that nobody typed, and gives whether it began. Behind a turn that the person stopped Claude Code drops the
  * prompt: no end of a turn then tells somebody who is away that nothing goes on.
  */
-export async function goOnBy($: EngineInterface, prompt: PromptSubmitArgs): Promise<boolean> {
-  const { drop } = await $.prompt.submit(prompt)
+export async function goOnBy($: EngineInterface, text: string, consent?: string): Promise<boolean> {
+  const { drop } = await $.prompt.submit({ text: `${opening} ${text}`, ...(consent === undefined ? {} : { consent }) })
   if (drop === undefined) return true
   const work = await findAwayWork($)
   if (work !== null) await tellWaits($, work)
   return false
+}
+
+/** The questions that nobody has answered. A file that cannot be read is named to them, and the rest is said. */
+export async function readOpenQuestions($: EngineInterface, { name }: Work): Promise<readonly Said[]> {
+  return (await orFault($, { event: 'away' }, () => findOpenQuestions($, name))) ?? []
 }
 
 /** Notifies them on their phone. A notice that did not go out does not count, so the next quiet end tries once more. */

@@ -1,7 +1,7 @@
 // What `/orchestra:status` says of a folder, in the order the person reads it.
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
-import { wordWaiting } from '../mod/io/away.ts'
+import { readOpenQuestions, wordWaiting } from '../mod/io/away.ts'
 import { status } from '../mod/ops/status.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { statusTexts } from '../mod/text/status.ts'
@@ -93,7 +93,7 @@ test('what waits is named one by one, and somebody who is away reads what `/orch
   for (const change of [{ endedAt: null }, { endedAt: at }]) {
     const { $, state, say } = folder([{ ...change, awaySince: at }], answers)
     state.set('heldWork', 'shop')
-    const [words = ''] = await wordWaiting($, { ...workRecord(change), awaySince: at })
+    const [words = ''] = await wordWaiting($, { ...workRecord(change), awaySince: at }, await readOpenQuestions($, workRecord(change)))
     const said = await say()
     expect([words === '', said.join('\n').includes(`1. ${words}`), said[change.endedAt === null ? 2 : 1]]).toEqual([
       false,

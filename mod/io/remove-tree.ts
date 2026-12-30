@@ -4,7 +4,7 @@ import { branchOf, copyOf } from '../core/agent-tree.ts'
 import { takeInGroups } from '../core/groups.ts'
 import type { Work } from '../core/work.ts'
 import { copyTexts } from '../text/folder.ts'
-import { runs } from './agents.ts'
+import { findRunning } from './agents.ts'
 import { commitAt, git, listCheckouts, longest, longPaths } from './git.ts'
 import { mainCheckoutOf } from './scope.ts'
 
@@ -36,7 +36,7 @@ async function removeCopy($: EngineInterface, folder: string, path: string, agen
     const links = (await $.session.info()).platform === 'windows' ? await linksIn($, path) : []
     if (links === null) return copyTexts.stays(path, copyTexts.unlisted)
     // Directly before the first thing goes: a message may have started the agent again while its folders were looked through.
-    if (await runs($, agentId)) return copyTexts.stays(path, copyTexts.runs)
+    if ((await findRunning($)).some(({ id }) => id === agentId)) return copyTexts.stays(path, copyTexts.runs)
     // An error ends the removal here, since git must never meet a link that stayed.
     await takeInGroups(links, (link) => $.fs.remove(link))
     const removed = await git($, folder, [...longPaths, 'worktree', 'remove', '--force', path], longest)

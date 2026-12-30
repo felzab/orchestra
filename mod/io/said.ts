@@ -87,7 +87,7 @@ export async function writeSaidBefore($: EngineInterface, work: string): Promise
 
 /** The questions of a work that they have not seen or not answered yet, the oldest first, those among them that wait for the next `open`. */
 export async function findOpenQuestions($: EngineInterface, work: string): Promise<readonly Said[]> {
-  const { lines } = await readLines($, answersFile(await workFolder($, work)))
+  const lines = await readLines($, answersFile(await workFolder($, work)))
   const { value: held } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
   const { value: waiting = [] } = held === work ? await $.state.get(saidBefore) : {}
   const open = new Map<string, Said>()

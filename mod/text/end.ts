@@ -1,6 +1,5 @@
 // What `end` says.
-import { changed } from './words.ts'
-import { listed } from './work.ts'
+import { changed, listed } from './words.ts'
 
 export const endTexts = {
   noWork: 'This conversation holds no open work, so nothing ends.',

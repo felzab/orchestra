@@ -1,12 +1,12 @@
 // What stands: the work of this folder, who checked it, what waits for the person, the week and what is wrong with orchestra.
 import type { EngineInterface } from 'claude-code'
-import { looksAtWish } from '../core/check.ts'
+import { looksAtWish, uncheckedFrom } from '../core/check.ts'
 import type { Answer } from '../core/types.ts'
 import { holderOf, type Work, worksIn } from '../core/work.ts'
-import { runs } from '../io/agents.ts'
+import { findChecking } from '../io/agents.ts'
 import { findWaitingPage } from '../io/asked.ts'
-import { findAwayWork, wordWaiting } from '../io/away.ts'
-import { readUnchecked } from '../io/changed-count.ts'
+import { findAwayWork, readOpenQuestions, wordWaiting } from '../io/away.ts'
+import { countChanges } from '../io/changed-count.ts'
 import { type Fault, refusedCalls } from '../io/fault.ts'
 import { findOpenQuestions } from '../io/said.ts'
 import { findFolder } from '../io/scope.ts'
@@ -31,7 +31,7 @@ export async function status($: EngineInterface): Promise<Answer> {
   const week = await readWeek($)
 
   const said = work === undefined ? [sayLast(here)] : [statusTexts.isOpen(work.name)]
-  const checking = work === undefined ? 0 : await countChecking($, work)
+  const checking = work === undefined ? 0 : (await findChecking($, work.checks)).length
   if (work !== undefined && work.kind === 'build') said.push(await sayChecked($, work))
   const away = await findAwayWork($)
   if (away !== null) said.push(awayTexts.stillAway(away.awaySince))
@@ -72,15 +72,10 @@ function sayLast(here: readonly Work[]): string {
   return last?.endedAt == null ? statusTexts.noWork : statusTexts.ended(last.name, last.endedAt)
 }
 
-async function countChecking($: EngineInterface, { checks }: Work): Promise<number> {
-  const running = await Promise.all(checks.map(({ agentId }) => runs($, agentId)))
-  return running.filter(Boolean).length
-}
-
 async function sayChecked($: EngineInterface, work: Work): Promise<string> {
   const last = looksAtWish(work).at(-1)
   if (last === undefined) return work.level === 'unchecked' ? statusTexts.isUnchecked : statusTexts.nobodyYet
-  const { since } = await readUnchecked($, work)
+  const since = await countChanges($, work.folder, uncheckedFrom(work), 'HEAD')
   const agents = new Set(looksAtWish(work).map(({ agentId }) => agentId)).size
   return statusTexts.checked(agents, last.answeredAt ?? last.askedAt, since?.hasUncounted === true ? null : (since?.lines ?? null), since?.files ?? null)
 }
@@ -88,7 +83,7 @@ async function sayChecked($: EngineInterface, work: Work): Promise<string> {
 /** What waits for the person. Somebody who is away reads what `/orchestra:back` would say. */
 async function sayWaiting($: EngineInterface, work: Work): Promise<string[]> {
   const { awaySince } = work
-  if (awaySince !== null) return [...(await wordWaiting($, { ...work, awaySince }))]
+  if (awaySince !== null) return [...(await wordWaiting($, { ...work, awaySince }, await readOpenQuestions($, work)))]
   const [page, questions] = await Promise.all([findWaitingPage($, work.name), findOpenQuestions($, work.name)])
   return [
     ...(page === null ? [] : [statusTexts.page(page.count, page.at)]),
@@ -100,7 +95,7 @@ async function sayWaiting($: EngineInterface, work: Work): Promise<string[]> {
 async function sayFaults($: EngineInterface, name: string | null): Promise<readonly string[]> {
   const own = await $.session.id()
   try {
-    const { lines } = await readLines($, `${await dataFolder($)}/faults.jsonl`)
+    const lines = await readLines($, `${await dataFolder($)}/faults.jsonl`)
     const faults = (lines as readonly Fault[]).filter(({ conversation, work }) => conversation === own || (name !== null && work === name))
     const last = faults.at(-1)
     return last === undefined ? [] : [statusTexts.fault(faults.length, last.at, last.report.signature)]

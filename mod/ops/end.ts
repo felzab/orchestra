@@ -3,8 +3,8 @@ import type { EngineInterface } from 'claude-code'
 import { type Due, isAtWish, looksAtWish, reportsOf, spanOfCheck } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
-import { changeLastLooks, type Work } from '../core/work.ts'
-import { hasEnded } from '../io/agents.ts'
+import type { Work } from '../core/work.ts'
+import { findRunning } from '../io/agents.ts'
 import { findWaitingPage } from '../io/asked.ts'
 import { sayEnding, sayReturn, seeBranch } from '../io/branches.ts'
 import { readUnchecked, type Unchecked } from '../io/changed-count.ts'
@@ -55,6 +55,9 @@ export interface EndInput {
   readonly work?: string
 }
 
+/** What of a work was named as opened by nobody: the same call again ends it. */
+const named = new Map<string, string>()
+
 const refuse = (text: string): Answer => ({ isDone: false, text })
 
 export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, work: ofStage }: EndInput): Promise<Answer> {
@@ -63,7 +66,7 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
   if (held === null) return refuse(endTexts.noWork)
   const work = await settleLooks($, held)
   const isByTheirWords = endsWork !== undefined
-  const isChecking = (await $.agent.list()).some(({ type, status }) => type === checkType && !hasEnded(status))
+  const isChecking = (await findRunning($)).some(({ type }) => type === checkType)
   if (isChecking) return refuse(endTexts.stillChecking)
   const unchecked = await readUnchecked($, work)
   if (!isByTheirWords && work.kind === 'build') {
@@ -82,8 +85,8 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
     const files = looks.at(-1)?.notOpened ?? null
     return files === null ? [] : [checkTexts.notOpened(agentId, files)]
   })
-  if (!isByTheirWords && left.length > 0) {
-    await changeWork($, work.name, ({ checks }) => ({ checks: changeLastLooks(checks, () => true, { notOpened: null }) }))
+  if (!isByTheirWords && left.length > 0 && named.get(work.name) !== left.join('\n')) {
+    named.set(work.name, left.join('\n'))
     return refuse(checkTexts.leftUnread(left))
   }
 

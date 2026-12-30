@@ -179,12 +179,15 @@ export const answersTexts = {
     `${String(number)}. ${JSON.stringify(question)}: ${said}.` +
     (note === null ? '' : ` Note: ${JSON.stringify(note)}.`) +
     (isMasked ? ' Part of this looked like a secret and was not kept.' : ''),
-  answered: (answer: string, isMarked: boolean): string => `${JSON.stringify(answer)}, ${isMarked ? 'marked' : 'left as recommended'}`,
-  open: 'not decided, so the question stays open',
-  /** Of a note alone beside a recommendation, which can be a yes to it, a change of it or a question back. */
-  openBeside: (recommended: string): string =>
-    `they tapped nothing and wrote the note, so judge by it whether ${JSON.stringify(recommended)}, which was recommended, holds, ` +
-    'and ask only where it leaves that open',
+  /** How an item stands. A note alone beside a recommendation can be a yes to it, a change of it or a question back. */
+  stands: (decision: Decision | null, recommended: string | null, note: string | null): string => {
+    if (decision !== null) return `${JSON.stringify(decision.answer)}, ${decision.isMarked ? 'marked' : 'left as recommended'}`
+    if (note === null || recommended === null) return 'not decided, so the question stays open'
+    return (
+      `they tapped nothing and wrote the note, so judge by it whether ${JSON.stringify(recommended)}, which was recommended, holds, ` +
+      'and ask only where it leaves that open'
+    )
+  },
   /** The same as it stands in the file of what the person said, or `null` where they said nothing of it. */
   recorded: (decision: Decision | null, recommended: string | null, note: string | null): string | null => {
     if (decision === null) {

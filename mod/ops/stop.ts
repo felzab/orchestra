@@ -3,7 +3,7 @@ import type { AgentInfo, EngineInterface } from 'claude-code'
 import { checkType } from '../core/names.ts'
 import type { Answer } from '../core/types.ts'
 import { holderOf, type Work, worksIn } from '../core/work.ts'
-import { hasEnded, stopOne } from '../io/agents.ts'
+import { findRunning, stopOne } from '../io/agents.ts'
 import { findFolder, readTime } from '../io/scope.ts'
 import { changeWork, findOwnWork, readWorks, takeWork, wasClearedHere } from '../io/store.ts'
 import { tellModel } from '../io/tell-model.ts'
@@ -13,14 +13,14 @@ import { stopTexts } from '../text/stop.ts'
 let finishing: string | null = null
 
 /** The agents that check and have not ended. */
-async function findRunning($: EngineInterface): Promise<readonly AgentInfo[]> {
-  return (await $.agent.list()).filter(({ type, status }) => type === checkType && !hasEnded(status))
+async function findCheckers($: EngineInterface): Promise<readonly AgentInfo[]> {
+  return (await findRunning($)).filter(({ type }) => type === checkType)
 }
 
 /** Run as a turn begins, as one does once an agent has ended: tells them, by a notice and by Claude, that the account can change now. */
 export async function tellCanChange($: EngineInterface, { name, stoppedAt }: Work): Promise<void> {
   if (finishing !== name) return
-  if (stoppedAt !== null && (await findRunning($)).length > 0) return
+  if (stoppedAt !== null && (await findCheckers($)).length > 0) return
   finishing = null
   if (stoppedAt === null) return
   await tellModel($, stopTexts.canChangeForModel)
@@ -37,7 +37,7 @@ export async function stop($: EngineInterface, isFinishing: boolean): Promise<An
   if (own === null) await takeWork($, work.name, (was) => was ?? work)
   const stoppedAt = await readTime($)
   await changeWork($, work.name, () => ({ stoppedAt }))
-  const running = await findRunning($)
+  const running = await findCheckers($)
   finishing = isFinishing && running.length > 0 ? work.name : null
   if (isFinishing) {
     return { isDone: true, text: running.length === 0 ? stopTexts.canChange : stopTexts.finishing(running.length) }

@@ -18,7 +18,6 @@ import { changeText, dataFolder, FileTrouble, readText, toText } from './store.t
 
 /** What one file gives. */
 export interface Given {
-  readonly path: string
   readonly isThere: boolean
   readonly values: Partial<Settings>
   /** What in it does not count, each a sentence for the person. */
@@ -43,11 +42,11 @@ export async function readGiven($: EngineInterface, whose: Whose): Promise<Given
   const owner: Owner = whose === 'person' ? 'person' : 'project'
   const path = await pathOf($, whose)
   const read = await readText($, path)
-  if (read.kind === 'missing') return { path, isThere: false, values: {}, wrong: [] }
+  if (read.kind === 'missing') return { isThere: false, values: {}, wrong: [] }
   const given = read.kind === 'found' ? objectIn(read.value) : null
   if (given === null || typeof given === 'string') {
     const why = read.kind === 'unreadable' ? read.why : `${path}: ${given ?? ''}`
-    return { path, isThere: true, values: {}, wrong: [settingTexts.unreadable(why)] }
+    return { isThere: true, values: {}, wrong: [settingTexts.unreadable(why)] }
   }
   const values: Record<string, unknown> = {}
   const wrong: string[] = []
@@ -58,7 +57,7 @@ export async function readGiven($: EngineInterface, whose: Whose): Promise<Given
     else if (isSettingName(name) && ownerOf(name) !== owner) wrong.push(settingTexts.misplaced(path, name, owner === 'project'))
     else values[name] = value
   }
-  return { path, isThere: true, values, wrong }
+  return { isThere: true, values, wrong }
 }
 
 function objectIn(text: string): JsonObject | string {

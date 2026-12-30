@@ -1,6 +1,5 @@
 // What the person reads of `/orchestra:status`: what is true, what waits for them, what comes next, and what is wrong.
-import { changed, counted } from './words.ts'
-import { inConversation, moment, quoted } from './work.ts'
+import { changed, counted, inConversation, moment, quoted } from './words.ts'
 
 export const statusTexts = {
   // The work

@@ -58,6 +58,11 @@ export async function commitAt($: EngineInterface, folder: string, name: string)
   return (await ask($, folder, ['rev-parse', '--verify', '--quiet', `${name}^{commit}`]))?.trim() ?? null
 }
 
+/** Whether `within` holds all that `ref` does. It is `false` where Git knows one of them not. */
+export async function isWithin($: EngineInterface, folder: string, ref: string, within: string): Promise<boolean> {
+  return (await git($, folder, ['merge-base', '--is-ancestor', ref, within])).kind === 'done'
+}
+
 /** Of the remotes that `git remote` prints, `origin` or the only other one, or `null`. */
 export function usualRemote(printed: string | null): string | null {
   const remotes = (printed ?? '').split('\n').filter((name) => name !== '')

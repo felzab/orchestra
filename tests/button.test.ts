@@ -6,7 +6,7 @@ import { awayTexts } from '../mod/text/away.ts'
 import { answerFrom, faultsIn, makeCaller, shownIn, started, workRecord } from './caller.ts'
 import { loadLimit } from './engine.ts'
 
-const at = workRecord().beganAt
+const at = workRecord().wishAt
 const { button } = awayTexts
 
 async function sit($: Engine, on: On, work?: Partial<Work>) {

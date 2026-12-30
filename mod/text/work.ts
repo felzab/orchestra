@@ -1,23 +1,7 @@
 // What `begin` and `open` say of a work.
 import type { Level, Work } from '../core/work.ts'
 import { awayTexts } from './away.ts'
-import { counted } from './words.ts'
-
-/** A moment on this computer's clock, for the middle of a sentence. */
-export function moment(at: string): string {
-  const time = Date.parse(at)
-  const local = new Date(time - new Date(time).getTimezoneOffset() * 60_000).toISOString()
-  return `on ${local.slice(0, 10)} at ${local.slice(11, 16)}`
-}
-
-export const inConversation = (title: string | null): string =>
-  title === null ? 'another conversation' : `the conversation "${title}"`
-
-export const quoted = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ')
-
-/** At most ten of the paths. */
-export const listed = (paths: readonly string[]): string =>
-  `${paths.slice(0, 10).join(', ')}${paths.length > 10 ? ` and ${String(paths.length - 10)} more` : ''}`
+import { counted, inConversation, listed, moment, quoted } from './words.ts'
 
 /** How many weeks on a plan one on Ultra holds, by Anthropic's own pages: https://support.claude.com/en/articles/17728952-what-is-the-ultra-plan */
 const weeksOnUltra: Readonly<Record<string, number>> = { max_20x: 1, max_5x: 2, pro: 10 }

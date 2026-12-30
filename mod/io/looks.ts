@@ -4,7 +4,7 @@ import { notOpenedIn } from '../core/check.ts'
 import { changeLastLooks, type Check, type Look, reportFile, type Work } from '../core/work.ts'
 import { checkTexts } from '../text/check.ts'
 import { hasEnded } from './agents.ts'
-import { git } from './git.ts'
+import { isWithin } from './git.ts'
 import { readTime } from './scope.ts'
 import { changeWork, readText, workFolder } from './store.ts'
 import { tellModel } from './tell-model.ts'
@@ -36,7 +36,6 @@ export async function settleLooks($: EngineInterface, work: Work): Promise<Work>
   })
   if (ended.length === 0) return work
   const answeredAt = await readTime($)
-  const isEnded = (id: string, last: Look): boolean => isOpen(last) && ended.some(({ agentId }) => agentId === id)
   const from = await findFrom($, work, ended)
   const left = new Map<string, string | null>()
   for (const check of ended) left.set(check.agentId, await findNotOpened($, work, check))
@@ -44,7 +43,7 @@ export async function settleLooks($: EngineInterface, work: Work): Promise<Work>
     ...(from === work.from ? {} : { from }),
     checks: ended.reduce<Work['checks']>(
       (all, { agentId }) =>
-        changeLastLooks(all, (id, last) => id === agentId && isEnded(id, last), { answeredAt, notOpened: left.get(agentId) ?? null }),
+        changeLastLooks(all, (id, last) => id === agentId && isOpen(last), { answeredAt, notOpened: left.get(agentId) ?? null }),
       checks,
     ),
   }))
@@ -70,7 +69,7 @@ async function findFrom($: EngineInterface, { folder, wishAt, from }: Work, ende
     const { askedAt = wishAt, commit = null } = looks.at(-1) ?? {}
     if (errand !== 'all' || askedAt >= wishAt || commit === null) continue
     // It never moves back: one that was asked for earlier can end later, and a review can end behind the start of what is built.
-    const isLater = found === null || (await git($, folder, ['merge-base', '--is-ancestor', found, commit])).kind === 'done'
+    const isLater = found === null || (await isWithin($, folder, found, commit))
     if (isLater) found = commit
   }
   return found

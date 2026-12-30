@@ -43,7 +43,6 @@ export interface Work {
   readonly gaveWayTo: string | null
   readonly title: string | null
   readonly level: Level
-  readonly beganAt: string
   /** Whether the last wish was the next stage of a work, as long as nobody has looked at it: no small wish, however it goes on. */
   readonly isStage: boolean
   /** When the last wish came: the first one, one on the way, a later one or the next stage. Checks before it say nothing of it. */
@@ -123,7 +122,7 @@ export function workIn(text: string): Work | string {
   }
   if (value === null || typeof value !== 'object') return storeTexts.noObject
   if (value.format !== 2) return storeTexts.otherFormat
-  const texts = [value.name, value.folder, value.beganAt, value.wishAt, value.workedAt]
+  const texts = [value.name, value.folder, value.wishAt, value.workedAt]
   const lists = [value.conversations, value.checks]
   if (texts.some((one) => typeof one !== 'string') || !lists.every(Array.isArray)) return storeTexts.damaged
   return value as Work

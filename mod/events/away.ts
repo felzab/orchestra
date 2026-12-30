@@ -1,12 +1,13 @@
 // What the program does by itself while the person is away.
 import type { EngineInterface, ToolCallInput, TurnCompleteInput } from 'claude-code'
-import { areAgentsAtWork, findAwayWork, findFullWindow, goOnBy, noteNews, noteRefused, notify, tellWaits } from '../io/away.ts'
+import { findRunning } from '../io/agents.ts'
+import { findAwayWork, findFullWindow, goOnBy, noteNews, noteRefused, notify, tellWaits } from '../io/away.ts'
 import { orFault } from '../io/fault.ts'
 import { keepWords, type Words } from '../io/said.ts'
 import { readStand } from '../io/usage.ts'
 import { maskWords } from '../io/words.ts'
 import { awayTexts } from '../text/away.ts'
-import { opening, weekTexts } from '../text/week.ts'
+import { weekTexts } from '../text/week.ts'
 
 /**
  * The refusal of a dialog, or `null` where it opens. Claude's questions are kept as open ones. A dialog of orchestra's own then
@@ -88,7 +89,8 @@ export async function tellNothingRuns($: EngineInterface, { agentId, reason }: T
   if (agentId !== undefined || reason === 'aborted') return
   const work = await findAwayWork($)
   if (work === null || work.stoppedAt !== null) return
-  if (await areAgentsAtWork($)) return
+  // The end of an agent of any type begins the next turn.
+  if ((await findRunning($)).length > 0) return
   if (work.endedAt !== null) return notify($, work, 'ended', awayTexts.ended(work.name))
   const stand = await readStand($, work)
   if (stand?.isHeld === true) return notify($, work, 'week', weekTexts.phone(work.name, stand))
@@ -98,7 +100,7 @@ export async function tellNothingRuns($: EngineInterface, { agentId, reason }: T
     await noteNews($, work, ['alone'])
     // Not awaited: the answer comes as the new turn starts, and this handler would stay open until then.
     // https://code.claude.com/docs/en/plugins/mods/api, "Start a turn from a background job"
-    void orFault($, { event: 'turn.complete' }, () => goOnBy($, { text: `${opening} ${awayTexts.alone}` }))
+    void orFault($, { event: 'turn.complete' }, () => goOnBy($, awayTexts.alone))
     return
   }
   return tellWaits($, work)

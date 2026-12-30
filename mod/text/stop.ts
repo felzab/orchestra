@@ -1,6 +1,5 @@
 // What is said of the person's stop.
-import { counted } from './words.ts'
-import { inConversation } from './work.ts'
+import { counted, inConversation } from './words.ts'
 
 const howToGoOn = 'To go on, type /orchestra:start, or tell Claude to go on.'
 

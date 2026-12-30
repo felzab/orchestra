@@ -290,8 +290,8 @@ test('a later block adds what it changes alone, and what a paste lost takes noth
 test('a note alone is no answer, and Claude judges by it what was recommended, while only a skipped question waits for them', async () => {
   const one = await desk({ rounds: [[choose('Which corner?', open), choose('Which colour?'), choose('Which font?')]] })
   const text = await one.hear('orchestra answers k3f2 round 1\n1 note: does this take longer?\n2 note: yes, but darker')
-  expect(text).toContain(`1. "Which corner?": ${texts.open}. Note: "does this take longer?".`)
-  expect(text).toContain(`2. "Which colour?": ${texts.openBeside('Round')}. Note: "yes, but darker".`)
+  expect(text).toContain(`1. "Which corner?": ${texts.stands(null, null, null)}. Note: "does this take longer?".`)
+  expect(text).toContain(`2. "Which colour?": ${texts.stands(null, 'Round', '')}. Note: "yes, but darker".`)
   expect(one.words()).toEqual([
     ['Which corner?', 'Not decided. Note: does this take longer?'],
     ['Which colour?', 'Nothing tapped, and Round was recommended. Note: yes, but darker'],

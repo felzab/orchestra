@@ -126,22 +126,18 @@ export function addLines($: EngineInterface, path: string, lines: readonly objec
   return changeText($, path, (old) => (added === '' ? null : `${old ?? ''}${added}`))
 }
 
-/** The lines of a file, oldest first, and how many of them cannot be read. */
-export async function readLines(
-  $: EngineInterface,
-  path: string,
-): Promise<{ readonly lines: readonly unknown[]; readonly lost: number }> {
+/** The lines of a file, oldest first, without those that cannot be read. */
+export async function readLines($: EngineInterface, path: string): Promise<readonly unknown[]> {
   const read = await readText($, path)
   if (read.kind === 'unreadable') throw new FileTrouble(read.why)
   const rows = read.kind === 'found' ? read.value.split('\n').filter((row) => row !== '') : []
-  const lines = rows.flatMap((row): readonly unknown[] => {
+  return rows.flatMap((row): readonly unknown[] => {
     try {
       return [JSON.parse(row)]
     } catch {
       return []
     }
   })
-  return { lines, lost: rows.length - lines.length }
 }
 
 // The works

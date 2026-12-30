@@ -1,7 +1,7 @@
 // The conversation that holds a work: as it is taken up again, as another one goes on with the work, and as it is compacted.
 import type { EngineInterface, SessionCompactInput, SessionLoadInput } from 'claude-code'
 import { answersFile, holderOf } from '../core/work.ts'
-import { hasEnded, stopOne } from '../io/agents.ts'
+import { findRunning, stopOne } from '../io/agents.ts'
 import { findWaitingPage } from '../io/asked.ts'
 import { seeBranch } from '../io/branches.ts'
 import { settleLooks } from '../io/looks.ts'
@@ -56,7 +56,7 @@ export async function beginTurn($: EngineInterface): Promise<void> {
   await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
   // A branch of the conversation holds the work no more either, and the agents of the one it came from go on.
   const isOwn = (id: string): boolean => work.checks.some(({ agentId, startedIn }) => agentId === id && startedIn === own)
-  const running = (await $.agent.list()).filter(({ id, status }) => isOwn(id) && !hasEnded(status))
+  const running = (await findRunning($)).filter(({ id }) => isOwn(id))
   for (const { id } of running) await stopOne($, id)
   // Nothing of theirs is lost where it answers what this work had asked: it waits for the next `open`.
   await beginWords($)

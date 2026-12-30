@@ -13,7 +13,7 @@ import { opening, weekTexts } from '../mod/text/week.ts'
 import { data, inProject, makeCaller, pageThatWaits, recordPath, shownIn, workRecord } from './caller.ts'
 import { now, settle, standIn } from './engine.ts'
 
-const since = workRecord().beganAt
+const since = workRecord().wishAt
 const refusedPath = `${data}/works/shop/refused.jsonl`
 const alone = `${opening} ${awayTexts.hasLeft} ${awayTexts.alone}`
 const inHours = (hours: number): string => new Date(now + hours * 3_600_000).toISOString()

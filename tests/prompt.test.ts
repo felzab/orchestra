@@ -7,7 +7,7 @@ import { data, makeCaller, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const typed: PromptSubmitInput = { text: 'How far are you?', wait: false, origin: { kind: 'composer' } }
-const since = workRecord().beganAt
+const since = workRecord().wishAt
 
 test('a message of a person who is away ends nothing, and Claude reads beside it that they still are', async () => {
   const { $, record, state } = makeCaller({ work: { awaySince: since } })

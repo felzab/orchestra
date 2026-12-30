@@ -3,15 +3,16 @@
 import type { EngineInterface } from 'claude-code'
 import type { Answer } from '../core/types.ts'
 import type { Work } from '../core/work.ts'
-import { areAgentsAtWork, goOnBy, noteNews, wordWaiting } from '../io/away.ts'
+import { findRunning } from '../io/agents.ts'
+import { goOnBy, noteNews, readOpenQuestions, wordWaiting } from '../io/away.ts'
 import { orFault } from '../io/fault.ts'
-import { closeQuestions, findOpenQuestions } from '../io/said.ts'
+import { closeQuestions } from '../io/said.ts'
 import { readTime } from '../io/scope.ts'
 import { changeWork, findLastWork, findOwnWork } from '../io/store.ts'
 import { tellModel } from '../io/tell-model.ts'
 import { liftHold, readStand } from '../io/usage.ts'
 import { awayTexts } from '../text/away.ts'
-import { opening, weekTexts } from '../text/week.ts'
+import { weekTexts } from '../text/week.ts'
 
 /** A press of the button, which acts at once. A command that is typed while Claude works waits for the end of the turn. */
 export interface Press {
@@ -44,7 +45,7 @@ export async function leave($: EngineInterface, press?: Press, words = ''): Prom
   const { value: hearsPrompts = true } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
   const isStopped = left.stoppedAt !== null
   const held = await wordHeld($, left)
-  const isLeftAlone = !isStopped && held === null && press?.isWorking !== true && !(await areAgentsAtWork($))
+  const isLeftAlone = !isStopped && held === null && press?.isWorking !== true && (await findRunning($)).length === 0
   const isFirst = !left.told.includes('phone')
   await noteNews($, left, isLeftAlone ? ['phone', 'alone'] : ['phone'])
   // Words of theirs begin a turn, as a message does.
@@ -72,8 +73,8 @@ export async function comeBack($: EngineInterface, press?: Press, words = ''): P
     if (words !== '') submit($, awayTexts.typed(words), press)
     return { isDone: true, text: awayTexts.notAway }
   }
-  const waited = await wordWaiting($, { ...work, awaySince })
-  const questions = (await orFault($, { event: 'away' }, () => findOpenQuestions($, work.name))) ?? []
+  const questions = await readOpenQuestions($, work)
+  const waited = await wordWaiting($, { ...work, awaySince }, questions)
   await changeWork($, work.name, () => ({ awaySince: null }))
   $.ui.invalidate('ui.render')
   // A question that Claude never read stays open.
@@ -90,7 +91,7 @@ const typed = (words: string): readonly string[] => (words === '' ? [] : [awayTe
 
 /** Why nothing goes on without a message of theirs, where no turn runs or begins, or `null`. */
 async function wordQuiet($: EngineInterface, work: Work): Promise<string | null> {
-  if (work.endedAt !== null || work.stoppedAt !== null || (await areAgentsAtWork($))) return null
+  if (work.endedAt !== null || work.stoppedAt !== null || (await findRunning($)).length > 0) return null
   const stand = await readStand($, work)
   return stand?.isHeld === true ? weekTexts.phone(work.name, stand) : awayTexts.nothingRuns
 }
@@ -121,7 +122,7 @@ function submit($: EngineInterface, text: string, press: Press | undefined, foll
 
 async function send($: EngineInterface, text: string, consent: string | undefined, follow?: () => Promise<void>): Promise<void> {
   await orFault($, { event: 'prompt.submit' }, async () => {
-    if (await goOnBy($, { text: `${opening} ${text}`, ...(consent === undefined ? {} : { consent }) })) await follow?.()
+    if (await goOnBy($, text, consent)) await follow?.()
   })
 }
 

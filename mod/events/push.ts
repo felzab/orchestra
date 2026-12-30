@@ -4,7 +4,7 @@ import type { EngineInterface, ToolCallInput } from 'claude-code'
 import { checkType } from '../core/names.ts'
 import type { Hit } from '../core/push-log.ts'
 import { mayPublish, type Post, publishingIn, type Push } from '../core/pushed.ts'
-import { findSecrets, takeOut } from '../core/secrets.ts'
+import { findKeys, takeOut } from '../core/secrets.ts'
 import { findAgent } from '../io/agents.ts'
 import { commitAt } from '../io/git.ts'
 import { askInParts } from '../io/long-question.ts'
@@ -92,5 +92,5 @@ async function askPerson($: EngineInterface, hits: readonly Hit[]): Promise<stri
   if (asked.kind === 'notOpened') return pushTexts.unanswered(hits)
   if (asked.kind === 'closed' || asked.words === no) return pushTexts.left(hits, null)
   if (asked.kind === 'answered' && asked.words === yes) return null
-  return pushTexts.left(hits, takeOut(asked.words, findSecrets(asked.words), secretStrings.removed))
+  return pushTexts.left(hits, takeOut(asked.words, findKeys(asked.words), secretStrings.removed))
 }

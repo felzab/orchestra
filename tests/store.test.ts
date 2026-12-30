@@ -127,7 +127,7 @@ test('a file of lines gets several in one write, and a damaged line costs that o
   await addLines($, file, [{ at: 3 }, { at: 4 }])
   expect(steps.length).toBe(2)
   expect(files.get(file)).toBe('{"at":1}\n{"at":\n{"at":3}\n{"at":4}\n')
-  expect(await readLines($, file)).toEqual({ lines: [{ at: 1 }, { at: 3 }, { at: 4 }], lost: 1 })
+  expect(await readLines($, file)).toEqual([{ at: 1 }, { at: 3 }, { at: 4 }])
 })
 
 test('a conversation finds the work it holds, also once that has ended, and none that another went on with', async () => {

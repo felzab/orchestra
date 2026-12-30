@@ -6,13 +6,13 @@ import { looksAtWish, reportsOf, wholeLooks } from '../core/check.ts'
 import { numberedName, refuseName } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
 import { answersFile, holderOf, type Level, type Work } from '../core/work.ts'
-import { runs } from '../io/agents.ts'
-import { isBranch, placeWork } from '../io/branches.ts'
+import { findChecking } from '../io/agents.ts'
+import { branchOf, checkedOut, isBranch, placeWork } from '../io/branches.ts'
 import { callForAll, callToCheck, sayLook } from '../io/check-call.ts'
 import { askCredits } from '../io/credits.ts'
 import { excludeCopies } from '../io/exclude-line.ts'
 import { judgeFolder } from '../io/folder.ts'
-import { ask, commitAt } from '../io/git.ts'
+import { commitAt } from '../io/git.ts'
 import { setUpGit } from '../io/git-setup.ts'
 import { settleLooks } from '../io/looks.ts'
 import { writeSaidBefore } from '../io/said.ts'
@@ -100,7 +100,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
   const own = await $.session.id()
   const { values } = await readSettings($, folder, old)
   const set = values.thoroughness === 'thorough' ? 'thorough' : 'simple'
-  const here = (await ask($, folder, ['branch', '--show-current']))?.trim() ?? ''
+  const here = await checkedOut($, folder)
   const week = await readWeek($)
   // The end of a work ends no absence.
   const awaySince = (await findLastWork($))?.awaySince ?? null
@@ -108,16 +108,15 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
   // The looks of a review say nothing of what is built behind it.
   const isFirstBuilt = kind === 'build' && old?.kind !== 'build'
   const isWish = isOpen && (input.wish === true || isFirstBuilt)
-  const isBegun = !isOpen || isFirstBuilt
+  const begins = isFirstBuilt ? 'new' : isOpen ? 'no' : 'again'
   // The branch of the work itself, on which a later wish finds the folder, is none that it goes back to.
-  const stoodOn = old !== null && (!isBegun || here === (old.branch ?? name)) ? old.stoodOn : here === '' ? null : here
-  const begins = isFirstBuilt ? 'new' : isBegun ? 'again' : 'no'
+  const stoodOn = old !== null && (begins === 'no' || here === branchOf(old)) ? old.stoodOn : here
   const place = kind === 'build' ? await placeWork($, { folder, name, stoodOn, branch: old?.branch ?? null }, begins) : null
   const start = { from: place?.from ?? (await commitAt($, folder, 'HEAD')), stoodOn, branch: place?.branch ?? null }
   const work = await takeWork($, name, (was) => {
     const taken = { kind, workedAt: now, stoppedAt: null, ...(was !== null && holderOf(was) === own ? {} : { title: null }) }
     if (was?.endedAt === null)
-      return { ...was, ...taken, ...(isWish ? takeWish(was, input, set, now) : {}), ...(isBegun ? start : {}) }
+      return { ...was, ...taken, ...(isWish ? takeWish(was, input, set, now) : {}), ...(begins === 'no' ? {} : start) }
     const begun = {
       ...taken,
       ...start,
@@ -136,7 +135,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     }
     if (was !== null) return { ...was, ...begun }
     const unlooked = { checks: [], gateAt: null, gateSeconds: null }
-    return { format: 2, name, folder, conversations: [], gaveWayTo: null, title: null, beganAt: now, ...unlooked, ...begun }
+    return { format: 2, name, folder, conversations: [], gaveWayTo: null, title: null, ...unlooked, ...begun }
   })
   await takeFolder($, folder, name)
   await writeSaidBefore($, name)
@@ -225,9 +224,7 @@ async function findMeant(
 
 /** Whether an agent checks all of the work now. */
 async function isWholeChecked($: EngineInterface, { checks }: Work): Promise<boolean> {
-  const whole = checks.filter(({ errand }) => errand === 'all')
-  const running = await Promise.all(whole.map(({ agentId }) => runs($, agentId)))
-  return running.includes(true)
+  return (await findChecking($, checks)).some(({ errand }) => errand === 'all')
 }
 
 /** Who checks what is built next: a new agent, or one who knows the work, by a message. */

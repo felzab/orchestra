@@ -126,6 +126,6 @@ test('after the reset the work goes on by itself where the person lets it, and e
     expect([what, submitted]).toEqual([what, []])
     await $.clock.sleep(60_000 + 20 * hour)
     await settle($)
-    expect([what, submitted]).toEqual([what, isGoingOn ? [weekTexts.begun] : []])
+    expect([what, submitted]).toEqual([what, isGoingOn ? [`${opening} ${weekTexts.begun}`] : []])
   }
 })
