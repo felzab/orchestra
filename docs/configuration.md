@@ -10,7 +10,6 @@ holds for everybody who works on the project, and stands in a file of it.
 | Setting | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
 | `usageStopPercent` | The share of your weekly limit, in percent, at which orchestra begins nothing new. [More on it](#the-weekly-stop) | a whole number from 1 to 100 | `80`, and 95 on the plan Ultra | `person` |
-| `continueAfterReset` | Whether work that waits at the weekly stop goes on by itself once the new week begins. That can be days later. It needs this computer on and the conversation open. The desktop app can pause a quiet one by itself: one message there then lets the work go on. After a sleep of the computer it goes on once that is awake. `false`: it waits for a message of yours | `true`, `false` | `false` | `person` |
 | `faultReports` | What happens where orchestra itself has a fault. `show-first`: you are told in one line, with the command that writes a report. It becomes public on GitHub, under your name, only if you send it. `never`: you are only told of the fault | `show-first`, `never` | `show-first` | `person` |
 | `publishPages` | Whether a page with questions to you is put on your Claude account, where your phone can open it. [What is stored there](safety.md#what-leaves-your-computer). `ask`: you are asked each time. `never`: it stays a file on this computer | `always`, `ask`, `never` | `never` | `person` |
 | `thoroughness` | [How thoroughly work is checked](start.md#how-thoroughly-it-is-checked) where you say nothing else. `auto`: Claude chooses. `thorough`: even a change of a few words is checked | `auto`, `simple`, `thorough` | `auto` | `person` |
@@ -19,12 +18,12 @@ holds for everybody who works on the project, and stands in a file of it.
 
 ## Change a setting
 
-**By `/orchestra:setup`.** Alone it asks up to six questions, one for each setting of yours, and marks the answers in force.
+**By `/orchestra:setup`.** Alone it asks up to five questions, one for each setting of yours, and marks the answers in force.
 Behind it you can also say what you want, as in `/orchestra:setup stop at 90 percent`. Claude then names the old value and the
 new one.
 
-**By a word to Claude,** in a conversation in which orchestra works. The weekly stop and whether work goes on by itself after
-it can also be set for one work alone: say "for this work", and it comes before your setting.
+**By a word to Claude,** in a conversation in which orchestra works. The weekly stop can also be set for one work alone: say
+"for this work", and it comes before your setting.
 
 **By hand.** Yours stand in `my-settings.json` in [orchestra's folder](state.md#where-the-files-are), and the project's in
 `.claude/orchestra/config.json` in the project. Name only what differs from the default:

@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Asks up to six short questions on how orchestra is to work for you, or changes the setting you name.
+description: Asks up to five short questions on how orchestra is to work for you, or changes the setting you name.
 disable-model-invocation: true
 ---
 

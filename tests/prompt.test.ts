@@ -10,27 +10,24 @@ const typed: PromptSubmitInput = { text: 'How far are you?', wait: false, origin
 const since = workRecord().wishAt
 
 test('a message of a person who is away ends nothing, and Claude reads beside it that they still are', async () => {
-  const { $, record, state } = makeCaller({ work: { awaySince: since } })
-  state.set('waitsForPerson', 81)
+  const { $, record } = makeCaller({ work: { awaySince: since } })
   const context = ['of another plugin', awayTexts.forClaude(since)]
   expect(await takePrompt($, { ...typed, context: ['of another plugin'] })).toEqual({ ...typed, context })
-  expect([record().awaySince, state.get('waitsForPerson')]).toEqual([since, null])
+  expect(record().awaySince).toBe(since)
 })
 
-test('what nobody typed brings neither, and a prompt to somebody who is there goes on as it came', async () => {
-  const { $, state } = makeCaller({ work: { awaySince: since } })
-  state.set('waitsForPerson', 81)
+test('what nobody typed goes on as it came, and so does a prompt to somebody who is there', async () => {
+  const { $ } = makeCaller({ work: { awaySince: since } })
   const notice: PromptSubmitInput = { ...typed, origin: { kind: 'task-notification' } }
-  expect([await takePrompt($, notice), state.get('waitsForPerson')]).toEqual([notice, 81])
+  expect(await takePrompt($, notice)).toEqual(notice)
   expect(await takePrompt(makeCaller({ work: {} }).$, typed)).toEqual(typed)
 })
 
 test('where their words cannot be written down, all else of a prompt is still done', async () => {
-  const { $, state } = makeCaller({ work: { awaySince: since } })
-  state.set('waitsForPerson', 81)
+  const { $ } = makeCaller({ work: { awaySince: since } })
   const messages = () => Promise.reject(new Error('planted'))
   const { context } = await takePrompt(standIn($, { session: { messages } }), typed)
-  expect([context, state.get('waitsForPerson')]).toEqual([[awayTexts.forClaude(since)], null])
+  expect(context).toEqual([awayTexts.forClaude(since)])
 })
 
 test("a page's answers are none of the person's typed words", async () => {

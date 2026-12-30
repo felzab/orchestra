@@ -84,7 +84,7 @@ async function changeForWork(
   set: Values,
   names: readonly SettingName[],
 ): Promise<readonly string[] | string> {
-  if (names.some((name) => name !== 'usageStopPercent' && name !== 'continueAfterReset')) return configTexts.notForWork
+  if (names.some((name) => name !== 'usageStopPercent')) return configTexts.notForWork
   if (work === null) return configTexts.noWork
   const folder = await findFolder($)
   const { values: before } = await readSettings($, folder, work)

@@ -1,6 +1,7 @@
 // What the person and Claude read while the person is away: as they leave, where something is held for them, on their phone,
 // and as they are back.
-import { ifNot, momentOf, onceAnew, whileItRuns } from './week.ts'
+import type { WeekHold } from '../core/week-stop.ts'
+import { howHeldGoesOn, momentOf } from './week.ts'
 import { counted } from './words.ts'
 
 /** On one line, and no longer than a line of a phone can hold twice. What tells two calls apart stands at their end. */
@@ -37,13 +38,9 @@ export const awayTexts = {
   /** Else they find out only once they are back that nothing went on. */
   goesOn:
     'You count as away now. The work goes on, and what is finished is kept for you. Keep this computer on and awake, and this conversation open: otherwise Claude and its agents stop, and nothing goes on until you are back.',
-  /** At the weekly stop. `isByItself` says that the work goes on after the reset without a message of theirs. */
-  goesOnHeld: (resetsAt: string | null, isByItself: boolean): string => {
-    const follows = isByItself
-      ? `It goes on by itself ${onceAnew(resetsAt)}, ${whileItRuns}. If nothing goes on then, write a message here.`
-      : `It waits for a message of yours ${onceAnew(resetsAt)}.`
-    return `You count as away now. Agents at work now finish, and your weekly stop holds the rest back. ${follows}`
-  },
+  /** At the weekly stop. */
+  goesOnHeld: (hold: WeekHold): string =>
+    `You count as away now. Agents at work now finish, and the rest waits, since your weekly stop is reached. ${howHeldGoesOn(hold)}`,
   goesOnStopped: 'You count as away now. Your stop still stands, so nothing new starts until you go on.',
   held: 'Two things are held until you are back: every question to you is kept, and every permission prompt is refused and listed for you. Where it can be undone, Claude builds on by what it recommends and tells you.',
   /** Where Claude Code brings no permission prompt to orchestra, as on a Team or Enterprise sign-in. */
@@ -105,12 +102,15 @@ export const awayTexts = {
       ? `Nothing runs in "${work}" now, and Claude waits for you.`
       : `Nothing runs in "${work}" now: ${counted(questions, 'question waits', 'questions wait')} for you.`,
   ended: (work: string): string => `The work "${work}" has ended. Claude's last message says what came of it and what is yours to do.`,
-  /** Without the time of the reset nothing waits for it, as also once they are back. */
+  /**
+   * Without the time of the reset nothing waits for it, as also once they are back. What waits lives in this run of Claude Code
+   * alone, which the desktop app can end (docs/platform.md, D74).
+   */
   atLimit: (work: string, resetsAt: string | undefined): string =>
     `Nothing runs in "${work}" now: your five-hour limit is reached. ` +
     (resetsAt === undefined
       ? 'After the reset a message of yours lets it go on.'
-      : `It goes on by itself after the reset on ${momentOf(resetsAt, ' at ')}. ${ifNot}`),
+      : `It goes on by itself after the reset on ${momentOf(resetsAt, ' at ')}. If it does not, write a message: the computer was off, or the desktop app has paused the conversation.`),
 
   // As they are back
   back: 'You count as back, and questions and permission prompts open for you again.',

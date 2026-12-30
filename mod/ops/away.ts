@@ -10,7 +10,7 @@ import { closeQuestions } from '../io/said.ts'
 import { readTime } from '../io/scope.ts'
 import { changeWork, findLastWork, findOwnWork, readWorks } from '../io/store.ts'
 import { tellModel } from '../io/tell-model.ts'
-import { liftHold, readStand } from '../io/usage.ts'
+import { readHold } from '../io/usage.ts'
 import { awayTexts } from '../text/away.ts'
 import { weekTexts } from '../text/week.ts'
 
@@ -44,15 +44,15 @@ export async function leave($: EngineInterface, press?: Press, words = ''): Prom
   const { value: mode = '' } = await $.state.get({ plugin: 'engine', key: 'mode' })
   const { value: hearsPrompts = true } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
   const isStopped = left.stoppedAt !== null
-  const held = await wordHeld($, left)
-  const isLeftAlone = !isStopped && held === null && press?.isWorking !== true && (await findRunning($)).length === 0
+  const hold = await readHold($, left)
+  const isLeftAlone = !isStopped && hold === null && press?.isWorking !== true && (await findRunning($)).length === 0
   const isFirst = !left.told.includes('phone')
   await noteNews($, left, isLeftAlone ? ['phone', 'alone'] : ['phone'])
   // Words of theirs begin a turn, as a message does.
   const isPrompted = isLeftAlone || words !== ''
   if (!isPrompted) await tell($, awayTexts.hasLeft)
   const said = [
-    isStopped ? awayTexts.goesOnStopped : (held ?? awayTexts.goesOn),
+    isStopped ? awayTexts.goesOnStopped : hold === null ? awayTexts.goesOn : awayTexts.goesOnHeld(hold),
     hearsPrompts ? awayTexts.held : awayTexts.heldQuestions,
     awayTexts.endsBy,
     isStopped ? null : (awayTexts.modes[mode] ?? null),
@@ -66,8 +66,6 @@ export async function leave($: EngineInterface, press?: Press, words = ''): Prom
 export async function comeBack($: EngineInterface, press?: Press, words = ''): Promise<Answer> {
   const work = await findLastWork($)
   if (work === null) return nothingHere(words)
-  // As a message of theirs, it is their word to go on in a new week.
-  if (words !== '') await liftHold($)
   const { awaySince } = work
   if (awaySince === null) {
     if (words !== '') submit($, awayTexts.typed(words), press)
@@ -96,8 +94,8 @@ const typed = (words: string): readonly string[] => (words === '' ? [] : [awayTe
 /** Why nothing goes on without a message of theirs, where no turn runs or begins, or `null`. */
 async function wordQuiet($: EngineInterface, work: Work): Promise<string | null> {
   if (work.endedAt !== null || work.stoppedAt !== null || (await findRunning($)).length > 0) return null
-  const stand = await readStand($, work)
-  if (stand?.isHeld === true) return weekTexts.phone(work.name, stand)
+  const hold = await readHold($, work)
+  if (hold !== null) return weekTexts.phone(work.name, hold)
   return (await findFullWindow($)) === undefined ? awayTexts.nothingRuns : awayTexts.atLimit(work.name, undefined)
 }
 
@@ -129,20 +127,6 @@ async function send($: EngineInterface, text: string, consent: string | undefine
   await orFault($, { event: 'prompt.submit' }, async () => {
     if (await goOnBy($, text, consent)) await follow?.()
   })
-}
-
-/**
- * What is said where the week holds the work, or `null`. Once the week has begun anew, the person's leaving is their word to go
- * on, as a message of theirs is.
- */
-async function wordHeld($: EngineInterface, work: Work): Promise<string | null> {
-  const stand = await readStand($, work)
-  if (stand?.isHeld !== true) return null
-  if (stand.share < stand.stop) {
-    await liftHold($)
-    return null
-  }
-  return awayTexts.goesOnHeld(stand.resetsAt, stand.continueAfterReset && stand.resetsAt !== null)
 }
 
 async function findWay($: EngineInterface): Promise<'app' | 'terminal' | 'either'> {

@@ -8,7 +8,6 @@ export type Owner = 'person' | 'project'
 
 export interface PersonSettings {
   readonly usageStopPercent: number
-  readonly continueAfterReset: boolean
   readonly faultReports: 'show-first' | 'never'
   readonly publishPages: 'always' | 'ask' | 'never'
   readonly thoroughness: 'auto' | 'simple' | 'thorough'
@@ -36,13 +35,6 @@ const entries: Readonly<Record<SettingName, Entry>> = {
     default: 80,
     description:
       'The share of the weekly limit, in percent, at which no new agent starts; 100 runs to the limit, and where nothing is chosen it is 95 on the plan Ultra.',
-    'x-owner': 'person',
-  },
-  continueAfterReset: {
-    type: 'boolean',
-    default: false,
-    description:
-      'Whether work that was held at the weekly stop goes on by itself after the weekly reset, up to seven days later, where the computer is on and the conversation still open, which the desktop app can pause while it is quiet; with `false` it waits for you.',
     'x-owner': 'person',
   },
   faultReports: {

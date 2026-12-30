@@ -68,7 +68,7 @@ export interface Work {
   /** How long it took then. */
   readonly gateSeconds: number | null
   /** What the person set for this work alone, its stages among it, which comes before their settings. */
-  readonly settings: Partial<Pick<PersonSettings, 'usageStopPercent' | 'continueAfterReset'>>
+  readonly settings: Partial<Pick<PersonSettings, 'usageStopPercent'>>
   /** Whether they said yes to paid use above the weekly limit, or `null` before they were asked. */
   readonly mayUseCredits: boolean | null
   readonly awaySince: string | null

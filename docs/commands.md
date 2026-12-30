@@ -12,7 +12,7 @@ What you can type. [Your first task](start.md) shows when each of them helps, an
 | `/orchestra:estimate` | Says when the work will probably be done, what is left and what would make it faster. While Claude is working it answers only after that turn; to know sooner, just ask how long it still takes. |
 | `/orchestra:issue` | Writes a report, a question or a wish for orchestra's makers, with a link by which you send it on GitHub. |
 | `/orchestra:remove` | Deletes everything orchestra keeps on this computer, or only the work whose name you type behind it. Claude shows you what goes and asks first. |
-| `/orchestra:setup` | Asks up to six short questions on how orchestra is to work for you, or changes the setting you name. |
+| `/orchestra:setup` | Asks up to five short questions on how orchestra is to work for you, or changes the setting you name. |
 | `/orchestra:start` | Begins a piece of work with orchestra in this folder, or goes on with the one that waits here. |
 | `/orchestra:status` | Shows what waits on you, who checked the work, how much of your week is used and what is broken. While Claude is working it answers only after that turn; to know sooner, just ask. |
 | `/orchestra:stop` | Stops orchestra's agents and keeps their work, and starts none until you go on. Type finish behind it to let them finish first, so that you can change the Claude account. |
