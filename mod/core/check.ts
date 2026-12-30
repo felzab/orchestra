@@ -33,9 +33,22 @@ export const placeLine = (agentId: string): string => `This check takes the plac
 export const notOpenedLine = 'Not opened:'
 
 /** The files behind that line, an empty text where the answer has no such line, or `null` for none. */
-export function notOpenedIn(answer: string): string | null {
+function notOpenedIn(answer: string): string | null {
   const said = [...answer.matchAll(new RegExp(`^[ \\t*_-]*${notOpenedLine}[ \\t*_]*(.*?)[\\s*_.]*$`, 'gim'))].at(-1)?.[1] ?? ''
   return said.toLowerCase() === 'none' ? null : said
+}
+
+/**
+ * What is left unopened behind an answer to the last look of a check, in the form of `Look.notOpened`. Who was sent for one harm
+ * alone owes no such line. A second answer to the same look, `isSecond`, that has none leaves what the first one said, and one to
+ * a further message has nothing to say where nothing was left before.
+ */
+export function leftBehind({ errand, looks }: Check, answer: string, isSecond: boolean): string | null {
+  if (errand === 'harm') return null
+  const files = notOpenedIn(answer)
+  if (files !== '') return files
+  if (isSecond) return looks.at(-1)?.notOpened ?? null
+  return looks.at(-2)?.notOpened === null ? null : ''
 }
 
 /** What keeps a work open until somebody has looked. */

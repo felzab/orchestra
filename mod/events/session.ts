@@ -47,8 +47,9 @@ export async function beginTurn($: EngineInterface): Promise<void> {
   if (read.kind !== 'found') return
   const work = read.value
   const own = await $.session.id()
+  // Also of a work that is held here no more, before its agents are stopped: nobody else hears that one of them has ended.
+  if (work.endedAt === null) await settleLooks($, work)
   if (holderOf(work) === own) {
-    if (work.endedAt === null) await settleLooks($, work)
     await tellCanChange($, work)
     return
   }

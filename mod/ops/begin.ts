@@ -104,6 +104,8 @@ async function sayWaiting($: EngineInterface, work: Work): Promise<string> {
 async function sayOther($: EngineInterface, work: Work, isNew: boolean): Promise<string | null> {
   const { conversations, stoppedAt, workedAt } = work
   if (conversations.at(-1) === (await $.session.id()) || wasClearedHere(work.name)) return null
+  // Who changes nothing goes on beside a new work.
+  if (isNew && work.kind === 'question') return null
   const isHeld = holderOf(work) !== undefined && stoppedAt === null
   const isAtWork = isHeld && (await $.clock.now()) - Date.parse(workedAt) < isAtWorkFor
   return isAtWork ? workTexts.atWork(work, isNew) : isNew ? null : workTexts.lastWorkedOn(work)

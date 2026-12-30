@@ -137,7 +137,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     const unlooked = { checks: [], gateAt: null, gateSeconds: null }
     return { format: 2, name, folder, conversations: [], gaveWayTo: null, title: null, ...unlooked, ...begun }
   })
-  await takeFolder($, folder, name)
+  if (kind === 'build') await takeFolder($, folder, name)
   await writeSaidBefore($, name)
   const path = answersFile(await workFolder($, name))
   if (input.agreed !== undefined) {

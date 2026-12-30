@@ -80,6 +80,19 @@ test('whoever opens a work takes the folder from every other conversation, and g
   expect([record('till').gaveWayTo, record('till').conversations]).toEqual([null, ['another', me]])
 })
 
+test('an answer or a review takes the folder from nobody, and a build does not end one', async () => {
+  for (const [theirs, own, isTaken] of [
+    ['build', 'question', false],
+    ['question', 'build', false],
+    ['build', 'build', true],
+  ] as const) {
+    const till = workRecord({ name: 'till', kind: theirs, conversations: ['another'] })
+    const { $, record } = inProject(makeCaller({ files: { [`${data}/works/till/work.json`]: JSON.stringify(till) } }))
+    await open($, { work: 'shop', kind: own })
+    expect([theirs, own, record('till').gaveWayTo === 'shop']).toEqual([theirs, own, isTaken])
+  }
+})
+
 test('a stage stays one until somebody has looked at it, whoever goes on with it and whatever they wish on the way', async () => {
   const stage = { endedAt: later, nextStage: 'The letters.', checks: looked }
   const isWhole = (text: string): boolean => text.includes(checkTexts.furtherPart) && !text.includes(placeLine('a1'))

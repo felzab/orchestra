@@ -204,6 +204,18 @@ export async function changeWork($: EngineInterface, name: string, change: (work
   })
 }
 
+/**
+ * Writes what came of the agents of a work, whoever holds it by now: Claude Code tells of an agent in the conversation that runs
+ * it alone, so an answer that is not written down there is lost.
+ */
+export function changeLooks(
+  $: EngineInterface,
+  name: string,
+  change: (work: Work) => Partial<Pick<Work, 'checks' | 'from'>>,
+): Promise<Work | null> {
+  return changeRecord($, name, (old) => (old === null ? null : { ...old, ...change(old) }))
+}
+
 /** Makes the record of a work, or of one that stands takes it over: `make` gives all of it, `null` standing for none. */
 export async function takeWork($: EngineInterface, name: string, make: (old: Work | null) => Work): Promise<Work> {
   const own = await $.session.id()
@@ -218,14 +230,14 @@ export async function takeWork($: EngineInterface, name: string, make: (old: Wor
 }
 
 /**
- * Has the unfinished works of a folder that other conversations hold give way to the one that this conversation opened there: two
- * that build in one folder put their commits on each other's branch. `beginTurn` tells each of the others.
+ * Has what other conversations build in a folder give way to the work that this one began to build there: two that build in one
+ * folder put their commits on each other's branch. `beginTurn` tells each of the others.
  */
 export async function takeFolder($: EngineInterface, folder: string, name: string): Promise<void> {
   const own = await $.session.id()
   for (const one of worksIn((await readWorks($)).works, folder)) {
     await changeRecord($, one.name, (old) => {
-      const holder = old === null || old.endedAt !== null ? own : (holderOf(old) ?? own)
+      const holder = old === null || old.endedAt !== null || old.kind === 'question' ? own : (holderOf(old) ?? own)
       return old === null || holder === own ? null : { ...old, gaveWayTo: name }
     })
   }

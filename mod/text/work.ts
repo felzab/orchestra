@@ -48,7 +48,7 @@ export const workTexts = {
 
   // Another conversation
   atWork: ({ name, title }: Work, isNew: boolean): string =>
-    `Ask before anything else: "'${name}' was worked on in ${inConversation(title)} in the last minutes. If you go on here, that conversation finishes what it is doing now and then stops. Nothing it has saved is lost. ` +
+    `${isNew ? 'Unless they want an answer or a review alone, which stops nobody, ask' : 'Ask'} before anything else: "'${name}' was worked on in ${inConversation(title)} in the last minutes. If you go on here, that conversation finishes what it is doing now and then stops. Nothing it has saved is lost. ` +
     (isNew ? 'For a different piece of work, open a conversation with a folder of its own: switch on Worktree in the app, or start claude --worktree <name> in a terminal. ' : '') +
     `Go on here${isNew ? ' all the same' : ''}?" On a no change nothing and stop.`,
   lastWorkedOn: ({ name, title, workedAt }: Work): string =>

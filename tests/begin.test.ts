@@ -61,6 +61,10 @@ test('it asks where another conversation worked in the last five minutes, and sa
   const near = folder([{ ...other, workedAt: ago(4) }])
   expect(await near.say()).toContain(workTexts.atWork(workRecord(other), false))
   expect(await near.say({ new: true })).toContain(workTexts.atWork(workRecord(other), true))
+  // One that changes nothing goes on beside a new work, and stops only where it is taken up here itself.
+  const review = folder([{ ...other, kind: 'question', workedAt: ago(4) }])
+  const asks = async (input: BeginInput): Promise<boolean> => (await review.say(input)).includes('before anything else')
+  expect([await asks({ new: true }), await asks({})]).toEqual([false, true])
   // Nobody is at work on one that they stopped, or that gave way to another work.
   for (const change of [{ stoppedAt: ago(1) }, { gaveWayTo: 'till' }]) {
     const said = await folder([{ ...other, ...change, workedAt: ago(1) }]).say()
@@ -69,7 +73,7 @@ test('it asks where another conversation worked in the last five minutes, and sa
   const far = { ...other, workedAt: ago(6) }
   expect(await folder([far]).say()).toContain(workTexts.lastWorkedOn(workRecord(far)))
   const beside = await folder([far]).say({ new: true })
-  expect([beside.includes('Ask before'), beside.includes(workTexts.goesOnWaiting(['shop']))]).toEqual([false, true])
+  expect([beside.includes('before anything else'), beside.includes(workTexts.goesOnWaiting(['shop']))]).toEqual([false, true])
 })
 
 test('nothing is asked about the conversation that was cleared in this window', async () => {

@@ -5,13 +5,15 @@ import { errandLines, placeLine } from '../mod/core/check.ts'
 import type { Check, Look, Work } from '../mod/core/work.ts'
 import { refuseCall, sendAgent, takeReport } from '../mod/events/checks.ts'
 import { answerIsolate } from '../mod/events/isolate.ts'
+import { beginTurn } from '../mod/events/session.ts'
 import { placeWork } from '../mod/io/branches.ts'
 import { settleLooks } from '../mod/io/looks.ts'
 import { end } from '../mod/ops/end.ts'
 import { branchTexts } from '../mod/text/branches.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { stopTexts } from '../mod/text/stop.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, workRecord } from './caller.ts'
+import { sessionTexts } from '../mod/text/work.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
 import { settle } from './engine.ts'
 
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
@@ -348,6 +350,47 @@ test('an answer goes to the work it was asked for, also where another one was op
   state.set('heldWork', 'till')
   await report('The till is right.')
   expect([filed(), looks()[0]?.status]).toEqual(['The till is right.\n', 'completed'])
+})
+
+test('an answer is filed with its work also where another conversation took the folder or the work meanwhile', async () => {
+  for (const [change, said] of [
+    [{ gaveWayTo: 'till' }, sessionTexts.gaveWay('shop', 'till', 0)],
+    [{ conversations: [me, 'another'] }, sessionTexts.wentOn('shop', null, 0)],
+  ] as const) {
+    const { $, agents, files, record, report, filed, looks, appended } = checked()
+    await sendAgent($, spawned, started)
+    files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), ...change }))
+    await report('The sum is wrong.\nNot opened: b.ts')
+    agents.push({ id: 'a1', type: 'orchestra:check', status: 'idle' })
+    await beginTurn($)
+    expect([filed(), looks()[0]?.answeredAt !== null, looks()[0]?.notOpened]).toEqual(['The sum is wrong.\nNot opened: b.ts\n', true, 'b.ts'])
+    // Nothing else of the record is written from here, and nobody is sent to read what was left.
+    expect([record(), appended.map(({ text }) => text)]).toMatchObject([change, [sessionTexts.wentOnForModel(said)]])
+  }
+})
+
+test('of two answers to one look the later one says what was left unopened', async () => {
+  const left = async (...answers: readonly string[]) => {
+    const { $, report, looks } = checked()
+    await sendAgent($, spawned, started)
+    for (const answer of answers) await report(answer)
+    return looks()[0]?.notOpened
+  }
+  const long = 'The till is wrong, and so is the list of what was sold.'
+  expect(await left('I wait.\nNot opened: none', `${long}\nNot opened: b.ts`)).toBe('b.ts')
+  expect(await left(`${long}\nNot opened: b.ts`, 'Done.\nNot opened: none')).toBe(null)
+  expect(await left(`${long}\nNot opened: b.ts`, 'My report stands.')).toBe('b.ts')
+})
+
+test('while the stop of the person stands Claude is not told to have files read, and the end names them', async () => {
+  const { $, agents, report, appended, record, files } = checked({ kind: 'question' })
+  await sendAgent($, spawned, started)
+  files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), stoppedAt: at }))
+  await report('One fault.\nNot opened: b.ts')
+  agents.push({ id: 'a1', type: 'orchestra:check', status: 'idle' })
+  await settleLooks($, record())
+  expect(appended).toEqual([])
+  expect((await end($, {})).text).toBe(checkTexts.leftUnread([checkTexts.notOpened('a1', 'b.ts')]))
 })
 
 test('what an answer names as not opened, or does not say, is told to Claude and holds the end once', async () => {
