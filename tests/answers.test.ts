@@ -277,11 +277,18 @@ test('a later block adds what it changes alone, and what a paste lost takes noth
   expect((await one.record())?.rounds[0]?.answers).toEqual({ 1: { answer: 'Round', note: null }, 2: { answer: 'Square', note: 'darker' } })
 })
 
-test('a skipped question and one with a note alone stay open, and the note stays with it', async () => {
+test('a note alone is no answer, and Claude judges by it what was recommended, while only a skipped question waits for them', async () => {
   const one = await desk({ rounds: [[choose('Which corner?', open), choose('Which colour?'), choose('Which font?')]] })
-  await one.hear('orchestra answers k3f2 round 1\n1 note: does this take longer?\n2 B')
-  expect(one.words()).toEqual([['Which corner?', 'Not decided. Note: does this take longer?'], ['Which colour?', 'Square']])
-  expect(await one.waiting()).toBe(2)
+  const text = await one.hear('orchestra answers k3f2 round 1\n1 note: does this take longer?\n2 note: yes, but darker')
+  expect(text).toContain(`1. "Which corner?": ${texts.open}. Note: "does this take longer?".`)
+  expect(text).toContain(`2. "Which colour?": ${texts.openBeside('Round')}. Note: "yes, but darker".`)
+  expect(one.words()).toEqual([
+    ['Which corner?', 'Not decided. Note: does this take longer?'],
+    ['Which colour?', 'Nothing tapped, and Round was recommended. Note: yes, but darker'],
+  ])
+  expect(await one.waiting()).toBe(1)
+  await one.hear('orchestra answers k3f2 round 1\n3 note: any')
+  expect(await one.waiting()).toBe(0)
 })
 
 test('a block that does not fit is refused whole, and each such line is named without its words', async () => {

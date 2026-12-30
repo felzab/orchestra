@@ -180,10 +180,14 @@ export interface Decision {
   readonly isMarked: boolean
 }
 
+/** What is recommended for an item, in the words of the page, or `null`. */
+export const recommendedFor = (item: PageItem): string | null =>
+  item.recommended === undefined ? null : wordsFor(item, item.recommended)
+
 /** What an item is answered with, or `null` where it stays open: a recommendation is no answer once the person asks back. */
 export function decisionOn(item: PageItem, given: Given | undefined): Decision | null {
   if (given === undefined) return null
   if (given.answer !== null) return { answer: given.answer, isMarked: true }
-  if (given.note !== null || item.recommended === undefined) return null
-  return { answer: wordsFor(item, item.recommended), isMarked: false }
+  const recommended = recommendedFor(item)
+  return given.note !== null || recommended === null ? null : { answer: recommended, isMarked: false }
 }

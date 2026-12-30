@@ -2,7 +2,7 @@
 // puts them. The handler of a prompt calls `takeAnswers` by itself, and Claude calls the tool where no message came.
 import type { EngineInterface } from 'claude-code'
 import type { Said } from '../../types/index.d.ts'
-import { type AskedItem, type Block, decisionOn, findBlock, type Given, judgeBlock } from '../core/block.ts'
+import { type AskedItem, type Block, decisionOn, findBlock, type Given, judgeBlock, recommendedFor } from '../core/block.ts'
 import type { Answer, JsonObject, ToolForm } from '../core/types.ts'
 import { answersFile, type Work } from '../core/work.ts'
 import { type AskedPage, changePage, findPage, findWaitingPage, type Round } from '../io/asked.ts'
@@ -159,7 +159,7 @@ async function record(
     asked.rounds.findLast(({ round, items }) => round > own.round && items.some((one) => labelOf(one) === labelOf(item)))?.round
   const at = await readTime($)
   const lines = changed.flatMap((item): readonly Said[] => {
-    const words = answersTexts.recorded(decisionOn(item, kept[item.number]), kept[item.number]?.note ?? null)
+    const words = answersTexts.recorded(decisionOn(item, kept[item.number]), recommendedFor(item), kept[item.number]?.note ?? null)
     if (words === null || laterOf(item) !== undefined) return []
     return [{ at, by: 'page', key: keyOf(asked.page, own.items, item), question: item.question, words }]
   })
@@ -169,11 +169,18 @@ async function record(
 
   const rows = changed.map((item) => {
     const { number, question } = item
+    const note = kept[number]?.note ?? null
     const decision = decisionOn(item, kept[number])
-    const said = decision === null ? answersTexts.open : answersTexts.answered(decision.answer, decision.isMarked)
+    const recommended = note === null ? null : recommendedFor(item)
+    const said =
+      decision !== null
+        ? answersTexts.answered(decision.answer, decision.isMarked)
+        : recommended === null
+          ? answersTexts.open
+          : answersTexts.openBeside(recommended)
     const later = laterOf(item)
     const isMasked = fields.some((field) => field.startsWith(`${String(number)}.`))
-    return answersTexts.item(number, question, later === undefined ? said : answersTexts.anew(said, later), kept[number]?.note ?? null, isMasked)
+    return answersTexts.item(number, question, later === undefined ? said : answersTexts.anew(said, later), note, isMasked)
   })
   const last = asked.rounds.at(-1)?.round ?? own.round
   const standing = changed.filter((item) => laterOf(item) === undefined)

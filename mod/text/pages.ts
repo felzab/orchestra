@@ -6,7 +6,7 @@ import { asOneLine } from '../core/one-line.ts'
 export const fixedWords = {
   send: 'Send',
   copy: 'Copy answers',
-  rest: 'Where you tap nothing, the recommendation counts.',
+  rest: 'Where you tap nothing and write nothing, the recommendation counts.',
   background: 'Background',
   problem: 'The problem',
   example: 'Example',
@@ -173,9 +173,16 @@ export const answersTexts = {
     (isMasked ? ' Part of this looked like a secret and was not kept.' : ''),
   answered: (answer: string, isMarked: boolean): string => `${JSON.stringify(answer)}, ${isMarked ? 'marked' : 'left as recommended'}`,
   open: 'not decided, so the question stays open',
+  /** Of a note alone beside a recommendation, which can be a yes to it, a change of it or a question back. */
+  openBeside: (recommended: string): string =>
+    `they tapped nothing and wrote the note, so judge by it whether ${JSON.stringify(recommended)}, which was recommended, holds, ` +
+    'and ask only where it leaves that open',
   /** The same as it stands in the file of what the person said, or `null` where they said nothing of it. */
-  recorded: (decision: Decision | null, note: string | null): string | null => {
-    if (decision === null) return note === null ? null : `Not decided. Note: ${note}`
+  recorded: (decision: Decision | null, recommended: string | null, note: string | null): string | null => {
+    if (decision === null) {
+      if (note === null) return null
+      return `${recommended === null ? 'Not decided' : `Nothing tapped, and ${recommended} was recommended`}. Note: ${note}`
+    }
     const answer = decision.isMarked ? decision.answer : `${decision.answer} (left as recommended)`
     return note === null ? answer : `${answer}\nNote: ${note}`
   },
