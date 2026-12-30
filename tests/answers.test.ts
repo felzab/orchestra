@@ -133,7 +133,7 @@ test('a press is taken in from the page, and Claude hears at once that all of it
   const one = await desk()
   one.press('1 B\n2 as recommended')
   const text = await one.hear(noticeOf(), 'task-notification')
-  expect(text.split('\n')[0]).toBe(texts.opening('k3f2', 1, said))
+  expect(text.split('\n')[0]).toBe(texts.opening('k3f2', 1, said, true))
   expect(text).toContain('1. "Which corner?": "Square", marked.\n2. "Which colour?": "Round", left as recommended.')
   // Claude Code's order to answer in the thread is gone.
   expect(text).not.toContain('task-notification')
@@ -157,7 +157,7 @@ test('where the person says that they sent it and no message came, one call take
     const one = await desk()
     one.page.check = check
     one.press('1 B\n2 as recommended')
-    expect(await one.answer()).toContain(texts.opening('k3f2', 1, said))
+    expect(await one.answer()).toContain(texts.opening('k3f2', 1, said, true))
     expect([one.words(), one.asked, one.used]).toEqual([both, [], ['db_get', 'db_list']])
   }
 })
@@ -182,12 +182,12 @@ test('a press within a turn reaches Claude with the call under way, and its late
   const one = await desk()
   one.press('1 B\n2 as recommended')
   const [text, ...others] = await one.look()
-  expect([text?.startsWith(texts.opening('k3f2', 1, said)), text?.endsWith(texts.endingWithin), others]).toEqual([true, true, [null]])
+  expect([text?.startsWith(texts.opening('k3f2', 1, said, true)), text?.endsWith(texts.endingWithin), others]).toEqual([true, true, [null]])
   expect([one.used, one.words()]).toEqual([['db_get'], both])
   expect(await one.hear(noticeOf(), 'task-notification')).toBe(texts.again('k3f2', 1))
   // For an hour a further press is found too, by which they correct one.
   one.press('1 A\n2 as recommended')
-  expect((await one.look(59 * 60_000))[0]).toContain(texts.openingAgain('k3f2', 1, said))
+  expect((await one.look(59 * 60_000))[0]).toContain(texts.openingAgain('k3f2', 1, said, true))
   one.used.length = 0
   expect([await one.look(60 * 60_000), one.used]).toEqual([[null, null], []])
 })
@@ -261,7 +261,7 @@ test("a paste is recorded with the person's own words behind it, and nobody else
   expect(await one.hear(pasted, 'peer')).toBe(pasted)
   expect(one.lines()).toEqual([])
   const text = await one.hear(pasted)
-  expect([text.startsWith(texts.opening('k3f2', 1, said)), text.endsWith('\n\nand please be quick')]).toEqual([true, true])
+  expect([text.startsWith(texts.opening('k3f2', 1, said, true)), text.endsWith('\n\nand please be quick')]).toEqual([true, true])
   expect(one.lines()).toMatchObject([{ by: 'page' }, { by: 'page' }, { by: 'prompt', words: 'and please be quick' }])
   const other = noticeOf('https://claude.ai/artifact/another')
   one.page.comment = 'Make the title bigger'
@@ -272,7 +272,7 @@ test('a later block adds what it changes alone, and what a paste lost takes noth
   const one = await desk()
   await one.hear('orchestra answers k3f2 round 1\n1 B\n2 B: darker')
   const text = await one.hear('orchestra answers k3f2 round 1\n1 A')
-  expect(text).toContain(texts.openingAgain('k3f2', 1, said))
+  expect(text).toContain(texts.openingAgain('k3f2', 1, said, true))
   expect(one.words()).toEqual([['Which corner?', 'Square'], ['Which colour?', 'Square\nNote: darker'], ['Which corner?', 'Round']])
   expect((await one.record())?.rounds[0]?.answers).toEqual({ 1: { answer: 'Round', note: null }, 2: { answer: 'Square', note: 'darker' } })
 })
@@ -291,12 +291,16 @@ test('a block that does not fit is refused whole, and each such line is named wi
   expect([text.includes(texts.asSent('orchestra answers')), one.lines()]).toEqual([true, []])
 })
 
-test('an older round is taken but for what a later one asks anew, and names that later one', async () => {
+test('an older round is recorded but for what a later one asks anew, of which Claude hears the answer all the same', async () => {
   const one = await desk({ rounds: [[choose('Which corner?'), choose('Which colour?')], [choose('Which corner?')]] })
   const text = await one.hear('orchestra answers k3f2 round 1\n1 B\n2 B')
-  expect(text).toContain(`1. "Which corner?": ${texts.anew(2)}.`)
+  expect(text).toContain(texts.opening('k3f2', 1, said, false))
+  expect(text).toContain(`1. "Which corner?": ${texts.anew('"Square", marked', 2)}.`)
   expect(text).toContain(texts.builtAfter(2))
   expect([one.words(), await one.waiting()]).toEqual([[['Which colour?', 'Square']], 1])
+  // Of what stands as recommended nothing is said where only what is asked anew was left so.
+  const again = await one.hear('orchestra answers k3f2 round 1\n1 as recommended')
+  expect([again.includes(texts.openingAgain('k3f2', 1, said, false)), again.includes(texts.unmarked)]).toEqual([true, false])
 })
 
 test('questions in the same words have an answer each, and a later round takes the place of the earlier answer', async () => {
@@ -356,6 +360,6 @@ test('where the recording breaks, the same block once more makes good what is mi
   const block = 'orchestra answers k3f2 round 1\n1 B\n2 as recommended'
   expect(await one.hear(block, 'composer', standIn(one.$, { fs: { rename } }))).toBe(`${texts.broke}\n\n${texts.asSent(block)}`)
   expect(faultsIn(one).length).toBeLessThan(2)
-  expect(await one.answer({ block })).toContain(texts.opening('k3f2', 1, said))
+  expect(await one.answer({ block })).toContain(texts.opening('k3f2', 1, said, true))
   expect(await one.waiting()).toBe(0)
 })

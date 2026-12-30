@@ -157,11 +157,15 @@ export const answersTexts = {
   oneAlone: 'give "block" or "inConversation", and not both',
   noBlock: '"block" holds no answers from a page: their first line reads "orchestra answers <page> round <round>"',
 
-  opening: (page: string, round: number, path: string): string =>
-    `The person's answers to page ${page}, round ${String(round)}. All of them are recorded, word for word, in ${path}: write them down nowhere else.`,
-  openingAgain: (page: string, round: number, path: string): string =>
-    `The person sent page ${page}, round ${String(round)}, once more. What they changed is recorded in ${path}: write it ` +
-    'down nowhere else. Their other answers stand.',
+  // `isWhole` is whether each of them is recorded, and none stands below as asked anew since.
+  opening: (page: string, round: number, path: string, isWhole: boolean): string =>
+    `The person's answers to page ${page}, round ${String(round)}. ` +
+    (isWhole
+      ? `All of them are recorded, word for word, in ${path}: write them down nowhere else.`
+      : `They are recorded, word for word, in ${path}, but for each whose line says that it is not.`),
+  openingAgain: (page: string, round: number, path: string, isWhole: boolean): string =>
+    `The person sent page ${page}, round ${String(round)}, once more. What they changed is recorded in ${path}` +
+    `${isWhole ? ': write it down nowhere else' : ', but for each whose line says that it is not'}. Their other answers stand.`,
   // One line for each item, in the page's order. `said` is one of the clauses below.
   item: (number: number, question: string, said: string, note: string | null, isMasked: boolean): string =>
     `${String(number)}. ${JSON.stringify(question)}: ${said}.` +
@@ -175,7 +179,8 @@ export const answersTexts = {
     const answer = decision.isMarked ? decision.answer : `${decision.answer} (left as recommended)`
     return note === null ? answer : `${answer}\nNote: ${note}`
   },
-  anew: (later: number): string => `not recorded, since round ${String(later)} asks it anew`,
+  /** `said` is one of the clauses above. */
+  anew: (said: string, later: number): string => `${said}, but not recorded, since round ${String(later)} asks it anew`,
   unmarked: 'What they left as recommended is answered too, unless they said something else of it in this conversation.',
   builtAfter: (later: number): string =>
     `Round ${String(later)} was built since, so look whether something there rests on an earlier answer.`,

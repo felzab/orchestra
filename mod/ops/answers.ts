@@ -170,20 +170,16 @@ async function record(
   const rows = changed.map((item) => {
     const { number, question } = item
     const decision = decisionOn(item, kept[number])
+    const said = decision === null ? answersTexts.open : answersTexts.answered(decision.answer, decision.isMarked)
     const later = laterOf(item)
-    const said =
-      later !== undefined
-        ? answersTexts.anew(later)
-        : decision === null
-          ? answersTexts.open
-          : answersTexts.answered(decision.answer, decision.isMarked)
     const isMasked = fields.some((field) => field.startsWith(`${String(number)}.`))
-    return answersTexts.item(number, question, said, kept[number]?.note ?? null, isMasked)
+    return answersTexts.item(number, question, later === undefined ? said : answersTexts.anew(said, later), kept[number]?.note ?? null, isMasked)
   })
   const last = asked.rounds.at(-1)?.round ?? own.round
-  const isUnmarked = changed.some((item) => decisionOn(item, kept[item.number])?.isMarked === false)
+  const standing = changed.filter((item) => laterOf(item) === undefined)
+  const isUnmarked = standing.some((item) => decisionOn(item, kept[item.number])?.isMarked === false)
   return joined([
-    (own.answers === null ? answersTexts.opening : answersTexts.openingAgain)(asked.page, own.round, path),
+    (own.answers === null ? answersTexts.opening : answersTexts.openingAgain)(asked.page, own.round, path, standing.length === changed.length),
     rows.join('\n'),
     isUnmarked ? answersTexts.unmarked : null,
     last > own.round ? answersTexts.builtAfter(last) : null,
