@@ -6,8 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title></title>
 <style>
-/* Tones make the structure: the ground, a question's card on it, and on the card `--fill` for what is read, `--strong` for
-   what decides and `--press` for what else is pressed or written in. Green is for answers and recommendations alone.
+/* Tones make the structure: the ground, a question's card on it, and on the card `--fill` for its strip, `--read` for a text
+   to judge, `--strong` for what decides and `--press` for what else is pressed or written in. Green is for answers and recommendations alone.
    Type has three sizes: 18, 16 and 14 pixels.
    Parts of one text stand 2 pixels apart, parts of one block 8, and blocks 20.
    Each colour has its light and its dark value, and the page looks as the device does. The light ones are steps of Radix
@@ -19,6 +19,7 @@
   --aside: light-dark(#e0e0e0, #1c1c1c);
   --card: light-dark(#ffffff, #1c1c1c);
   --fill: light-dark(#e0e0e0, #2a2a2a);
+  --read: light-dark(#f0f0f0, #2a2a2a);
   --strong: light-dark(#d9d9d9, #3b3b3b);
   --press: light-dark(#ffffff, #2a2a2a);
   --edge: light-dark(#bbbbbb, transparent);
@@ -139,7 +140,8 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 
 /* Texts to judge: a small heading for each group, and below it one box with the texts of that group. */
 .group { margin-bottom: 0.5rem; font-weight: 600; }
-.box { padding-left: 0.75rem; border-radius: 0.5rem; background: var(--fill); }
+.shown .text > figcaption { margin-bottom: 0.5rem; }
+.box { padding-left: 0.75rem; border-radius: 0.5rem; background: var(--read); }
 .box > * { padding: 0.75rem 0.75rem 0.75rem 0; white-space: pre-wrap; }
 .box > * + * { border-top: 1px solid var(--line); }
 .box .meaning { margin-top: 0.125rem; }
