@@ -127,9 +127,7 @@ export const register: Register = (on) => {
   }).catch(noted)
 
   on('session.measure', { changed: 'rateLimits' }, async ($, e, next) => {
-    await guard($, placeOf(e, next), next.signal, async () => {
-      if (await isOffered($)) await noteWeek($, e)
-    })
+    await guard($, placeOf(e, next), next.signal, () => noteWeek($, e))
     return next(e)
   }).catch(noted)
 

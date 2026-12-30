@@ -11,8 +11,8 @@ import { awayTexts } from '../text/away.ts'
 import { weekTexts } from '../text/week.ts'
 
 /**
- * Run where a window of the account's has moved, in a conversation that is offered the tools: tells Claude once to stop building.
- * A row that is added goes out with the next request of the turn, behind the results of its calls.
+ * Run where a window of the account's has moved: tells Claude once to stop building, where this conversation holds a work. A row
+ * that is added goes out with the next request of the turn, behind the results of its calls.
  */
 export async function noteWeek($: EngineInterface, { rateLimits }: SessionMeasureInput): Promise<void> {
   if (!rateLimits.some(({ kind }) => kind === 'seven_day')) return
