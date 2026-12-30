@@ -115,8 +115,8 @@ Once you have used the share of your weekly limit that you set, no new work begi
 what it built in Git, ends its turn and tells you that the rest waits. A work that is built to its end may still send out its
 check, up to two percent of the week above your share, but never at the limit itself.
 
-Write a message when the new week has begun, and the work goes on. To go on at once, say "run to the limit": that holds for
-this work alone.
+Write a message when the new week has begun, and the work goes on. It does so by itself if you
+[chose that](configuration.md#the-settings). To go on at once, say "run to the limit": that holds for this work alone.
 
 ## Changing course or stopping
 
@@ -158,10 +158,11 @@ what, and it does so with Git.
 there. Where several works wait, it asks which one. For something new, type your wish behind the command.
 
 **One conversation at a time** works on a work: the one in which you last typed `/orchestra:start`. Where Claude is still at
-work in another one, you are asked first. A new work begun in the same folder stops the one that is under way there, and
-nothing it saved is lost. For a second work at the same time, give it a folder of its own: switch on **Worktree** in the app,
-or start `claude --worktree <name>` in a terminal. If that work cannot go in with your other files from there, Claude gives
-you one sentence to write in the first folder. Write it there before you close the second conversation.
+work in another one, you are asked first. A new work that builds something stops the one that another conversation builds in
+the same folder, and nothing that one saved is lost. A review or a question stops nothing. To build two works at the same
+time, give the second a folder of its own: switch on **Worktree** in the app, or start `claude --worktree <name>` in a
+terminal. If that work cannot go in with your other files from there, Claude gives you one sentence to write in the first
+folder. Write it there before you close the second conversation.
 
 **On another computer** a work is not there by itself. Copy two folders to the same places there: your project's, and
 the work's own in `works`, [where orchestra keeps its files](state.md#where-the-files-are). If the project lies in another
