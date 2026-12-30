@@ -46,19 +46,21 @@ export async function begin($: EngineInterface, { work: name, new: isNew = false
   const names = [...waiting, ...stages].map((work) => work.name)
   if (name !== undefined && !names.includes(name)) return { isDone: false, text: workTexts.notWaiting(name, names) }
 
+  // With nothing that waits, what they answer to "What shall I make?" is a new work.
+  const isFirst = isNew || names.length === 0
   const said: (string | null)[] = []
   if ((await $.state.get({ plugin: 'orchestra', key: 'isScripted' })).value === true) said.push(workTexts.nobodyThere)
-  if (isNew) {
+  if (isFirst) {
     const stand = await judgeFolder($, folder)
     if (stand.kind === 'refused') return { isDone: false, text: stand.why }
     if (stand.kind !== 'ready') said.push(stand.kind === 'needsGit' ? await wordGitSetUp($, folder) : stand.why)
   }
   said.push(await offerSetUp($), ...(await sayLeft($, here)))
-  if (isNew) said.push(...(await sayBeforeNew($, folder, here, waiting)))
+  if (names.length === 0 && !isNew) said.push(workTexts.noneWaits, ...(await sayGone($, works, folder)))
+  if (isFirst) said.push(...(await sayBeforeNew($, folder, here, waiting)))
   else {
     const chosen = waiting.filter((work) => name === undefined || work.name === name)
     const [one] = chosen
-    if (one === undefined && stages.length === 0) said.push(workTexts.noneWaits, ...(await sayGone($, works, folder)))
     if (chosen.length > 1) said.push(workTexts.severalWait(chosen.map((work) => work.name)))
     else if (one !== undefined) said.push(await sayOther($, one, false), await sayWaiting($, one))
   }
@@ -90,8 +92,12 @@ async function sayWaiting($: EngineInterface, work: Work): Promise<string> {
     return answeredAt === null && askedAt > answered && isChecking[index] !== true
   })
   const page = await findWaitingPage($, work.name)
-  const said = workTexts.waits(work, answersFile(await workFolder($, work.name)), isCutOff)
-  return page === null ? said : `${said}\n${workTexts.pageWaits(page)}`
+  const loose = await looseFiles($, work.folder)
+  return [
+    workTexts.waits(work, answersFile(await workFolder($, work.name)), isCutOff),
+    ...(loose.length === 0 ? [] : [workTexts.leftLoose(loose)]),
+    ...(page === null ? [] : [workTexts.pageWaits(page)]),
+  ].join('\n')
 }
 
 /** The question or the sentence on another conversation that worked on this work, or `null`. */

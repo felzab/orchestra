@@ -6,7 +6,7 @@ import { readSettings } from '../mod/io/settings.ts'
 import { noteCleared } from '../mod/io/store.ts'
 import { begin, type BeginInput } from '../mod/ops/begin.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, withWorks, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, recordPath, withWorks, workRecord } from './caller.ts'
 import { now } from './engine.ts'
 
 const ago = (minutes: number): string => new Date(now - minutes * 60_000).toISOString()
@@ -28,7 +28,13 @@ test('a work that waits is named with the file of the answers, and of several no
   expect(await two.say()).toBe(workTexts.severalWait(['till', 'shop']))
   expect(await two.say({ work: 'shop' })).toContain('The work "shop" waits here')
   expect(await begin(two.$, { work: 'old' })).toEqual({ isDone: false, text: workTexts.notWaiting('old', ['till', 'shop']) })
-  expect(await folder([]).say()).toBe(workTexts.noneWaits)
+  expect(await folder([]).say()).toBe(`${workTexts.noneWaits}\n${workTexts.figures(null)}`)
+})
+
+test('a work that is taken up names the files that lie in no commit', async () => {
+  const { files, say } = folder([{ conversations: ['another'], workedAt: ago(9) }])
+  files.set('/shop/till.ts', 'half')
+  expect((await say()).split('\n')).toContain(workTexts.leftLoose(['till.ts']))
 })
 
 test('whoever takes up a work whose page waits for the person is told so, to ask none of it anew', async () => {
@@ -93,20 +99,22 @@ test('the next stage of an ended work is named in each start until it begins', a
   }
 })
 
-test('a new work hears of files in no commit and of the level that the person set, and gets the times', async () => {
+test('a new work, and a bare start where nothing waits, hear of files in no commit and of the level that the person set, and get the times', async () => {
   const settings = { [`${data}/my-settings.json`]: '{"thoroughness":"thorough"}' }
   const { files, say } = folder([], settings)
   files.set('/shop/draft.txt', 'mine')
-  const said = await say({ new: true })
-  for (const part of [workTexts.loose(['draft.txt']), workTexts.levelSet('thorough'), workTexts.figures(null)]) {
-    expect(said).toContain(part)
+  for (const said of [await say({ new: true }), await say()]) {
+    for (const part of [workTexts.loose(['draft.txt']), workTexts.levelSet('thorough'), workTexts.figures(null)]) {
+      expect(said).toContain(part)
+    }
   }
+  expect(await folder([{ endedAt: ago(9), nextStage: 'The letters.' }]).say()).not.toContain(workTexts.figures(null))
 })
 
 test('a folder that was renamed finds its work, and one whose folder stands is not named', async () => {
   const gone = { name: 'till', folder: '/gone' }
   expect(await folder([gone]).say()).toContain(workTexts.folderGone(workRecord(gone), answersOf('till')))
-  expect(await folder([{ name: 'till', folder: '/plugin' }]).say()).toBe(workTexts.noneWaits)
+  expect(await folder([{ name: 'till', folder: '/plugin' }]).say()).not.toContain('/plugin')
 })
 
 test('a script that typed the start is told that nobody can answer', async () => {
@@ -131,11 +139,13 @@ test('the plan gives the share of a week, and without it nothing is said of one'
 })
 
 test('a folder without Git history has the yes to it asked before a new work, and not for one that goes on', async () => {
-  const { $, made } = inProject(makeCaller({ work: { conversations: ['another'] } }))
+  const { $, made, files } = inProject(makeCaller({ work: { conversations: ['another'] } }))
   made.run('/shop', ['update-ref', '-d', 'refs/heads/main', made.commitOf('main') ?? ''])
   const words = await wordGitSetUp($, '/shop')
   expect((await begin($, { new: true })).text).toContain(words)
   expect((await begin($, {})).text).not.toContain(words)
+  files.delete(recordPath)
+  expect((await begin($, {})).text).toContain(words)
 })
 
 test('a new work hears what in the two files of settings does not count', async () => {
