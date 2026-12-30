@@ -72,8 +72,10 @@ export async function countBound<T>(call: () => Promise<T>): Promise<T> {
 const beat = 5000
 /** The press for which a turn was stopped last. One that cannot be taken in stops no second one. */
 let stoppedFor = 0
-/** The turn that was stopped and that nothing has followed yet. */
-let stopped = ''
+/** The turn behind which Claude is to go on, where nothing else begins the next one, and what it is told then. */
+let followed = { turn: '', text: '' }
+/** Has Claude go on by itself once this turn has ended, as with work that does not wait for the answers of a page. */
+export const goOnBehindThis = (text: string): void => void (followed = { turn: turnNow(), text })
 
 /**
  * Runs a shell command that `countBound` counts, which can take long, and looks at the page meanwhile. Once something was
@@ -90,8 +92,9 @@ export async function runBesidePage<T>($: EngineInterface, command: () => Promis
     if (!sentAt || sentAt === stoppedFor || isOver || bound > 0 || turnNow() === '') return
     timer.cancel()
     stoppedFor = sentAt
-    stopped = turnNow()
-    await $.turn.abort({ turnId: stopped })
+    // The notice of the press begins the next turn, and where it stays away this does.
+    goOnBehindThis(answersTexts.fetch)
+    await $.turn.abort({ turnId: followed.turn })
   }
   const timer = $.clock.every(beat, () => {
     if (isLooking) return
@@ -108,10 +111,11 @@ export async function runBesidePage<T>($: EngineInterface, command: () => Promis
   }
 }
 
-/** Run at the end of each turn. Behind one that was stopped for a press Claude goes on, also where the notice stays away. */
-export function goOnBehindPress($: EngineInterface, { turnId }: TurnCompleteInput): void {
-  if (turnId !== stopped) return
+/** Run at the end of each turn. */
+export function goOnBehind($: EngineInterface, { turnId }: TurnCompleteInput): void {
+  const { turn, text } = followed
+  if (turnId !== turn) return
   $.clock.after(beat, () => {
-    if (turnNow() === turnId) void orFault($, { event: 'turn.complete' }, () => $.prompt.submit({ text: answersTexts.fetch }))
+    if (turnNow() === turnId) void orFault($, { event: 'turn.complete' }, () => $.prompt.submit({ text }))
   })
 }

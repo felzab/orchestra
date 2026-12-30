@@ -15,7 +15,9 @@ import { gate, gateForm } from '../ops/gate.ts'
 import { issue, issueForm, type IssueInput } from '../ops/issue.ts'
 import { open, openForm, type OpenInput } from '../ops/open.ts'
 import { show, showForm } from '../ops/show.ts'
+import { answersTexts } from '../text/pages.ts'
 import { toolTexts } from '../text/tools.ts'
+import { goOnBehindThis } from './page-answers.ts'
 
 interface Tool extends ToolForm {
   readonly run: (input: JsonObject) => Promise<Answer>
@@ -26,13 +28,20 @@ function toolsOf($: EngineInterface): readonly Tool[] {
   return [
     { ...beginForm, run: (input) => begin($, input) },
     { ...openForm, run: (input) => open($, input as unknown as OpenInput) },
-    { ...showForm, run: (input) => show($, input) },
+    { ...showForm, run: (input) => showPage($, input) },
     { ...answersForm, run: (input) => answers($, input) },
     { ...gateForm, run: () => gate($) },
     { ...endForm, run: (input) => end($, input) },
     { ...configForm, run: (input) => config($, input) },
     { ...issueForm, run: (input) => issue($, input as unknown as IssueInput) },
   ]
+}
+
+/** The page reaches the person with the end of the turn, so where work is left Claude goes on behind it. */
+async function showPage($: EngineInterface, { goesOn, ...page }: JsonObject): Promise<Answer> {
+  const answer = await show($, page)
+  if (answer.isDone && goesOn === true) goOnBehindThis(answersTexts.goOn)
+  return answer
 }
 
 /** The name of a tool of orchestra's after its prefix. */

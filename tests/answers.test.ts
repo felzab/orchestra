@@ -6,7 +6,7 @@ import type { Said } from '../types/index.d.ts'
 import type { AskedItem } from '../mod/core/block.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import type { Work } from '../mod/core/work.ts'
-import { bringAnswers, countBound, goOnBehindPress, runBesidePage } from '../mod/events/page-answers.ts'
+import { bringAnswers, countBound, goOnBehind, runBesidePage } from '../mod/events/page-answers.ts'
 import { takePrompt } from '../mod/events/prompt.ts'
 import { noteTurn } from '../mod/events/turn.ts'
 import { type AskedPage, changePage, findPage, findWaitingPage } from '../mod/io/asked.ts'
@@ -286,8 +286,8 @@ test('behind a turn that was stopped for a press Claude is told to fetch the ans
     command.resolve(null)
     await running
     const complete = { answer: '', durationMs: 1, isAborted: true, reason: 'aborted' } as const
-    goOnBehindPress(one.$, { ...complete, turnId: 'another' })
-    goOnBehindPress(one.$, { ...complete, turnId })
+    goOnBehind(one.$, { ...complete, turnId: 'another' })
+    goOnBehind(one.$, { ...complete, turnId })
     if (begins) noteTurn({ text: '', turnId: 'behind it' })
     await one.$.clock.sleep(5000)
     expect([one.aborted, one.submitted]).toEqual([[turnId], [...submitted]])

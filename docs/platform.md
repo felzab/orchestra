@@ -709,9 +709,11 @@ person whole for certain (2.1.352 and 2.1.358 on Windows; the editor extension w
 `guide/asking.md`.
 
 What stands in place of such a text can be a short summary of it: twice of two a link was gone from it in the desktop
-app. The transcript holds it as a block of thinking with `thinkingDisplay` at `updates` (2.1.358 on Windows). So `show`
-tells the person the link by `$.ui.log`, which the app draws as a notice in the conversation, by its own code (app
-20.3155). Used in: `mod/ops/show.ts`.
+app. The transcript holds it as a block of thinking with `thinkingDisplay` at `updates` (2.1.358 on Windows). Nothing that
+a mod shows takes its place. A line of `$.ui.log` with a link did not come on the phone, over Remote Control, and by the
+app's own code it stands in the desktop app for ten seconds, one at a time, while the conversation is open; `$.ui.status`
+stays, cut short. Neither makes a link of an address (app 20.3155). So Claude ends its turn with the link, and goes on
+behind it where work is left. Used in: `mod/events/tools.ts`, `mod/text/pages.ts`.
 
 ## Pages and pictures
 

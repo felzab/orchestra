@@ -121,7 +121,7 @@ export async function recordFault($: EngineInterface, place: FaultPlace, error: 
     return isFirst
   }
   const show = (text: string, isFirst: boolean): string => {
-    // One line, which stays in the conversation, where a toast goes after some seconds.
+    // One line, which stays in a terminal's conversation, where a toast goes after some seconds.
     $.ui.log(text, { to: isFirst && place.isAnswered !== true ? 'transcript' : 'debug' })
     return text
   }

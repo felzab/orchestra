@@ -20,7 +20,7 @@ import { refuseCall, sendAgent, takeReport } from './events/checks.ts'
 import { answerCommand, isAnswered } from './events/command.ts'
 import { answerIsolate } from './events/isolate.ts'
 import { answerToolOffer } from './events/offer.ts'
-import { bringAnswers, countBound, goOnBehindPress, runBesidePage } from './events/page-answers.ts'
+import { bringAnswers, countBound, goOnBehind, runBesidePage } from './events/page-answers.ts'
 import { takePrompt } from './events/prompt.ts'
 import { refusePush, refuseUnread } from './events/push.ts'
 import { isReminderLeftOut } from './events/reminder.ts'
@@ -136,7 +136,7 @@ export const register: Register = (on) => {
   on('turn.complete', async ($, e, next) => {
     const place = placeOf(e, next)
     await guard($, place, next.signal, async () => {
-      goOnBehindPress($, e)
+      goOnBehind($, e)
       await orFault($, place, () => waitForReset($, e))
       await tellNothingRuns($, e)
     })

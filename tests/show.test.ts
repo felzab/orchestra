@@ -5,6 +5,9 @@ import { expect, test } from 'claude-code/testing'
 import { findMisfits } from '../mod/core/schema.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import type { Work } from '../mod/core/work.ts'
+import { goOnBehind } from '../mod/events/page-answers.ts'
+import { answerTool } from '../mod/events/tools.ts'
+import { noteTurn } from '../mod/events/turn.ts'
 import { findPage } from '../mod/io/asked.ts'
 import { writePage } from '../mod/io/page-file.ts'
 import { show, showForm } from '../mod/ops/show.ts'
@@ -263,12 +266,23 @@ test('one call puts the page on the account, lets its button send and gives the 
   const [link = ''] = Object.keys(one.account)
   expect(one.done).toEqual(['publish_files', 'declare_capabilities'])
   expect(text).toContain(texts.published(link, true))
-  expect(one.logged.map((line) => line.text)).toEqual([texts.waits(1, link)])
   const { file, title, capabilities } = one.account[link] ?? {}
   expect([file?.startsWith(head), title]).toEqual([true, 'The header'])
   // Nobody but the person reads what they answered, also where they share the page.
   expect(capabilities).toEqual({ comments: {}, db: { rules: [{ path: '', read: 'owner', write: 'owner' }] } })
   expect([...one.files.keys()].filter((path) => path.startsWith(scratchpad))).toEqual([])
+})
+
+test('behind the turn that gives them the page Claude goes on where work is left, and not where all of it waits', async () => {
+  for (const [turnId, goesOn, submitted] of [['t1', { goesOn: true }, [answersTexts.goOn]], ['t2', {}, []]] as const) {
+    const one = desk()
+    noteTurn({ text: '', turnId })
+    const call = { tool: 'mcp__orchestra__show', title: 'The header', items: [approve], ...goesOn }
+    await answerTool(one.$, call as unknown as Parameters<typeof answerTool>[1], new AbortController().signal)
+    goOnBehind(one.$, { answer: '', durationMs: 1, isAborted: false, reason: 'answer', turnId })
+    await one.$.clock.sleep(5000)
+    expect([one.submitted, 'goesOn' in one.onPage()]).toEqual([[...submitted], false])
+  }
 })
 
 test('a later round takes the place of the earlier one under its link, and the record keeps the pictures of both', async () => {
@@ -354,7 +368,6 @@ test('a page stays a file with its path and the reason wherever a setting, a rul
     const { isDone, text } = await one.ask(approve)
     const file = one.pages().find((path) => path.endsWith('.html')) ?? ''
     expect([isDone, text.includes(texts.file(file, why))]).toEqual([true, true])
-    expect(one.logged.map((line) => line.text)).toEqual([texts.waits(1, file)])
     expect(Object.keys(one.account)).toEqual([])
   }
 })

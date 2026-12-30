@@ -154,13 +154,7 @@ interface Built {
 
 /** Publishes the page where the person wants that, and gives the sentence for Claude. */
 async function publish($: EngineInterface, work: Work, { asked, name, file, content }: Built): Promise<string> {
-  const tellPerson = (place: string): void => {
-    $.ui.log(publishTexts.waits(content.items.length, place), { to: 'transcript' })
-  }
-  const asFile = (why: string): string => {
-    tellPerson(file)
-    return publishTexts.file(file, why)
-  }
+  const asFile = (why: string): string => publishTexts.file(file, why)
   const { values } = await readSettings($, work.folder, work)
   if (values.publishPages === 'never') return asFile(publishTexts.never)
   const rule = await ruleOn($, 'publish_files', 'declare_capabilities', 'get_artifact', 'read_comments', 'db_get', 'db_list')
@@ -183,9 +177,7 @@ async function publish($: EngineInterface, work: Work, { asked, name, file, cont
   const { url } = sent.value
   // First of all, since a round that finds no link publishes a second page.
   await orFault($, { event: 'tool.call', tool: showForm.name }, () => changePage($, work.name, asked, () => ({ link: url })))
-  const canSend = await letItSend($, sent.value)
-  tellPerson(url)
-  return publishTexts.published(url, canSend)
+  return publishTexts.published(url, await letItSend($, sent.value))
 }
 
 /**

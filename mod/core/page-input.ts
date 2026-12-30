@@ -91,6 +91,10 @@ export const pageSchema: ToolForm['input'] = {
   type: 'object',
   properties: {
     title: { ...text, description: "The page's title." },
+    goesOn: {
+      type: 'boolean',
+      description: 'True where work is left that does not wait for these answers. End your turn with the link all the same: orchestra has you go on right behind it.',
+    },
     language: { ...language, description: 'A language tag such as de, for the language the questions are written in. en where it is left out.' },
     items: {
       type: 'array',

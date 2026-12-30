@@ -110,19 +110,16 @@ export const publishTexts = {
     below: '',
   }),
 
-  /** What the person is shown as the page is there, since what Claude writes between two calls may reach them cut short. */
-  waits: (count: number, place: string): string => `A page with ${questions(count)} waits for you: ${place}`,
-
   published: (link: string, canSend: boolean): string =>
-    `It is on the person's Claude account: ${link}\n\nThey were shown this link just now. Give it to them again, on a line of its own, in the message that ends your turn, and say that ` +
+    `It is on the person's Claude account: ${link}\n\nEnd your turn now with a message that gives them this link on a line of its own, since a text in front of a call can reach them without it. Say that ` +
     (canSend
       ? 'the button on the page sends you their answers. Where they say that they sent them and none are here, call answers ' +
         'without any field, and read no comments: it fetches them, and asks the person nothing.'
       : 'the button on the page copies their answers, for them to paste into this conversation.'),
 
   file: (path: string, why: string): string =>
-    'Publish nothing yourself, and do not ask whether you may. Name the file in the message that ends your turn by its whole path, ' +
-    `${path}, and say why, unless you have said it before: ${why} The file's button copies the answers: ask ` +
+    'Publish nothing yourself, and do not ask whether you may. End your turn now with a message that names the file by its whole path, ' +
+    `${path}, and says why, unless you have said it before: ${why} The file's button copies the answers: ask ` +
     'them to paste these into this conversation.',
   never:
     'such pages stay on this computer unless they say otherwise. Tell them as well that they can say ' +
@@ -221,6 +218,9 @@ export const answersTexts = {
     `What the person sent of page ${page}, round ${String(round)}, is recorded already, so there is nothing to do. ${leavePage}`,
   /** Where the turn was stopped for a press whose own notice did not come. */
   fetch: 'The person sent answers from the page: call answers without any field, and then go on with the work.',
+  /** Behind the turn that gave them the page. */
+  goOn:
+    'The person has the page now. Go on with the work that does not wait for its answers. Where none is left after all, end the turn with one short line.',
   /** What the person is shown where the notice of a press comes behind its answers. The app can put before it that a hook stopped a message. */
   late: 'Claude has your answers from the page already, so nothing is missing.',
   settled: 'The page waits for no answers any more. What the person said of it in this conversation counts.',
