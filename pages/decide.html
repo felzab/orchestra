@@ -725,7 +725,7 @@ function tellCounts() {
     place.textContent = openThere > 0 ? say('openCount', openThere) : ''
   }
   // What is open went out as recommended, so nothing is left to do.
-  const isSent = canSend() && sent === writeBlock()
+  const isSent = !isSending && sent === writeBlock()
   bar.next.hidden = open === 0 || isSent
   bar.next.replaceChildren(say('openCount', open), sign('down'))
   bar.button.classList.toggle('ready', open === 0 && !isSent)
@@ -745,27 +745,25 @@ function tell(text, block = '') {
 }
 
 // The page's runtime on claude.ai, which a local file does not have. The answers go into the page's database, and a comment
-// then calls Claude, so sending takes both. Either can take a minute to say that it is not there.
+// then calls Claude, where a conversation can be reached. Either can take a minute to say that it is not there.
 let db = null
 let comments = null
-let canCall = false
+/** Whether a comment can call Claude, or `null` as long as that is not known. */
+let canCall = null
+let isSending = false
 /** Without what the database holds, a press could send a page on which answers of another device are missing. */
-const canSend = () => canCall && db !== null
-// The block that went out last. As long as the answers are still those, the button says that they have gone.
+const canSend = () => db !== null && canCall !== null && !isSending
+// The block that went out last, from here or from another device. As long as the answers are still those, the button says so.
 let sent = null
-
-function allowCall(isAllowed) {
-  canCall = isAllowed
-  tellCounts()
-}
 
 async function askForComments() {
   try {
     comments ??= await window.claude?.use('comments')
-    allowCall((await comments?.canSendToClaude()) === 'available')
+    canCall = (await comments?.canSendToClaude()) === 'available'
   } catch {
-    allowCall(false)
+    canCall = false
   }
+  tellCounts()
 }
 
 // The drafts: one document for each question, so that two devices do not write over each other's other answers. What was marked
@@ -804,7 +802,11 @@ async function listen() {
       tellCounts()
       writeDrafts()
     }),
-    hear('sent', (docs) => (sentRounds = docs.map(({ id }) => Number(id)))),
+    hear('sent', (docs) => {
+      sentRounds = docs.map(({ id }) => Number(id))
+      sent = docs.find(({ id }) => Number(id) === data.round)?.data().block ?? null
+      tellCounts()
+    }),
     ...[...rounds].map((round) => hear(`draft-${round}`, (docs) => (earlier[round] = Object.fromEntries(docs.map((doc) => [doc.id, doc.data()]))))),
   ])
   takeEarlier(earlier, sentRounds)
@@ -928,21 +930,36 @@ async function giveBack() {
   }
   const block = writeBlock()
   if (!canSend()) return copy(block)
+  const open = questions.filter(isOpen).length
   // The first sending waits until the person has allowed it. A second tap meanwhile copies.
-  allowCall(false)
+  isSending = true
+  tellCounts()
   tell(words.sending)
   try {
     // A draft that was changed later than this is not sent.
     await db.doc(`sent/${data.round}`).set({ block, at: Math.max(Date.now(), ...questions.map(({ changedAt }) => changedAt)) })
+    sent = block
+    const isCalled = await callClaude(block)
+    // An answer that changed meanwhile was not sent.
+    if (writeBlock() === block) tell(isCalled ? (open > 0 ? say('goneSome', open) : words.gone) : words.kept)
+  } catch {
+    canCall = null
+    await copy(writeBlock())
+  }
+  isSending = false
+  tellCounts()
+}
+
+/** Calls Claude by a comment, and gives whether one went out. It can still find the answers without. */
+async function callClaude(block) {
+  if (!canCall) return false
+  try {
     const anchor = await comments.anchorFor(title.querySelector('h1'))
     // A comment holds 4 KiB, which many answers do not fit into. So it says where they are, by the first line alone.
     await comments.sendToClaude({ anchor, text: block.split('\n')[0] })
-    sent = block
-    allowCall(true)
-    // An answer that changed meanwhile was not sent.
-    if (writeBlock() === block) tell(words.gone)
+    return true
   } catch {
-    await copy(writeBlock())
+    return false
   }
 }
 

@@ -57,6 +57,8 @@ const openings: readonly Opening[] = [
   { width: 320, parts: ['copies'], state: 'a local file with answers' },
   { width: 320, parts: ['goesOnHere'], state: 'the next round of the local file' },
   { width: 360, parts: ['sends'], state: 'a published page with answers' },
+  { width: 360, parts: ['reopened'], state: 'a published page with answers' },
+  { width: 414, parts: ['reopened'], state: 'a published page on another device' },
   // What the first one leaves in the database, the others find there.
   { width: 1440, parts: ['drafts'], state: 'a published page with answers' },
   { width: 1440, parts: ['reloaded'], state: 'a published page with answers' },

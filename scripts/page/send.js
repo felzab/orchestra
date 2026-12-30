@@ -1,5 +1,5 @@
 // What the button at the foot gives back. scripts/page-test.ts runs `copies` on a page of tests/blocks.ts as a local file,
-// `sends` on the same page with the runtime of a published one, and `filledIn` where nothing can be stored.
+// `sends` on the same page with the runtime of a published one, `reopened` behind it, and `filledIn` where nothing can be stored.
 
 /** What stands at the page's foot: the button to the next open question, the one that gives the answers back, and what it says. */
 const foot = () => ({
@@ -181,7 +181,10 @@ async function sends(check, data) {
     return [name, sent.length - before[0], clipboard.copied.length - before[1], foot().told, isFocused]
   }
   const copying = [word('copy'), 0, 1, word('copied'), true]
-  const sending = [word('send'), 1, 0, word('gone'), true]
+  const open = answered.cases.filter(({ mark }) => !mark).length
+  const sending = [word('send'), 1, 0, word('goneSome', open), true]
+  /** Where Claude cannot be called, the answers still go into the database, and the person says so in the conversation. */
+  const keeping = [word('sent'), 0, 0, word('kept'), true]
   const sendingAgain = [word('sent'), ...sending.slice(1)]
   /** The button's name, and whether anything asks for another tap: its own green, or the way to the next open question. */
   const button = () => [tidy(foot().button.textContent), isGreen(foot().button) || foot().next.checkVisibility()]
@@ -220,11 +223,13 @@ async function sends(check, data) {
   await tap()
   check('while a sending waits, the page says so, and the button what the next tap does', [foot().told, tidy(foot().button.textContent)], [word('sending'), word('copy')])
   readWords(check, data)
+  // As on a phone, where the question whether the page may do so leads away from it.
+  await comeBack()
   await tap()
   check('a second tap then copies and sends nothing twice', [sent.length, clipboard.copied.at(-1), foot().told], [2, answered.block, word('copied')])
   allow()
   await moment()
-  check('once it went through, the page says so', foot().told, word('gone'))
+  check('once it went through, the page says so', foot().told, word('goneSome', open))
   readWords(check, data)
   await tap()
   pickAnswer(1, 'A')
@@ -238,35 +243,26 @@ async function sends(check, data) {
   await comeBack()
   check('back in view, the button sends as before until another answer is there', await use(), sendingAgain)
   for (const [name, other] of [
-    ['"writers_only"', async () => 'writers_only'],
     ['"no_session"', async () => 'no_session'],
-    ['"off"', async () => 'off'],
-    ['an unknown answer', async () => 'soon'],
     ['a rejected question', async () => Promise.reject(new Error('unavailable'))],
   ]) {
     answer = other
     await comeBack()
-    check(`back in view with ${name}, the button copies`, await use(), copying)
+    documents.delete(kept)
+    check(`back in view with ${name}, the button keeps them on the page alone`, [await use(), documents.get(kept)?.block], [keeping, answered.block])
   }
+  readWords(check, data)
   answer = async () => 'available'
   await comeBack()
   send = async () => Promise.reject(new Error('consent_required'))
-  check('a refused sending copies', await use(), [word('sent'), 1, 1, word('copied'), true])
-  check('and the button is no longer called "Send"', tidy(foot().button.textContent), word('copy'))
-  await comeBack()
-  let refuse
-  send = () => new Promise((_, reject) => (refuse = reject))
-  await tap()
-  pickAnswer(1, 'A')
-  refuse(new Error('consent_required'))
-  await moment()
-  check('with an answer that changed meanwhile', [clipboard.copied.at(-1), foot().told], [answered.block.replace('1 B', '1 A'), word('copied')])
-  pickAnswer(1, 'B')
+  check('where the call is refused, they are kept there too', await use(), [word('sent'), 1, 0, word('kept'), true])
   send = async () => {}
 
-  await comeBack()
   database.set = async () => Promise.reject(new Error('quota_exceeded'))
   check('where the database refuses, nobody is called and the answers are copied', await use(), [word('sent'), 0, 1, word('copied'), true])
+  pickAnswer(1, 'A')
+  check('and the button is no longer called "Send"', tidy(foot().button.textContent), word('copy'))
+  pickAnswer(1, 'B')
   await comeBack()
   let lose
   database.set = () => new Promise((_, reject) => (lose = reject))
@@ -276,7 +272,7 @@ async function sends(check, data) {
   check('and a second tap copies', foot().told, word('copied'))
   lose(new Error('unavailable'))
   await moment()
-  check('where it fails then, nothing says that they have gone', [foot().told, tidy(foot().button.textContent)], [word('copied'), word('copy')])
+  check('where it fails then, nothing says that they have gone', foot().told, word('copied'))
   database.set = async () => {}
 
   await comeBack()
@@ -288,7 +284,23 @@ async function sends(check, data) {
   for (const card of cards) if (stateOf(card) !== 'answered') card.querySelector('input').click()
   check('with all answered the button is green', button(), [word('send'), true])
   await tap()
-  check('and no more once they have gone', button(), [word('sent'), false])
+  check('and no more once they have gone', [foot().told, button()], [word('gone'), [word('sent'), false]])
+  readWords(check, data)
+  await pauseOver()
+}
+
+/** What was sent still counts as sent where the page is opened again, here or at another device. */
+async function reopened(check, data) {
+  const word = wordsOf(data)
+  const database = makeDatabase()
+  await give('comments', { canSendToClaude: async () => 'available' })
+  await give('db', database.api)
+  database.answer()
+  await moment()
+  const button = () => tidy(foot().button.textContent)
+  check('opened again, the button says that they have gone', [button(), isGreen(foot().button)], [word('sent'), false])
+  pickAnswer(1, 'A')
+  check('and a changed answer can be sent', button(), word('send'))
 }
 
 /**

@@ -27,6 +27,10 @@ export const fixedWords = {
   sending: 'Sending',
   sent: 'Sent',
   gone: 'Your answers have gone to Claude, and you can close this page.',
+  /** Of those they left open. */
+  goneSome: 'Your answers have gone to Claude, {n} of them as recommended, and you can close this page.',
+  /** Where no conversation can be reached from the page. */
+  kept: 'Your answers are sent, but Claude does not hear of it from here: tell it in the conversation that you sent them.',
   copied: 'Nothing is lost. Your answers are copied and not sent yet: paste them into the conversation. Copy them again if you change one.',
   copyByHand: 'Nothing is lost, and nothing is sent yet: copy the text below and paste it into the conversation.',
   open: 'Open',
