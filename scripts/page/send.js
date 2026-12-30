@@ -152,6 +152,7 @@ async function copies(check, data) {
   pickAnswer(1, 'A')
   check('the text to copy follows a changed answer', byHand.value, answered.block.replace('1 B', '1 A'))
   check('the bar does not make the page scroll sideways', document.documentElement.scrollWidth, innerWidth)
+  documents.set('seen/marks', { marks: seeMarks() })
 }
 
 async function sends(check, data) {
@@ -201,6 +202,7 @@ async function sends(check, data) {
   await give('db', database.api)
   check('or has not said what another device wrote', await use(), copying)
   database.answer()
+  await moment()
   check('then one tap sends', await use(), sending)
   check('the whole block goes into the database', documents.get(kept)?.block, answered.block)
   check('later than every draft', data.items.every(({ number }) => !(documents.get(`draft-${data.round}/${number}`)?.changedAt > documents.get(kept).at)), true)

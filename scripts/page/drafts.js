@@ -1,5 +1,6 @@
 // The page's database, and what the person sees of it at one device and at another. scripts/page-test.ts runs `drafts` first,
-// `reloaded` in the same browser and `elsewhere` in another, each with what the one before left in the database.
+// `reloaded` in the same browser and `elsewhere` in another, each with what the one before left in the database. On the round
+// behind it runs `goesOn` and `isOver`, and behind `copies` on that of a local file `goesOnHere`.
 
 /** `window.claude.use` waits in `asked` for what a part answers. */
 async function give(name, value) {
@@ -157,4 +158,45 @@ async function elsewhere(check) {
   await pauseOver()
   // The note that was taken back was brought back in the opening before, and not kept.
   check('then all answers of the first are there, and nothing is written', [seeMarks(), database.writes], [marks, []])
+}
+
+/** What was marked and not sent goes on into the next round of a page, whose questions are the same. */
+async function goesOn(check, data) {
+  const { marks } = documents.get('seen/marks')
+  const [one, , , four] = data.items.filter(({ options }) => options).map(({ number }) => number)
+  const database = makeDatabase()
+  // Marked before the database has answered, where a note stands from the round before.
+  pickAnswer(one, 'C')
+  await give('comments', { canSendToClaude: async () => 'available' })
+  await give('db', database.api)
+  check('before the database has answered, nothing of the round before shows, and nothing can be sent', [seeMarks().filter(([pick]) => pick !== null), tidy(foot().button.textContent)], [[['C', null, null]], wordsOf(data)('copy')])
+  database.answer()
+  await pauseOver()
+  marks[one - 1][0] = 'C'
+  // This browser alone holds that it was brought back.
+  marks[four - 1][1] = 'Taken back'
+  check('then all of it stands on this one too, beside what was marked here since', seeMarks(), marks)
+  const kept = [...documents.keys()].filter((path) => path.startsWith(`draft-${data.round}/`)).length
+  check('and is kept for it', kept, [...documents.keys()].filter((path) => path.startsWith(`draft-${data.round - 1}/`)).length)
+  pickAnswer(one, 'A')
+  radioOf(one, 'A').click()
+  await pauseOver()
+  await comeBack()
+  check('an answer that is taken back here stays so', seeMarks()[one - 1][0], null)
+}
+
+/** What was sent is answered, so a later round that asks it again begins anew. */
+async function isOver(check, data) {
+  for (const path of documents.keys()) if (path.startsWith(`draft-${data.round}/`)) documents.delete(path)
+  documents.set(`sent/${data.round - 1}`, { block: '', at: 1 })
+  const database = makeDatabase()
+  await give('db', database.api)
+  database.answer()
+  await pauseOver()
+  check('of a round that was sent nothing shows on the next', [seeMarks().some(([pick]) => pick !== null), database.writes], [false, []])
+}
+
+/** A local file has the browser's storage alone. */
+function goesOnHere(check) {
+  check('what was marked in a local file stands in its next round', seeMarks(), documents.get('seen/marks').marks)
 }

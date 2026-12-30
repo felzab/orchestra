@@ -6,7 +6,7 @@ import { type AskedItem, type Block, decisionOn, findBlock, type Given, judgeBlo
 import type { Answer, JsonObject, ToolForm } from '../core/types.ts'
 import { answersFile, type Work } from '../core/work.ts'
 import { type AskedPage, changePage, findPage, findWaitingPage, type Round } from '../io/asked.ts'
-import { countUnsent, readSent, ruleOn, sentCall } from '../io/publish.ts'
+import { readDrafts, readSent, ruleOn, sentCall } from '../io/publish.ts'
 import { inTime, readTime } from '../io/scope.ts'
 import { addLines, findLastWork, findOwnWork, workFolder } from '../io/store.ts'
 import { maskValue } from '../io/words.ts'
@@ -79,7 +79,8 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
   if (link === null) return refuse(answersTexts.noLink)
   const sent = await readFromPage($, link, own)
   if (typeof sent === 'string') return refuse(sent)
-  const unsent = await countUnsent($, link, own.round, sent?.at ?? 0)
+  const drafts = await readDrafts($, link, own.round)
+  const unsent = drafts.filter(({ changedAt }) => changedAt > (sent?.at ?? 0)).length
   if (sent === null) return refuse(answersTexts.notSent(unsent))
   return tell([
     (await record($, work, asked, own, sent.given)) ?? answersTexts.again(asked.page, own.round),
@@ -110,7 +111,7 @@ export async function findNews($: EngineInterface): Promise<string | null> {
  * Records what was sent from the last round, and gives the text for Claude, or `null` where nothing is new. What this cannot read
  * is left to the notice that follows the turn.
  */
-async function takeSent($: EngineInterface, work: Work, asked: AskedPage, ending: string): Promise<string | null> {
+export async function takeSent($: EngineInterface, work: Work, asked: AskedPage, ending: string): Promise<string | null> {
   const own = asked.rounds.at(-1)
   if (asked.link === null || own === undefined) return null
   const sent = await inTime($, readFromPage($, asked.link, own), lookLimit, null)

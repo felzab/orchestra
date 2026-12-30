@@ -22,6 +22,8 @@ export interface Round {
   /** The page on this computer. */
   readonly file: string
   readonly items: readonly AskedItem[]
+  /** Of each item in its order the digest of its `wordsOf`, by which a later round knows the same question. */
+  readonly digests: readonly string[]
   /** What the person sent, by the number of each item, or `null` before that. */
   readonly answers: Readonly<Record<string, Given>> | null
   /** When something they sent was taken in last, or `null` before that. */

@@ -93,6 +93,7 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
       title: 'The shop',
       file: `/pages/k3f2-${String(index + 1)}.html`,
       items: items.map((item, place) => ({ ...item, number: place + 1 })),
+      digests: [],
       answers: null,
       takenAt: null,
       isSettled: false,

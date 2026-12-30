@@ -311,10 +311,10 @@ const textsOf = ({ exhibits = [] }) => exhibits.filter((exhibit) => !isPicture(e
 // The controls of a question hold its answer: its radio buttons, its note, and where a text is judged the field for
 // another wording. The browser's storage keeps a copy by the item's number, also of a page that is a file, and on claude.ai
 // the page's database another, so that the person can go on at another device. Without both it lasts until a reload.
-const key = `orchestra ${data.page} ${data.round}`
-function readStored() {
+const keyOf = (round) => `orchestra ${data.page} ${round}`
+function readStored(round = data.round) {
   try {
-    return JSON.parse(localStorage.getItem(key)) ?? {}
+    return JSON.parse(localStorage.getItem(keyOf(round))) ?? {}
   } catch {
     return {}
   }
@@ -323,7 +323,7 @@ function readStored() {
 /** Stores this question alone over what is there, since another tab may have stored others meanwhile. */
 function store(question) {
   try {
-    localStorage.setItem(key, JSON.stringify({ ...readStored(), [question.number]: { ...draftOf(question), savedAt: question.savedAt } }))
+    localStorage.setItem(keyOf(data.round), JSON.stringify({ ...readStored(), [question.number]: { ...draftOf(question), savedAt: question.savedAt } }))
   } catch {}
 }
 
@@ -638,6 +638,7 @@ function showQuestion(item, stored) {
   if (about?.id) body.setAttribute('aria-describedby', about.id)
   question.card.append(make('div', { className: 'strip' }, head), body)
 
+  question.isKept = stored[item.number] !== undefined
   fill(question, stored[item.number] ?? {})
   return question
 }
@@ -767,13 +768,15 @@ async function askForComments() {
   }
 }
 
-// The drafts: one document for each question, so that two devices do not write over each other's other answers.
+// The drafts: one document for each question, so that two devices do not write over each other's other answers. What was marked
+// on an earlier round and not sent goes on here, for a question that `show` found there in the same words: `was` names the places.
 
 let asking = null
 function askForDatabase() {
   asking ??= listen().catch(forgetDatabase)
 }
 function forgetDatabase() {
+  if (db === null) takeEarlier({})
   asking = null
   db = null
   tellCounts()
@@ -783,26 +786,61 @@ function forgetDatabase() {
 async function listen() {
   const found = await window.claude?.use('db')
   if (!found) return forgetDatabase()
-  found.collection(`draft-${data.round}`).onSnapshot(({ docs, metadata }) => {
-    // The browser's own copy can be older than what another device wrote.
-    if (metadata.fromCache) return
-    for (const doc of docs) if (!doc.metadata.hasPendingWrites) takeDraft(questions[doc.id - 1], doc.data())
-    db = found
-    tellCounts()
-    writeDrafts()
-  }, forgetDatabase)
+  const hear = (collection, take) =>
+    new Promise((heard) => {
+      found.collection(collection).onSnapshot(({ docs, metadata }) => {
+        // The browser's own copy can be older than what another device wrote.
+        if (metadata.fromCache) return
+        take(docs)
+        heard()
+      }, forgetDatabase)
+    })
+  const rounds = new Set(questions.flatMap(({ was }) => was.map(({ round }) => round)))
+  const earlier = {}
+  let sentRounds = []
+  await Promise.all([
+    hear(`draft-${data.round}`, (docs) => {
+      for (const doc of docs) if (!doc.metadata.hasPendingWrites) takeDraft(questions[doc.id - 1], doc.data())
+      tellCounts()
+      writeDrafts()
+    }),
+    hear('sent', (docs) => (sentRounds = docs.map(({ id }) => Number(id)))),
+    ...[...rounds].map((round) => hear(`draft-${round}`, (docs) => (earlier[round] = Object.fromEntries(docs.map((doc) => [doc.id, doc.data()]))))),
+  ])
+  takeEarlier(earlier, sentRounds)
+  db = found
+  tellCounts()
+  writeDrafts()
+}
+
+/**
+ * Takes over the last draft of each question from the rounds before, as long as nothing was kept of it on this one. What came
+ * before a round that was sent is answered.
+ */
+function takeEarlier(earlier, sentRounds = []) {
+  for (const question of questions.filter(({ isKept, savedAt }) => !isKept && savedAt === 0)) {
+    const { was } = question
+    const open = was.slice(was.findLastIndex(({ round }) => sentRounds.includes(round)) + 1)
+    const drafts = open.flatMap(({ round, number }) => [readStored(round)[number], earlier[round]?.[number]]).filter(Boolean)
+    const [last] = drafts.sort((one, other) => other.changedAt - one.changedAt)
+    if (!last) continue
+    // What was answered here since is the later one, whatever the clock of the other device said.
+    if (question.changedAt > 0) question.changedAt = Math.max(question.changedAt, last.changedAt + 1)
+    // The database has it under the earlier round alone.
+    takeDraft(question, last, 0)
+  }
 }
 
 /** By the clocks of two devices a later change could else count as the earlier one. */
 const timeAfter = ({ changedAt }) => Math.max(Date.now(), changedAt + 1)
 
 /** Shows what another device wrote. Where both changed a question since, the later answer counts and both notes stay. */
-function takeDraft(question, draft) {
+function takeDraft(question, draft, inDatabaseAt = draft.changedAt) {
   const { changedAt, savedAt } = question
   // What this page itself wrote is confirmed by the write, and the person may have gone on since.
   if (draft.changedAt <= savedAt || draft.changedAt === question.writtenAt) return
   const isChangedHere = changedAt > savedAt && changedAt !== draft.changedAt
-  fill(question, { ...(isChangedHere ? join(question, draft) : draft), savedAt: draft.changedAt })
+  fill(question, { ...(isChangedHere ? join(question, draft) : draft), savedAt: inDatabaseAt })
   tellChange(question)
 }
 

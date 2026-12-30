@@ -5,7 +5,7 @@
 //
 // `show` itself builds it, with the stand-in for Claude Code that the tests of the mod have. The page has one item for each
 // thing the parts in scripts/page/ look at. What the button gives back is seen on its next round, with the items of
-// tests/blocks.ts.
+// tests/blocks.ts, and what goes on into a further round on a third one with the same items.
 // The parts run in a copy of the page, and no test code stands in the page itself. What claude.ai gives a published page, its
 // database and its comments, is made up there.
 
@@ -45,7 +45,7 @@ interface Opening {
   readonly width: number
   /** Functions of the files in scripts/page/, which run in this order. */
   readonly parts: readonly string[]
-  readonly state?: 'opened again' | 'the next round' | 'without storage' | 'a local file with answers' | 'a published page with answers' | 'a published page on another device'
+  readonly state?: 'opened again' | 'the next round' | 'without storage' | 'a local file with answers' | 'a published page with answers' | 'a published page on another device' | 'the next round of the local file' | 'the next round of the published page'
 }
 
 const openings: readonly Opening[] = [
@@ -55,11 +55,14 @@ const openings: readonly Opening[] = [
   { width: 390, parts: ['fresh', 'marks', 'filledIn'], state: 'without storage' },
   // Widths whose profiles hold no marks of the second round.
   { width: 320, parts: ['copies'], state: 'a local file with answers' },
+  { width: 320, parts: ['goesOnHere'], state: 'the next round of the local file' },
   { width: 360, parts: ['sends'], state: 'a published page with answers' },
   // What the first one leaves in the database, the others find there.
   { width: 1440, parts: ['drafts'], state: 'a published page with answers' },
   { width: 1440, parts: ['reloaded'], state: 'a published page with answers' },
   { width: 768, parts: ['elsewhere'], state: 'a published page on another device' },
+  { width: 1440, parts: ['goesOn'], state: 'the next round of the published page' },
+  { width: 390, parts: ['isOver'], state: 'the next round of the published page' },
 ]
 const files = ['look', 'marks', 'send', 'drafts']
 /** The documents of the page's database, by their paths, as the last opening left them. */
@@ -109,7 +112,7 @@ function planAnswers(): readonly PageItem[] {
   // The browser gives the line end of Windows back as another one, which is no change of the person's.
   return blockCases.map(({ kind, recommended, mark }, at) => ({
     kind,
-    question: 'Is this right?',
+    question: `Is this right, part ${String(at + 1)}?`,
     // Of those left as they stand a list recommends its second answer, which a folded card shows alone.
     ...(recommended === undefined ? {} : { recommended: kind === 'choose' && mark === undefined ? 'B' : recommended, reason: 'It is short.' }),
     heading: at < 10 ? 'The shop' : 'The letters',
@@ -207,7 +210,7 @@ function addParts(page: string, { parts, state }: Opening): string {
   let opened = page
   if (state === 'without storage') opened = page.replace('<head>', `<head>${refusal}`)
   if (state === 'the next round') opened = page.replace(/"round":(\d+)/, (_, round) => `"round":${String(Number(round) + 1)}`)
-  if (state?.startsWith('a published page') === true) opened = page.replace('<head>', `<head>${runtime}`)
+  if (state?.includes(' published page') === true) opened = page.replace('<head>', `<head>${runtime}`)
   // The id is a new one for each work.
   const id = /"page":"(\w+)"/.exec(page)?.[1] ?? ''
   return `${opened}<script>addEventListener('pageshow', async () => {
@@ -502,9 +505,11 @@ try {
   const engine = openWork(template)
   const page = await build(engine, planItems(engine))
   const answers = await build(engine, planAnswers())
+  const further = await build(engine, planAnswers())
   for (const opening of openings) {
-    const hasAnswers = opening.state !== undefined && / with answers$|^a published page/.test(opening.state)
-    writeFileSync(file, addParts(hasAnswers ? answers : page, opening))
+    const { state = '' } = opening
+    const opened = state.startsWith('the next round of') ? further : / with answers$|^a published page/.test(state) ? answers : page
+    writeFileSync(file, addParts(opened, opening))
     for (const { name, seen, wanted } of open(browser, folder, file, opening)) {
       missed += 1
       console.error(`${String(opening.width)} pixels: ${name}\n  seen:   ${seen}\n  wanted: ${wanted}`)

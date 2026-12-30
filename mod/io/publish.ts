@@ -97,10 +97,21 @@ export async function readSent(
     : { kind: 'failed', why: text }
 }
 
-/** How many questions of a round they marked or wrote at after `at`, which counts for nothing until the button is pressed. */
-export async function countUnsent($: EngineInterface, link: string, round: number, at: number): Promise<number> {
+/** What stands on the page at a question, which counts for nothing until the button is pressed. */
+export interface Draft {
+  readonly number: number
+  readonly changedAt: number
+  /** Whether an answer or a note stands there, or was taken back since. */
+  readonly isMarked: boolean
+}
+
+/** What the person marked and wrote on a round, a draft for each question they were at. */
+export async function readDrafts($: EngineInterface, link: string, round: number): Promise<readonly Draft[]> {
   const { documents } = await use($, 'db_list', { slug: link, collection: `draft-${String(round)}` })
-  return documents.filter(({ data }) => (data as { readonly changedAt: number }).changedAt > at).length
+  return documents.map(({ id, data }) => {
+    const { pick, note, isClosed, changedAt } = data as { pick: string | null; note: string; isClosed: boolean; changedAt: number }
+    return { number: Number(id), changedAt, isMarked: pick !== null || (note.trim() !== '' && !isClosed) }
+  })
 }
 
 /** The first words of the comment that began this thread of the page at this link, or `null` where it cannot be read. */

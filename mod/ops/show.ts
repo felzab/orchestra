@@ -9,20 +9,23 @@ import {
   type PageContent,
   type PageItem,
   pageSchema,
+  wordsOf,
 } from '../core/page-input.ts'
+import { digestOf } from '../core/names.ts'
 import type { Answer, JsonObject, ToolForm } from '../core/types.ts'
 import type { Work } from '../core/work.ts'
-import { type AskedPage, changePage, findPage, pagesFolder } from '../io/asked.ts'
+import { type AskedPage, changePage, findPage, pagesFolder, type Round } from '../io/asked.ts'
 import { orFault } from '../io/fault.ts'
 import { askInParts } from '../io/long-question.ts'
 import { buildPage, type Picture, readPicture, writePage } from '../io/page-file.ts'
-import { findPublished, letItSend, publishPage, ruleOn } from '../io/publish.ts'
+import { findPublished, letItSend, publishPage, readDrafts, ruleOn } from '../io/publish.ts'
 import { readSettings } from '../io/settings.ts'
 import { findOwnWork } from '../io/store.ts'
 import { maskValue, maskWords } from '../io/words.ts'
-import { fixedWords, publishTexts, showTexts } from '../text/pages.ts'
+import { answersTexts, fixedWords, publishTexts, showTexts } from '../text/pages.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { toolTexts } from '../text/tools.ts'
+import { takeSent } from './answers.ts'
 
 export const showForm: ToolForm = {
   name: 'show',
@@ -42,6 +45,10 @@ export async function show($: EngineInterface, input: ShowInput): Promise<Answer
   if (work.awaySince !== null) return refuse(showTexts.away)
   const misfits = findPageMisfits(input as unknown as PageContent)
   if (misfits.length > 0) return refuse(toolTexts.malformed(showForm.name, misfits.join('; ')))
+  const before = await findPage($, work.name)
+  // Whoever wrote these questions had not read it, and would ask again what is answered by now.
+  const news = before === null ? null : await takeSent($, work, before, answersTexts.endingUnbuilt)
+  if (news !== null) return refuse(news)
 
   // The record stays with the work, and the page may be published. A path is masked too, and then names no file.
   const { value, fields } = await maskValue($, input)
@@ -50,11 +57,17 @@ export async function show($: EngineInterface, input: ShowInput): Promise<Answer
   const alike = findAlike(content.items, (file) => pictures.get(file)?.digest)
   if (faults.length + alike.length > 0) return refuse(showTexts.faulty([...faults, ...alike]))
 
-  const before = await findPage($, work.name)
   const page = before?.page ?? Math.random().toString(36).slice(2, 6).padEnd(4, '0')
   const round = (before?.rounds.at(-1)?.round ?? 0) + 1
   const name = `${page}-${String(round)}.html`
   const file = `${await pagesFolder($, work.name)}/${name}`
+  // A digest in the place of each path, so that no path of this computer stands in a published page.
+  const shown = JSON.parse(JSON.stringify(content.items), (_, one: Exhibit | null) => {
+    const picture = pictures.get(one?.file ?? '')
+    return picture === undefined ? one : { ...one, file: picture.digest }
+  }) as readonly PageItem[]
+  const digests = await Promise.all(shown.map((item) => digestOf(wordsOf(item))))
+  const was = digests.map((digest) => (placeOf(digests, digest) === null ? [] : findEarlier(before?.rounds ?? [], digest)))
   const items = content.items.map((item, index) => ({ ...item, number: index + 1 }))
   const html = await buildPage($, {
     language: 'en',
@@ -62,24 +75,53 @@ export async function show($: EngineInterface, input: ShowInput): Promise<Answer
     page,
     round,
     words: fixedWords,
-    // A digest in the place of each path, so that no path of this computer stands in a published page.
-    items: JSON.parse(JSON.stringify(items), (_, one: Exhibit | null) => {
-      const picture = pictures.get(one?.file ?? '')
-      return picture === undefined ? one : { ...one, file: picture.digest }
-    }) as JsonObject[],
+    items: shown.map((item, index) => ({ ...item, number: index + 1, was: was[index] ?? [] })) as unknown as JsonObject[],
     pictures: Object.fromEntries([...pictures.values()].map(({ digest, address }) => [digest, address])),
   })
   await writePage($, await pagesFolder($, work.name), name, html)
   const asked: AskedPage = before ?? { page, link: null, rounds: [] }
   await changePage($, work.name, asked, ({ rounds }) => ({
-    rounds: [...rounds, { round, title: content.title, file, items, answers: null, takenAt: null, isSettled: false }],
+    rounds: [...rounds, { round, title: content.title, file, items, digests, answers: null, takenAt: null, isSettled: false }],
   }))
+  const left = before === null ? [] : await findLeft($, before, was.flat())
   const said = [
     showTexts.built(page, round),
+    left.length === 0 ? null : showTexts.left(left),
     fields.length === 0 ? null : `${secretStrings.notKept} ${secretStrings.maskedIn(fields)}`,
     await publish($, work, { asked, name, file, html, content }),
   ]
   return { isDone: true, text: said.filter((one) => one !== null).join('\n\n') }
+}
+
+/** A question on a round of the page. */
+interface Place {
+  readonly round: number
+  readonly number: number
+}
+
+/** The number of the one item with this digest, or `null` where there is none, or two that cannot be told apart. */
+function placeOf(digests: readonly string[], digest: string): number | null {
+  const index = digests.indexOf(digest)
+  return index < 0 || digests.lastIndexOf(digest) !== index ? null : index + 1
+}
+
+/** Where earlier rounds asked the same since the last of them that was sent: what the person marked there goes on. */
+function findEarlier(rounds: readonly Round[], digest: string): readonly Place[] {
+  const asked = rounds.filter(({ digests }) => digests.includes(digest))
+  return asked.slice(asked.findLastIndex(({ answers }) => answers !== null) + 1).flatMap(({ round, digests }) => {
+    const number = placeOf(digests, digest)
+    return number === null ? [] : [{ round, number }]
+  })
+}
+
+/** The questions of the last round at which the person marked something and did not send it, where it goes on in none of `was`. */
+async function findLeft($: EngineInterface, { link, rounds }: AskedPage, was: readonly Place[]): Promise<readonly string[]> {
+  const last = rounds.at(-1)
+  if (link === null || last === undefined || last.answers !== null || last.isSettled) return []
+  const gone = last.items.filter((item) => !was.some(({ round, number }) => round === last.round && number === item.number))
+  if (gone.length === 0 || (await ruleOn($, 'db_list')) !== 'none') return []
+  const drafts = await readDrafts($, link, last.round)
+  return gone.filter((item) => drafts.some(({ number, isMarked }) => number === item.number && isMarked)).map(({ question }) => question)
 }
 
 /** The pictures of the items by their paths, each file read once, and what is wrong with them. */

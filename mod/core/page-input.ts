@@ -164,6 +164,15 @@ export const pageSchema: ToolForm['input'] = {
   additionalProperties: false,
 }
 
+/**
+ * All that an item asks and shows, in one text that is the same for the same item, whatever order its fields came in. What is
+ * recommended stays out: an answer the person gave holds without it.
+ */
+export const wordsOf = (item: PageItem): string =>
+  JSON.stringify({ ...item, recommended: undefined, reason: undefined }, (_, one: unknown) =>
+    one instanceof Object && !Array.isArray(one) ? Object.fromEntries(Object.entries(one).sort()) : one,
+  )
+
 /** Each exhibit of an item with its place in the input, such as `items[0].options[1].exhibits[0]`. */
 export function exhibitsOf(
   item: PageItem,

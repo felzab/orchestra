@@ -80,6 +80,10 @@ export const showTexts = {
   /** `why` is a clause of `pictureTexts`. */
   picture: (place: string, why: string): string => `"${place}.file": ${why}`,
   built: (page: string, round: number): string => `Round ${String(round)} of the page "${page}" is built.`,
+  /** What the person had marked goes on into a new round only where that asks it in the same words. */
+  left: (questions: readonly string[]): string =>
+    `On the round before they had marked or written at ${questions.map((one) => JSON.stringify(one)).join(', ')} and not sent it. ` +
+    'This round does not ask that in the same words, so it is not on the page any more: name it in your reply, for them to answer it again.',
 }
 
 /** The question whether a page may go onto the person's Claude account, and what is said of one that did or stayed a file. */
@@ -198,6 +202,8 @@ export const answersTexts = {
   endingWithin:
     'They came while you work. Finish the step under way, then do first what they change or stop, and go on with the work. ' +
     leavePage,
+  /** Where they came before a further round that Claude wanted to show. */
+  endingUnbuilt: `No page was built, since these answers came before it. Go by them, and call show again with what is still to be asked. ${leavePage}`,
   endingOver: `Reply here from this. The work has ended: what these answers ask for beyond it is a later wish of it. ${leavePage}`,
   again: (page: string, round: number): string =>
     `What the person sent of page ${page}, round ${String(round)}, is recorded already, so there is nothing to do. ${leavePage}`,
