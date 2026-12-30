@@ -14,7 +14,7 @@ import { answersTexts as texts } from '../mod/text/pages.ts'
 import { answerFrom, data, faultsIn, makeCaller } from './caller.ts'
 import { loadLimit, now, settle, standIn } from './engine.ts'
 
-const link = 'https://claude.ai/artifact/57CYeHsW5JHBRSS9onP9oS'
+const link = 'https://claude.ai/artifact/k3f2'
 const said = `${data}/works/shop/answers.jsonl`
 const at = '2026-01-02T03:04:05.000Z'
 
