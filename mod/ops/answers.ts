@@ -59,8 +59,8 @@ function changeRound($: EngineInterface, work: Work, asked: AskedPage, round: nu
 }
 
 /**
- * Records a block, or with `null` what was sent from the last round of this work's page, and says what became of each item, or
- * why nothing was recorded. The work may have ended meanwhile.
+ * Records a block, or with `null` what was sent from this work's page, and says what became of each item, or why nothing was
+ * recorded. The work may have ended meanwhile.
  */
 export async function takeAnswers($: EngineInterface, block: Block | null): Promise<Answer> {
   const work = await findLastWork($)
@@ -77,15 +77,20 @@ export async function takeAnswers($: EngineInterface, block: Block | null): Prom
   }
   const { link } = asked
   if (link === null) return refuse(answersTexts.noLink)
-  const sent = await readFromPage($, link, own)
-  if (typeof sent === 'string') return refuse(sent)
-  const drafts = await readDrafts($, link, own.round)
-  const unsent = drafts.filter(({ changedAt }) => changedAt > (sent?.at ?? 0)).length
-  if (sent === null) return refuse(answersTexts.notSent(unsent))
-  return tell([
-    (await record($, work, asked, own, sent.given)) ?? answersTexts.again(asked.page, own.round),
-    unsent === 0 ? null : answersTexts.unsent(unsent),
-  ])
+  // The press of an earlier round can have been missed, as where the page tools were slow, and a later round built since.
+  const missed = block === null ? asked.rounds.filter(({ round, answers }) => round !== own.round && answers === null) : []
+  for (const one of [own, ...missed.toReversed()]) {
+    const sent = await readFromPage($, link, one)
+    if (typeof sent === 'string') return refuse(sent)
+    if (sent === null) continue
+    const drafts = await readDrafts($, link, one.round)
+    const unsent = drafts.filter(({ changedAt }) => changedAt > sent.at).length
+    return tell([
+      (await record($, work, asked, one, sent.given)) ?? answersTexts.again(asked.page, one.round),
+      unsent === 0 ? null : answersTexts.unsent(unsent),
+    ])
+  }
+  return refuse(answersTexts.notSent(own.round, (await readDrafts($, link, own.round)).length))
 }
 
 /** The longest that a call of Claude's waits for the look at a page. */

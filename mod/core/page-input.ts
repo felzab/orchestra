@@ -48,14 +48,13 @@ export interface PageContent {
 }
 
 const text: Schema = { type: 'string', minLength: 1 }
-const oneLine: Schema = { type: 'string', pattern: '^[^\\r\\n]+$' }
 const language: Schema = { type: 'string', pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$' }
 
 const exhibits: Schema = {
   type: 'array',
   description:
     'What is shown. A picture has file, text, and where wanted caption and scale. A drafted text has text, and where wanted where, and meaning with language. ' +
-    'A single drafted text to approve can be edited on the page; beside a second one the person writes what is to change. No two options show the same pictures.',
+    'A single drafted text to approve can be edited on the page; beside a second one the person writes what is to change.',
   items: {
     type: 'object',
     properties: {
@@ -103,10 +102,9 @@ export const pageSchema: ToolForm['input'] = {
           },
           question: { ...text, description: 'The question.' },
           short: {
-            type: 'string',
-            pattern: '^[^\\r\\n]{1,30}$',
+            ...text,
             description:
-              'A name for the question in two or three words, on one line of at most 30 characters, such as "Booking fee", by which the person finds it on the page and in its overview. Each item of a page with more than three gets one. Where it is left out, the question itself stands there, cut at its end.',
+              'A name for the question in two or three words, about 30 characters, such as "Booking fee"; a longer one is cut on the page. By it the person finds it on the page and in its overview. Each item of a page with more than three gets one. Where it is left out, the question itself stands there, cut at its end.',
           },
           heading: { ...text, description: 'Items in a row with the same heading stand under it.' },
           recommended: {
@@ -125,14 +123,14 @@ export const pageSchema: ToolForm['input'] = {
               properties: {
                 name: text,
                 line: {
-                  ...oneLine,
+                  ...text,
                   description:
                     'One paragraph of up to three sentences: what the option is, what it gives and what it costs. Give it only where it says something that neither the name nor the picture shows.',
                 },
                 meaning: {
-                  ...oneLine,
+                  ...text,
                   description:
-                    "What the name says in the reader's language, on one line, where it is itself a text to judge in another one. It needs language beside it.",
+                    "What the name says in the reader's language, where it is itself a text to judge in another one. It needs language beside it.",
                 },
                 language: { ...language, description: 'The language tag of such a name.' },
                 exhibits,
@@ -229,24 +227,4 @@ function misfitsOf(item: PageItem, at: number): readonly string[] {
     }
   }
   return misfits
-}
-
-/**
- * Each option that shows the same pictures in the same order as one before it, and the same drafted texts, as a clause that
- * names both. An option with a picture that has no digest, since it could not be read, is passed over.
- */
-export function findAlike(items: readonly PageItem[], digestOf: (file: string) => string | undefined): readonly string[] {
-  return items.flatMap(({ options = [] }, at) => {
-    const shown = options.map(({ exhibits: its = [] }) => {
-      const digests = its.flatMap(({ file }) => (file === undefined ? [] : [digestOf(file)]))
-      const drafts = its.flatMap(({ file, text: draft }) => (file === undefined ? [draft] : []))
-      return digests.length === 0 || digests.includes(undefined) ? null : JSON.stringify([digests, drafts])
-    })
-    const nameAt = (index: number): string =>
-      `"items[${String(at)}].options[${String(index)}]" (${options[index]?.name ?? ''})`
-    return shown.flatMap((digests, index) => {
-      const first = shown.indexOf(digests)
-      return digests === null || first === index ? [] : [pageInputTexts.alike(nameAt(first), nameAt(index))]
-    })
-  })
 }
