@@ -272,7 +272,8 @@ export async function sayEnding($: EngineInterface, work: Work, isByTheirWords: 
   const base = await baseOf($, work, branches, built)
   const brings = await sayBringing($, folder, built, base, branches)
   if (!isByTheirWords) return brings
-  const givesUp = branchTexts.givesUp(built, stoodOn === built ? null : (stoodOn ?? base.name))
+  const isIn = work.from === null || (await isWithin($, folder, work.from, base.ref))
+  const givesUp = branchTexts.givesUp(built, stoodOn === built ? null : (stoodOn ?? base.name), isIn ? null : work.from)
   return brings === null ? givesUp : `${givesUp}\n${branchTexts.goodEnough(brings)}`
 }
 

@@ -63,7 +63,7 @@ export const checkTexts = {
     `More than ${linesOfLargeCheck.toLocaleString('en')} lines are to be checked, and nobody has read how they are made. First make the call below, alone, and wait for its answer. ` +
     'Correct what of it is true, by section 5 of the start page, and commit. ' +
     'Then make your own call again, the one for all of the work with one more line behind its prompt, "Two things kept here: " and two things the work stores. ' +
-    `Where most of these lines are data or were written by a program, make your own call again at once, and it goes out.\n${call}`,
+    `Where most of these lines are data, were written by a program or came in with a merge, make your own call again at once, and it goes out.\n${call}`,
   rests: (agentId: string, call: string): string =>
     `The message was not sent, since a fresh agent is to look in the place of ${agentId}. Make this call, which holds your message:\n${call}`,
   /** Behind it for one that had one harm alone. */

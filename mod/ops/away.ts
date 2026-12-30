@@ -2,13 +2,13 @@
 // nothing else does: no word of theirs is read for it. What follows from it is done in mod/events/.
 import type { EngineInterface } from 'claude-code'
 import type { Answer } from '../core/types.ts'
-import type { Work } from '../core/work.ts'
+import { holderOf, type Work } from '../core/work.ts'
 import { findRunning } from '../io/agents.ts'
-import { goOnBy, noteNews, readOpenQuestions, wordWaiting } from '../io/away.ts'
+import { findFullWindow, goOnBy, noteNews, readOpenQuestions, wordWaiting } from '../io/away.ts'
 import { orFault } from '../io/fault.ts'
 import { closeQuestions } from '../io/said.ts'
 import { readTime } from '../io/scope.ts'
-import { changeWork, findLastWork, findOwnWork } from '../io/store.ts'
+import { changeWork, findLastWork, findOwnWork, readWorks } from '../io/store.ts'
 import { tellModel } from '../io/tell-model.ts'
 import { liftHold, readStand } from '../io/usage.ts'
 import { awayTexts } from '../text/away.ts'
@@ -75,7 +75,11 @@ export async function comeBack($: EngineInterface, press?: Press, words = ''): P
   }
   const questions = await readOpenQuestions($, work)
   const waited = await wordWaiting($, { ...work, awaySince }, questions)
-  await changeWork($, work.name, () => ({ awaySince: null }))
+  // A work that was opened while they were away has it from the one before.
+  const own = await $.session.id()
+  for (const one of (await readWorks($)).works) {
+    if (one.awaySince !== null && holderOf(one) === own) await changeWork($, one.name, () => ({ awaySince: null }))
+  }
   $.ui.invalidate('ui.render')
   // A question that Claude never read stays open.
   const close = questions.length === 0 ? undefined : (): Promise<void> => closeQuestions($, questions)
@@ -93,7 +97,8 @@ const typed = (words: string): readonly string[] => (words === '' ? [] : [awayTe
 async function wordQuiet($: EngineInterface, work: Work): Promise<string | null> {
   if (work.endedAt !== null || work.stoppedAt !== null || (await findRunning($)).length > 0) return null
   const stand = await readStand($, work)
-  return stand?.isHeld === true ? weekTexts.phone(work.name, stand) : awayTexts.nothingRuns
+  if (stand?.isHeld === true) return weekTexts.phone(work.name, stand)
+  return (await findFullWindow($)) === undefined ? awayTexts.nothingRuns : awayTexts.atLimit(work.name, undefined)
 }
 
 /**

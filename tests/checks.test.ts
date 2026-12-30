@@ -460,6 +460,7 @@ test('what an answer names as not opened, or does not say, is told to Claude and
   for (const [answer, files] of [
     ['One fault.\n\nNot opened: b.test.ts, docs/c.md', 'b.test.ts, docs/c.md'],
     ['One fault.\n\n**Not opened:** `b.test.ts`.', '`b.test.ts`'],
+    ['One fault.\n\nNot opened: none (of b.lock only the head was read)', 'none (of b.lock only the head was read)'],
     ['One fault.', ''],
   ] as const) {
     const text = checkTexts.notOpened('a1', files)
@@ -470,7 +471,9 @@ test('what an answer names as not opened, or does not say, is told to Claude and
     const { told: said, first } = await told(...given)
     return said.length === 0 && first.isDone
   }
-  expect(await isQuiet(['One fault.\n\nNot opened: none.'])).toBe(true)
+  for (const line of ['Not opened: none.', '"Not opened: none"', '`Not opened: none`', '> ## Not opened: "none".', 'Not opened: `none`', 'Not opened: nothing']) {
+    expect([line, await isQuiet([`One fault.\n\n${line}`])]).toEqual([line, true])
+  }
   expect(await isQuiet(['It loses money.'], `\n${errandLines.harm} the till loses money.`)).toBe(true)
   // A further message is answered in short. Where files were left, its answer has to say what became of them.
   expect(await isQuiet(['One fault.\nNot opened: none', 'It holds now.'])).toBe(true)

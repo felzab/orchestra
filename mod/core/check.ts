@@ -34,8 +34,9 @@ export const notOpenedLine = 'Not opened:'
 
 /** The files behind that line, an empty text where the answer has no such line, or `null` for none. */
 function notOpenedIn(answer: string): string | null {
-  const said = [...answer.matchAll(new RegExp(`^[ \\t*_-]*${notOpenedLine}[ \\t*_]*(.*?)[\\s*_.]*$`, 'gim'))].at(-1)?.[1] ?? ''
-  return said.toLowerCase() === 'none' ? null : said
+  // The page shows the line between quotation marks, and an agent may keep them or make a heading of it.
+  const said = [...answer.matchAll(new RegExp(`^[ \\t*_>#"'\`-]*${notOpenedLine}[ \\t*_]*(.*?)[\\s*_.]*$`, 'gim'))].at(-1)?.[1] ?? ''
+  return /^["'`]*(?:none|nothing)["'`.]*$/i.test(said) ? null : said
 }
 
 /**

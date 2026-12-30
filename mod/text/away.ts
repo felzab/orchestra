@@ -105,7 +105,7 @@ export const awayTexts = {
       ? `Nothing runs in "${work}" now, and Claude waits for you.`
       : `Nothing runs in "${work}" now: ${counted(questions, 'question waits', 'questions wait')} for you.`,
   ended: (work: string): string => `The work "${work}" has ended. Claude's last message says what came of it and what is yours to do.`,
-  /** Without the time of the reset nothing waits for it. */
+  /** Without the time of the reset nothing waits for it, as also once they are back. */
   atLimit: (work: string, resetsAt: string | undefined): string =>
     `Nothing runs in "${work}" now: your five-hour limit is reached. ` +
     (resetsAt === undefined
