@@ -8,7 +8,7 @@ import { hasEnded } from '../io/agents.ts'
 import { findWaitingPage } from '../io/asked.ts'
 import { sayEnding, sayReturn, seeBranch } from '../io/branches.ts'
 import { readUnchecked, type Unchecked } from '../io/changed-count.ts'
-import { callInPlace, callToCheck, isToBeReplaced, sayLook } from '../io/check-call.ts'
+import { callForAll, callInPlace, callToCheck, isToBeReplaced, sayLook } from '../io/check-call.ts'
 import { commitAt, looseFiles } from '../io/git.ts'
 import { settleLooks } from '../io/looks.ts'
 import { removeCopies } from '../io/remove-tree.ts'
@@ -119,7 +119,7 @@ async function dropStage($: EngineInterface, name: string): Promise<Answer> {
 async function sayDue($: EngineInterface, work: Work, due: Due, { since }: Unchecked): Promise<string> {
   switch (due.kind) {
     case 'all':
-      return checkTexts.notChecked(await callToCheck($, work, due.from))
+      return checkTexts.notChecked(await callForAll($, work, due.from))
     case 'part':
       return checkTexts.partNotChecked(await callToCheck($, work, due.from, [checkTexts.furtherPart]))
     case 'beside':

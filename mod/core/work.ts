@@ -42,6 +42,8 @@ export interface Work {
   readonly title: string | null
   readonly level: Level
   readonly beganAt: string
+  /** Whether the last wish was the next stage of a work, as long as nobody has looked at it: no small wish, however it goes on. */
+  readonly isStage: boolean
   /** When the last wish came: the first one, one on the way, a later one or the next stage. Checks before it say nothing of it. */
   readonly wishAt: string
   /** When the conversation that holds it last did something, to the minute. */

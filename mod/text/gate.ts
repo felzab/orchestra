@@ -61,6 +61,9 @@ export const gateTexts = {
     `A permission rule of the person's keeps Claude from running ${named(command)}, so it did not run and nothing here waits for it. The closing message has to say so.`,
   unasked: (command: string, why: string): string =>
     `${named(command)} did not run: ${why}. The next call of \`gate\` asks them.`,
+  /** As a work opens. */
+  notAsked: (command: string): string =>
+    `The person has not said yet whether the project's own check ${named(command)} may run here, and the work cannot end before. The first call of \`gate\` asks them, so make it while they are there.`,
   /** In place of what it printed. */
   noShell:
     "The project's command did not run. On Windows orchestra needs Git for Windows for it, and did not find it. Install it from https://git-scm.com/downloads/win, close Claude Code and open it again, and then repeat this step.",

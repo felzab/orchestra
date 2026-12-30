@@ -34,8 +34,9 @@ assumes of a law, a service or another program against that one's own page. Read
   the change yourself, with all its places and what stands there instead.
 
 Report each fault, the most serious first: file and line, the exact steps, what happens, what should happen, how serious
-it is for the person, and whether you saw it or only suspect it. Name each wish as met, not met or not tried, and what
-nobody asked for. Leave out taste. No fault at all is an answer.
+it is for the person, and whether you saw it or only suspect it. Name each wish as met, not met or not tried, which
+files of what you were to check you did not open, and what nobody asked for. Leave out taste. No fault at all is an
+answer.
 
 Start a browser only with `--headless --disable-gpu --disable-features=msImplicitSignin`, and open no window. Wait for
 every command you started, tests too, and end it before you answer: your last message is all that arrives.

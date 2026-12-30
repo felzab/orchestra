@@ -4,7 +4,7 @@ import type { AgentReportInput, AgentSpawnInput, AgentSpawnResult, EngineInterfa
 import { branchOf } from '../core/agent-tree.ts'
 import { errandLines, placeLine, uncheckedFrom } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
-import { changeLastLooks, type Check, type Look, messageFile, reportFile, type Work } from '../core/work.ts'
+import { changeLastLooks, type Check, holderOf, type Look, messageFile, reportFile, type Work } from '../core/work.ts'
 import { findAgent } from '../io/agents.ts'
 import { sayReturn } from '../io/branches.ts'
 import { callInPlace, isToBeReplaced, orderOf } from '../io/check-call.ts'
@@ -12,7 +12,7 @@ import { commitAt } from '../io/git.ts'
 import { noteAnswer, settleLooks } from '../io/looks.ts'
 import { bringCopy } from '../io/make-tree.ts'
 import { readTime } from '../io/scope.ts'
-import { changeText, changeWork, findLastWork, findOwnWork, readText, workFolder } from '../io/store.ts'
+import { changeText, changeWork, findOwnWork, readText, readWorks, workFolder } from '../io/store.ts'
 import { whyHeld } from '../io/week-held.ts'
 import { maskWords } from '../io/words.ts'
 import { refusalWhileStopped } from '../ops/stop.ts'
@@ -144,10 +144,14 @@ const undelivered = 'The subagent ended without delivering a report'
 /** Run as an agent answers. Whether it has ended with that, `settleLooks` finds out later: within this event it is still listed as running. */
 export async function takeReport($: EngineInterface, { agentId, subagentType, status, text }: AgentReportInput): Promise<void> {
   if (subagentType !== checkType) return
+  const own = await $.session.id()
+  // Another work may have been opened here since it went out.
   const find = async () => {
-    const work = await findLastWork($)
-    const check = work?.checks.find((one) => one.agentId === agentId)
-    return work === null || check === undefined ? null : { work, check }
+    for (const work of (await readWorks($)).works) {
+      const check = work.checks.find((one) => one.agentId === agentId)
+      if (check !== undefined && holderOf(work) === own) return { work, check }
+    }
+    return null
   }
   let found = await find()
   if (found?.check.looks.at(-1)?.status !== null) {

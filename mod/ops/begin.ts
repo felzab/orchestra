@@ -1,5 +1,6 @@
 // Says what waits in the folder and what a new work has to settle first. It takes nothing over: `open` does.
 import type { EngineInterface } from 'claude-code'
+import { wholeLooks } from '../core/check.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
 import { answersFile, holderOf, type Work, worksIn } from '../core/work.ts'
 import { runs } from '../io/agents.ts'
@@ -82,7 +83,12 @@ async function sayLeft($: EngineInterface, here: readonly Work[]): Promise<reado
 
 async function sayWaiting($: EngineInterface, work: Work): Promise<string> {
   const isChecking = await Promise.all(work.checks.map(({ agentId }) => runs($, agentId)))
-  const isCutOff = work.checks.some(({ looks }, index) => looks.at(-1)?.answeredAt === null && isChecking[index] !== true)
+  // Once somebody has looked at all of it later, nobody goes out for one that was cut off.
+  const answered = wholeLooks(work).at(-1)?.askedAt ?? ''
+  const isCutOff = work.checks.some(({ looks }, index) => {
+    const { answeredAt = '', askedAt = '' } = looks.at(-1) ?? {}
+    return answeredAt === null && askedAt > answered && isChecking[index] !== true
+  })
   const page = await findWaitingPage($, work.name)
   const said = workTexts.waits(work, answersFile(await workFolder($, work.name)), isCutOff)
   return page === null ? said : `${said}\n${workTexts.pageWaits(page)}`

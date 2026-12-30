@@ -24,6 +24,7 @@ export const workRecord = (change: Partial<Work> = {}): Work => ({
   title: null,
   level: 'simple',
   beganAt: at,
+  isStage: false,
   wishAt: at,
   workedAt: at,
   from: null,

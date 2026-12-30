@@ -10,13 +10,18 @@ const ofOwnSize = `Where the wish changes more than about ${String(linesOfOwnSiz
 export const checkTexts = {
   // The call and its order
   description: 'Check the finished work',
-  /** The order of whoever checks. How it is done stands in agents/check.md. `from` is `null` without Git. */
-  order: (answers: string, from: string | null): string =>
+  /**
+   * The order of whoever checks. How it is done stands in agents/check.md. `from` is `null` without Git, and left out for a
+   * review, before which nothing was changed.
+   */
+  order: (answers: string, from?: string | null): string =>
     [
       `What the person asked for and answered, in their own words, a line each: ${answers}`,
-      from === null
-        ? 'The result is in no commit of Git.'
-        : `The state before: commit ${from}. The state to check is the commit your copy stands on.`,
+      ...(from === undefined
+        ? []
+        : from === null
+          ? ['The result is in no commit of Git.']
+          : [`The state before: commit ${from}. The state to check is the commit your copy stands on.`]),
     ].join('\n'),
   /** Behind it for what was built after a check, whose commit is the state before. What a later part breaks is mostly what stood before it. */
   furtherPart: 'What stood before was checked. Read first what came since, and then try whether each thing they asked for before still works.',
@@ -29,6 +34,8 @@ export const checkTexts = {
 
   /** `call` is the `Agent` call as it stands. */
   makeCall: (call: string): string => `Once all is built and committed, make this call as it stands:\n${call}`,
+  callForReview: (call: string): string =>
+    `For a review, make this call at once, with where the thing to review stands behind its prompt:\n${call}`,
   isChecking:
     'An agent checks the work now and sees nothing of what comes after it went out. Once it has answered, end says what is still to be checked.',
   /** Somebody who knows the work looks at a wish. */

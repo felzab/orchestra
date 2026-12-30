@@ -1,5 +1,6 @@
 // What keeps a work open at its end, what the end does in its order, and the facts it gives the closing message.
 import { expect, test } from 'claude-code/testing'
+import { placeLine } from '../mod/core/check.ts'
 import type { Check, Work } from '../mod/core/work.ts'
 import { end } from '../mod/ops/end.ts'
 import { branchTexts } from '../mod/text/branches.ts'
@@ -83,6 +84,18 @@ test('whoever knows the work gets one message, and somebody fresh goes in the pl
         : checkTexts.wishNotSeen(checkTexts.sendWish('a1', `${data}/works/shop/answers.jsonl`)),
     )
   }
+})
+
+test('where a further look was cut off, somebody fresh goes in the place of an agent of another conversation', async () => {
+  const cutOff = (startedIn: string, isFirst = false) =>
+    built([3, 80], ([, one, two]) => {
+      const [first, second] = [lookRecord({ askedAt: at(0), commit: one ?? '' }), lookRecord({ askedAt: at(1), commit: two ?? '', answeredAt: null, status: null })]
+      return { checks: [checkRecord({ startedIn, looks: isFirst ? [second] : [first, second] })] }
+    })
+  expect((await end(cutOff('another').$, {})).text).toContain(placeLine('a1'))
+  expect((await end(cutOff(me).$, {})).text).toBe(checkTexts.correctionNotSeen('a1', 80))
+  // Of one that never answered nobody takes the place: all of it is still to be checked.
+  expect((await end(cutOff('another', true).$, {})).text.startsWith(checkTexts.notChecked(''))).toBe(true)
 })
 
 test('a work ends only on its own branch, or by their word', async () => {

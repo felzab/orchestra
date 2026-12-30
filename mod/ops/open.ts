@@ -8,7 +8,7 @@ import type { Answer, ToolForm } from '../core/types.ts'
 import { answersFile, holderOf, type Level, type Work } from '../core/work.ts'
 import { runs } from '../io/agents.ts'
 import { isBranch, placeWork } from '../io/branches.ts'
-import { callToCheck, sayLook } from '../io/check-call.ts'
+import { callForAll, callToCheck, sayLook } from '../io/check-call.ts'
 import { askCredits } from '../io/credits.ts'
 import { excludeCopies } from '../io/exclude-line.ts'
 import { judgeFolder } from '../io/folder.ts'
@@ -24,6 +24,7 @@ import { maskWords } from '../io/words.ts'
 import { awayTexts } from '../text/away.ts'
 import { checkTexts } from '../text/check.ts'
 import { workTexts } from '../text/work.ts'
+import { sayUnasked } from './gate.ts'
 
 export const openForm: ToolForm = {
   name: 'open',
@@ -122,6 +123,7 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
       ...start,
       level: levelOf(input, set),
       wishAt: now,
+      isStage: was !== null && was.nextStage !== null,
       // What they said for the work alone ends with it, and a next stage is the same work.
       settings: was !== null && was.nextStage !== null ? was.settings : {},
       awaySince,
@@ -162,8 +164,8 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
     workTexts.answers(path),
     place === null ? workTexts.needsBuild : place.said,
     await askCredits($, work),
-    // A stage is far larger than a wish that somebody who knows the work looks at.
-    isChecking ? checkTexts.isChecking : await sayCheck($, work, old !== null && old.nextStage !== null),
+    isChecking ? checkTexts.isChecking : await sayCheck($, work),
+    kind === 'build' ? await sayUnasked($, work) : null,
     isTakenOver && work.awaySince !== null ? awayTexts.forClaude(work.awaySince) : null,
   )
   return { isDone: true, text: said.filter((one) => one !== null).join('\n') }
@@ -191,6 +193,7 @@ function takeWish(work: Work, input: OpenInput, set: Level, now: string): Partia
   const isGiven = input.way !== undefined || level === 'unchecked'
   return {
     wishAt: now,
+    isStage: work.isStage && seen === undefined,
     from: seen?.commit ?? work.from,
     level: isFree && isGiven ? level : higherOf(work.level, level),
   }
@@ -228,11 +231,14 @@ async function isWholeChecked($: EngineInterface, { checks }: Work): Promise<boo
 }
 
 /** Who checks what is built next: a new agent, or one who knows the work, by a message. */
-async function sayCheck($: EngineInterface, work: Work, isStage: boolean): Promise<string | null> {
+async function sayCheck($: EngineInterface, work: Work): Promise<string | null> {
   if (work.level === 'unchecked') return null
   const last = wholeLooks(work).at(-1)
-  if (last === undefined || isStage) return checkTexts.makeCall(await callToCheck($, work, work.from))
-  if (looksAtWish(work).length === 0) return sayLook($, work, last.agentId)
+  if (last === undefined && work.kind === 'question') return checkTexts.callForReview(await callToCheck($, work, undefined))
+  const isUnseen = looksAtWish(work).length === 0
+  // A stage is far larger than a wish that somebody who knows the work looks at.
+  if (last === undefined || (isUnseen && work.isStage)) return checkTexts.makeCall(await callForAll($, work, work.from))
+  if (isUnseen) return sayLook($, work, last.agentId)
   const folder = await workFolder($, work.name)
   return workTexts.wasChecked(reportsOf(folder, work.checks))
 }

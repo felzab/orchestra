@@ -43,6 +43,12 @@ test('a check that was cut off is said, and one that still runs is not', async (
   expect(await say()).toContain('was cut off before it answered')
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'running' })
   expect(await say()).not.toContain('was cut off')
+  // Somebody went out in its place and has answered.
+  const later = checkRecord({ agentId: 'a2', looks: [lookRecord({ askedAt: ago(-1), answeredAt: ago(-2) })] })
+  expect(await folder([{ checks: [checkRecord({ looks }), later] }]).say()).not.toContain('was cut off')
+  // The first look answered, and the one at the correction did not.
+  const again = [lookRecord(), lookRecord({ askedAt: ago(-1), answeredAt: null, status: null })]
+  expect(await folder([{ checks: [checkRecord({ looks: again })] }]).say()).toContain('was cut off')
 })
 
 test('it asks where another conversation worked in the last five minutes, and says it in a sentence where that is longer ago', async () => {

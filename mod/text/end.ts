@@ -5,7 +5,7 @@ import { listed } from './work.ts'
 export const endTexts = {
   noWork: 'This conversation holds no open work, so nothing ends.',
   stillChecking:
-    'An agent is still checking this work, or waits for a command of its own. Wait for its answer, then call end again. A server that it left running is stopped with TaskStop.',
+    'An agent is still checking this work, or waits for a command of its own. Wait for its answer, then call end again. A server that it left running is stopped with TaskStop, and so is the agent itself where they give the work up.',
   takenOver: 'Another conversation went on with this work, so nothing ends here.',
   noStage: (name: string): string => `No work "${name}" with a next stage waits in this folder, so nothing changed.`,
   stageDropped: (name: string): string => `The next stage of "${name}" is taken away, and no later start names it. What was built before stays.`,

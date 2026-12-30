@@ -11,7 +11,7 @@ import { end } from '../mod/ops/end.ts'
 import { branchTexts } from '../mod/text/branches.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { stopTexts } from '../mod/text/stop.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, workRecord } from './caller.ts'
 import { settle } from './engine.ts'
 
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
@@ -307,6 +307,14 @@ test('nobody checks a folder that has left the branch of the work: it is brought
   expect(await call()).toBe(null)
 })
 
+test('an answer goes to the work it was asked for, also where another one was opened here since', async () => {
+  const { $, files, state, report, filed, looks } = checked()
+  await sendAgent($, spawned, started)
+  files.set(`${data}/works/till/work.json`, JSON.stringify(workRecord({ name: 'till' })))
+  state.set('heldWork', 'till')
+  await report('The till is right.')
+  expect([filed(), looks()[0]?.status]).toEqual(['The till is right.\n', 'completed'])
+})
 
 test('neither an answer nor a message that is kept holds a key', async () => {
   const key = `ghp_${'a1B2'.repeat(9)}`

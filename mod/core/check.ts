@@ -120,7 +120,7 @@ export function dueOf(work: Work, since: Changes | null, checked: number | null)
     // Whoever read how it is made may have named nothing worth a change, and a check would have nothing to look at.
     if (since?.files === 0 && checks.some((check) => check.errand === 'made' && sinceWish(check))) return null
     const known = wholeLooks(work).at(-1)
-    return known === undefined || since === null || size > linesOfOwnSize
+    return known === undefined || work.isStage || since === null || size > linesOfOwnSize
       ? { kind: 'all', from }
       : { kind: 'wish', agentId: known.agentId }
   }
