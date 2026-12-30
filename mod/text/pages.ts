@@ -214,11 +214,14 @@ export const answersTexts = {
   faulty: (faults: readonly string[]): string =>
     'Nothing was recorded, since these answers do not fit what the page asked. The person can give them again from the page.\n' +
     faults.map((fault) => `- ${fault}`).join('\n'),
-  /** `call` is what Claude can do in the program's place, and `why` one of the four below. */
-  unread: (why: string, call: { readonly tool: string; readonly input: object }): string =>
-    `Nothing is recorded yet. The person's answers are kept on their page, and orchestra could not read them there: ${why} Call ` +
-    `${call.tool} with ${JSON.stringify(call.input)}. What it reads has a text under "block": then call answers with that text, ` +
-    `unchanged, in its field "block". Where that fails too, tell the person that nothing is lost, and ask for their answers here. ${leavePage}`,
+  /** `call` is what Claude can do in the program's place, `null` where it can as little, and `why` one of the four below. */
+  unread: (why: string, call: { readonly tool: string; readonly input: object } | null): string =>
+    `Nothing is recorded yet. The person's answers are kept on their page, and orchestra could not read them there: ${why} ` +
+    (call === null
+      ? 'Tell'
+      : `Call ${call.tool} with ${JSON.stringify(call.input)}. What it reads has a text under "block": then call answers with that ` +
+        'text, unchanged, in its field "block". Where that fails too, tell') +
+    ` the person that nothing is lost, and ask for their answers here. ${leavePage}`,
   missing: "this conversation has none of Claude Code's page tools.",
   deny: "a permission rule of the person's keeps Claude from reading them.",
   ask: 'a permission rule of theirs wants them to be asked first.',

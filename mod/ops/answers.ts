@@ -125,7 +125,8 @@ async function readFromPage(
 ): Promise<{ readonly given: ReadonlyMap<number, Given>; readonly at: number } | string | null> {
   const unread = (why: string): string => answersTexts.unread(why, sentCall(link, round))
   const rule = await ruleOn($, 'db_get', 'db_list')
-  if (rule !== 'none') return unread(answersTexts[rule])
+  if (rule === 'ask') return unread(answersTexts.ask)
+  if (rule !== 'none') return answersTexts.unread(answersTexts[rule], null)
   const read = await readSent($, link, round)
   if (read.kind === 'failed') return unread(answersTexts.said(read.why))
   if (read.value === null) return null

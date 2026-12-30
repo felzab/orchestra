@@ -238,17 +238,18 @@ test('a draft counts for nothing, alone or behind what was sent, and Claude hear
   expect([text.includes('Not yet'), one.words()]).toEqual([false, both])
 })
 
-test('where the program cannot read the page, Claude gets the one call that can, and gives back what it read', async () => {
-  for (const [check, refused, why] of [
-    [{ decision: 'ask' }, { db_get: 'ECONNRESET' }, texts.said('ECONNRESET')],
-    [{ decision: 'ask', rule: 'mcp__claude-artifacts' }, {}, texts.ask],
-    [{ decision: 'deny' }, {}, texts.deny],
-    [null, {}, texts.missing],
+test('where the program cannot read the page, Claude gets the one call that can, where there is one, and gives back what it read', async () => {
+  const call = { tool: 'mcp__claude-artifacts__db_get', input: { slug: link, path: 'sent/1' } }
+  for (const [check, refused, why, own] of [
+    [{ decision: 'ask' }, { db_get: 'ECONNRESET' }, texts.said('ECONNRESET'), call],
+    [{ decision: 'ask', rule: 'mcp__claude-artifacts' }, {}, texts.ask, call],
+    // Claude's own call would be denied as well.
+    [{ decision: 'deny' }, {}, texts.deny, null],
+    [null, {}, texts.missing, null],
   ] as const) {
     const one = await desk()
     Object.assign(one.page, { check, refused })
-    const input = { slug: link, path: 'sent/1' }
-    expect(await one.answer()).toBe(texts.unread(why, { tool: 'mcp__claude-artifacts__db_get', input }))
+    expect(await one.answer()).toBe(texts.unread(why, own))
     expect(one.lines()).toEqual([])
     await one.answer({ block: 'orchestra answers k3f2 round 1\n1 B\n2 as recommended' })
     expect(one.words()).toEqual(both)
