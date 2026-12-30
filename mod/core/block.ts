@@ -1,8 +1,8 @@
 // The block of answers a page gives back: how it is found in a message, what its lines say, and what of it does not fit what
 // the page asked. tests/blocks.ts holds one with every form of a line.
 import { blockTexts } from '../text/pages.ts'
-import { readComment, readNotice } from './comment-frame.ts'
-import type { PageItem } from './page-input.ts'
+import { readComment } from './comment-frame.ts'
+import { letterAt, type PageItem } from './page-input.ts'
 
 /** An item as the record of its page keeps it. */
 export type AskedItem = PageItem & { readonly number: number }
@@ -76,9 +76,6 @@ function findBelow(text: string): Block | null {
   if (block === null || block.words !== '' || block.lines.length === 0 || block.lines.includes(null)) return null
   return { ...block, words: [...lines.slice(0, first), before].join('\n').trim() }
 }
-
-/** Whether a prompt holds the answers of a page of orchestra's, so that it is no word of the person's own. */
-export const holdsAnswers = (text: string): boolean => findBlock(text) !== null || readNotice(text) !== null
 
 /**
  * Reads a bare block, or the first line of one in a page's comment. What stands behind the last line with a form is the
@@ -161,8 +158,6 @@ export function judgeBlock(
   }
   return { given, faults: [...new Set(faults)] }
 }
-
-const letterAt = (index: number): string => String.fromCharCode(65 + index)
 
 const answersOf = ({ kind, options = [] }: PageItem): readonly string[] =>
   kind === 'choose' ? [...options.map((_, index) => letterAt(index)), 'none'] : ['fits', 'change', 'text']

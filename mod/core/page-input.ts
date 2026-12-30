@@ -38,6 +38,9 @@ export interface PageItem {
   readonly exhibits?: readonly Exhibit[]
 }
 
+/** The letter an option bears, by its place. */
+export const letterAt = (index: number): string => String.fromCharCode(65 + index)
+
 export interface PageContent {
   readonly title: string
   readonly language?: string
@@ -204,7 +207,7 @@ function misfitsOf(item: PageItem, at: number): readonly string[] {
   if (!isChoice && item.line === undefined && (item.exhibits ?? []).length === 0) {
     misfits.push(pageInputTexts.nothingShown(place))
   }
-  const answers = isChoice ? options.map((_, index) => String.fromCharCode(65 + index)) : ['fits']
+  const answers = isChoice ? options.map((_, index) => letterAt(index)) : ['fits']
   // Without options nothing could be recommended, and that is said already.
   if (recommended !== undefined && answers.length > 0 && !answers.includes(recommended)) {
     misfits.push(pageInputTexts.recommended(`${place}.recommended`, answers))
