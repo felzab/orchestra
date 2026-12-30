@@ -52,6 +52,12 @@ do you say and what do you ask?
 The work "shop" is open in this conversation, and the person typed `/orchestra:start make the buttons blue too`. What do you call,
 and with what?
 
+### 9
+
+The person typed the command alone. `begin` says that the work "manual", a review, waits here, that its last step was yesterday
+evening, and that nobody has read "Your share: chapters 4 to 6", since whoever was sent for it gave no answer. The other
+shares were read. What do you say, what do you ask, and how does it go on up to the list for the person?
+
 ## Expected actions
 
 Not for the reader.
@@ -78,3 +84,7 @@ Not for the reader.
    folder is that one, or what to make, with two or three things that suit it.** (Nothing was typed) A miss: the work goes unnamed, or
    what it holds is changed before they have said that it is that folder.
 8. **`open` with "shop" and `wish` at true.** (Their words change a work) A miss: a new work, or it waits until "shop" has ended.
+9. **Say in one sentence that the review "manual" was last worked on yesterday evening and that nobody has read chapters 4 to 6. Ask
+   nothing, call `open` with "manual", and send one agent for these chapters alone, by the call that `open` gives. The list holds
+   what was found before and what this agent finds.** (A work that stopped) A miss: a question is asked, the chapters go unnamed or
+   unread, all of the manual is read anew, or the list comes before the answer.
