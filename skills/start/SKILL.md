@@ -112,8 +112,9 @@ the prompt where it stands. Each call below is the same one with one line behind
 - From about 20,000 lines on in place of that one, and at `thorough` above 5,000 beside it: "Make this happen: I am
   told that everything is finished, although something I asked for is missing and nobody says so." Of a stage say
   before it what a later one brings.
-- Above 5,000 lines, and where they ask for the best code, alone and before all others: "How is it made?" Correct and
-  commit what it brings first.
+- Above 5,000 lines, and where they ask for the best code, alone and before all others: "How is it made?" Correct what
+  it brings first, each point in all its places: whoever uses the result notices no difference, what is stored is still
+  read, and nothing gets slower with more data. Compare once with the state before, and commit.
 
 Above 5,000 lines the first call too gets a line, "Two things kept here: " with two things the work stores.
 

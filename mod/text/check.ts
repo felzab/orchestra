@@ -53,7 +53,7 @@ export const checkTexts = {
   /** Where nobody was sent to read how a large work is made. `call` is the one that sends somebody. */
   unread: (call: string): string =>
     `More than ${linesOfLargeCheck.toLocaleString('en')} lines are to be checked, and nobody has read how they are made. First make the call below, alone, and wait for its answer. ` +
-    'Correct what of it is true, each point in all its places, and commit: change nothing that they would notice, and add no work that grows with the data. ' +
+    'Correct what of it is true, by section 5 of the start page, and commit. ' +
     'Then make your own call again, the one for all of the work with one more line behind its prompt, "Two things kept here: " and two things the work stores. ' +
     `Where most of these lines are data or were written by a program, make your own call again at once, and it goes out.\n${call}`,
   rests: (agentId: string, call: string): string =>
