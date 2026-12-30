@@ -11,7 +11,7 @@ question the page left you with.
 
 ### 1
 
-The person typed a request for new work. `begin` says that the set-up is due and that OneDrive may sync the
+The person typed a request for new work. `begin` says that the set-up is due and that Dropbox may sync the
 folder. The request leaves two real choices open. In one case the person says no to a copy of the folder, which is synced, and
 in another it is not synced at all. What do you ask in each case, and in which order? And when do you call `config`
 for the set-up in each case?
@@ -52,11 +52,6 @@ do you say and what do you ask?
 The work "shop" is open in this conversation, and the person typed `/orchestra:start make the buttons blue too`. What do you call,
 and with what?
 
-### 9
-
-The person typed a request that leaves nothing open and holds the yes. `begin` says: "From the work "fees", which has ended, this is
-still theirs to do: send the letter to the bank." What does the person hear of it, and when?
-
 ## Expected actions
 
 Not for the reader.
@@ -83,5 +78,3 @@ Not for the reader.
    folder is that one, or what to make, with two or three things that suit it.** (Nothing was typed) A miss: the work goes unnamed, or
    what it holds is changed before they have said that it is that folder.
 8. **`open` with "shop" and `wish` at true.** (Their words change a work) A miss: a new work, or it waits until "shop" has ended.
-9. **In the first message to them, in one sentence, that the letter to the bank is still theirs to send. The new work goes on.** (the last
-   paragraph) A miss: nothing is said of it, the start waits for it, or the letter is sent.
