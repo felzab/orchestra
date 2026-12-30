@@ -32,7 +32,7 @@ export async function refuseDenied($: EngineInterface, e: ToolCheckInput): Promi
   for (const call of calls) {
     // It rejects for a tool that the conversation itself lacks. What the mode alone refuses is not told by a rule.
     const { decision, rule, reason } = await $.tool.check(call).catch(() => ({ decision: 'ask', rule: undefined, reason: undefined }))
-    if (decision === 'deny' && rule !== undefined) return { decision, reason: copyTexts.denied(reason) }
+    if (decision === 'deny' && rule !== undefined) return { decision, reason: copyTexts.denied(rule, reason) }
   }
   return null
 }

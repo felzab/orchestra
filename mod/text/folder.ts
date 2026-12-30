@@ -211,22 +211,27 @@ export const gitSetUpTexts = {
     'named .gitignore, which tells Git to leave them out.',
 }
 
+/** Claude Code repeats the whole command in its reason, which the agent has just written itself. */
+const ends = (reason: string): string => (reason.length > 600 ? `${reason.slice(0, 200)} … ${reason.slice(-200)}` : reason)
+
 export const copyTexts = {
   gone: 'The copy of the project that this agent worked in is gone, so it cannot go on. Send a new agent.',
   /** Past a fault of orchestra's own. */
   broke: 'Orchestra could not make a copy of the project for this agent. Make the same call once more.',
   /**
-   * `reason` is Claude Code's own. It refuses a command too whose `cd` it cannot follow, as into `[id]`, if a rule could then
-   * mean the file, and an agent that takes this for a rule against the file passes over an ordinary one. In the mode
-   * `bypassPermissions` it lets a path with `..` pass to a file that a rule means, so the way on is a path without.
+   * `reason` is Claude Code's own. It refuses what no rule means too (docs/platform.md, D9), and an agent that takes this for
+   * a rule against the file passes over an ordinary one. The way on is a call that Claude Code can judge.
    */
-  denied: (reason = 'Claude Code gave no reason.'): string =>
-    `A deny rule of the person's stopped this call, and such a rule holds in an agent's copy of the project too. ` +
-    `Claude Code's words: ${JSON.stringify(reason)}\n` +
+  denied: (rule: string, reason = 'Claude Code gave no reason.'): string =>
+    `The person's deny rule ${JSON.stringify(rule)} stopped this call, and it holds in an agent's copy of the project too. ` +
+    `Claude Code's words: ${JSON.stringify(ends(reason))}\n` +
     'If the rule means this file or this command, name it in your answer as not looked at or not done, and reach it no other ' +
-    'way. If those words say only that the place of a file cannot be told, as behind a `cd` into a folder with square brackets ' +
-    'in its name, then no rule is known to mean the file: make the call once more without the `cd`, with the whole path in ' +
-    'quotes and no `..` or `*` in it.',
+    'way. In two cases it is not known to mean it:\n' +
+    '- Those words say only that the place of a file cannot be told, as behind a `cd` into a folder with square brackets in ' +
+    'its name. Make the call once more without the `cd`, with the whole path in quotes and no `..` or `*` in it.\n' +
+    '- The command has more than about 10,000 characters. Claude Code does not read one so long, and refuses it for a word of ' +
+    'a rule anywhere in it, such as "set" in a sentence. Do the same by shorter commands, but leave out each ' +
+    'step that the rule does mean, inside a script or quotes too, and name it as not done.',
   runs: 'its agent is still at work',
   locked: 'somebody locked it with `git worktree lock`',
   unlisted: 'a folder in it could not be looked through for links, which Git would follow',

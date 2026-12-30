@@ -219,7 +219,7 @@ const events: readonly {
     wanted: ago(0),
   },
   { event: 'tool.check of a shell', seen: async ($) => (await $.tool.check(stash)).decision, wanted: 'deny' },
-  { event: 'tool.check in a copy', seen: async ($) => (await $.tool.check(inCopy)).reason, wanted: copyTexts.denied(barred) },
+  { event: 'tool.check in a copy', seen: async ($) => (await $.tool.check(inCopy)).reason, wanted: copyTexts.denied('Read(//shop/a.txt)', barred) },
   { event: "tool.check of orchestra's own file", seen: async ($) => (await $.tool.check(read)).decision, wanted: 'allow' },
   {
     event: 'tool.call of a dialog',
