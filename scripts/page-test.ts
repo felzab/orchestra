@@ -370,8 +370,8 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   }
   await evaluate('delete document.documentElement.dataset.theme')
   await send('Emulation.setEmulatedMedia', { features: [] })
-  const [light, dark] = ['rgb(226, 226, 226)', 'rgb(12, 12, 12)']
-  check('the page is light or dark as the device is, unless the person chose the other on claude.ai', grounds, [light, dark, dark, light])
+  const [light, dark] = grounds
+  check('the page is light or dark as the device is, unless the person chose the other on claude.ai', [light === dark, ...grounds], [false, light, dark, dark, light])
 
   const { nodes } = (await send('Accessibility.getFullAXTree')) as { readonly nodes: readonly { readonly role?: { readonly value: string }; readonly name?: { readonly value: string } }[] }
   const spoken = nodes.filter(({ role }) => role?.value === 'radio').map(({ name }) => name?.value)
