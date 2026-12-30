@@ -4,7 +4,6 @@ import { asOneLine, onOneLine } from '../core/one-line.ts'
 import type { PersonSettings, SettingName } from '../core/settings.ts'
 import type { JsonValue } from '../core/types.ts'
 import { projectFile } from './gate.ts'
-import { whileItRuns } from './week.ts'
 import { joined, raised } from './words.ts'
 
 export type PersonSetting = keyof PersonSettings
@@ -28,7 +27,7 @@ const said =
 const holds: Readonly<Record<PersonSetting, (value: JsonValue) => string>> = {
   usageStopPercent: (value) => `no new work begins once ${plain(value)} % of your weekly limit is used`,
   continueAfterReset: said({
-    true: 'work held back by the weekly stop goes on by itself once the limit starts anew, if Claude Code still runs in its conversation then',
+    true: 'work held back by the weekly stop goes on by itself once the limit starts anew, if this computer is on and its conversation still open then',
     false: 'work held back by the weekly stop waits for you',
   }),
   thoroughness: said({
@@ -84,8 +83,9 @@ const questions: Readonly<Record<PersonSetting, (own: JsonValue, used: number) =
       "When the weekly limit starts anew. That happens once a week, at a time of your account's own, and work that the " +
       'weekly stop held back can then go on. For example, the stop comes on Monday evening with two tasks left, and your ' +
       'limit starts anew on Thursday morning. Should orchestra then go on with the two tasks by itself, or wait until you ' +
-      `write? It can go on by itself only ${whileItRuns}. One message here then lets it go on. Where the computer sleeps at ` +
-      'that moment, it goes on once it is awake again.',
+      'write? It can go on by itself only if this computer is on and the conversation of that work still open; the desktop ' +
+      'app can pause a quiet one by itself. One message there then lets it go on. Where the computer sleeps at that ' +
+      'moment, it goes on once it is awake again.',
     options: marked(
       [
         {

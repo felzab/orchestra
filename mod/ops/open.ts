@@ -1,5 +1,5 @@
 // Opens a work: a new one, one that ended and gets a later wish or its next stage, a wish on the way, or one that goes on in
-// this conversation. Only the first two set `wishAt`, `from` and the level anew.
+// this conversation. Only the last leaves `wishAt`, `from` and the level as they are.
 import type { EngineInterface } from 'claude-code'
 import type { Said } from '../../types/index.d.ts'
 import { isAtWish, looksAtWish, reportsOf, unreadShares, wholeLooks } from '../core/check.ts'

@@ -31,9 +31,9 @@ export const onToLimit = forThisWork('"run to the limit"', { usageStopPercent: 1
  * On what a going on by itself hangs, in the middle of a sentence: what waits for a reset lives in this run of Claude Code
  * alone, which the desktop app can end (docs/platform.md, D74).
  */
-export const whileItRuns = 'if this computer is on and Claude Code still runs in this conversation; the desktop app can end it in a quiet one'
+export const whileItRuns = 'if this computer is on and this conversation still open; the desktop app can pause a quiet one by itself'
 /** Behind the same on their phone, where what they can do has to come first. */
-export const ifNot = 'If it does not, write a message: the computer was off, or the desktop app has ended Claude Code in the quiet conversation.'
+export const ifNot = 'If it does not, write a message: the computer was off, or the desktop app has paused the conversation.'
 
 /** What happens at the reset, in the words the person reads. */
 function whatFollows({ resetsAt, continueAfterReset }: Stand): string {
