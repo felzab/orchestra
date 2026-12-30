@@ -17,8 +17,6 @@ export interface WeekStand extends Pick<WeekFacts, 'share' | 'stop' | 'continueA
   /** `null` where Claude Code gives none. */
   readonly resetsAt: string | null
   readonly isHeld: boolean
-  /** Milliseconds to the reset, or `null` where it lies further ahead than the program waits for it. */
-  readonly untilReset: number | null
 }
 
 /**

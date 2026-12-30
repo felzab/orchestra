@@ -142,7 +142,7 @@ async function wordHeld($: EngineInterface, work: Work): Promise<string | null> 
     await liftHold($)
     return null
   }
-  return awayTexts.goesOnHeld(stand.resetsAt, stand.continueAfterReset && stand.untilReset !== null)
+  return awayTexts.goesOnHeld(stand.resetsAt, stand.continueAfterReset && stand.resetsAt !== null)
 }
 
 async function findWay($: EngineInterface): Promise<'app' | 'terminal' | 'either'> {

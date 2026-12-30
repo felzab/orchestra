@@ -51,7 +51,7 @@ test('an agent is held from the stop on, and a check of the finished work goes o
 
 test('the first refusal hands on the message for the person, a second one does not, and another stop or week does again', async () => {
   const { $, week, record, files } = sit()
-  const stand = { share: 81, stop: 80, resetsAt: inHours(48), continueAfterReset: false, untilReset: null }
+  const stand = { share: 81, stop: 80, resetsAt: inHours(48), continueAfterReset: false }
   const first = await whyHeld($, record(), 'agent')
   expect(first).toBe(weekTexts.held('shop', stand))
   for (const part of ['what is left of "shop" waits', '"run to the limit"', onToLimit, 'send its check first', momentOf(inHours(48), ' at ')]) {
@@ -64,13 +64,6 @@ test('the first refusal hands on the message for the person, a second one does n
   // Raised above the share, the stop holds nothing, though it was reached before.
   files.set(`${data}/my-settings.json`, '{"usageStopPercent": 90}')
   expect(await whyHeld($, record(), 'agent')).toBe(null)
-})
-
-test('whoever was told that a reset is too far ahead to go on by itself is told once it is near enough', async () => {
-  const { $, record } = sit({ settings: { continueAfterReset: true }, resetsAt: inHours(25) })
-  expect(await whyHeld($, record(), 'agent')).toContain('so I do not go on by myself')
-  await $.clock.sleep(2 * 3_600_000)
-  expect(await whyHeld($, record(), 'agent')).toContain('I go on by myself once the week has begun anew')
 })
 
 test('at the limit itself nobody is offered to run to it, and no check is sent first', async () => {

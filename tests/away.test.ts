@@ -191,7 +191,7 @@ test('while they are away no dialog opens, and what Claude asks is put to them a
 })
 
 test('whoever is back while nothing goes on without a message of theirs reads that', async () => {
-  const stand = { share: 81, stop: 80, resetsAt: inHours(5), continueAfterReset: false, untilReset: 5 * 3_600_000 }
+  const stand = { share: 81, stop: 80, resetsAt: inHours(5), continueAfterReset: false }
   const cases: readonly (readonly [string, Given, string | null])[] = [
     ['nothing runs', {}, awayTexts.nothingRuns],
     ['the week holds it', { week: 81 }, weekTexts.phone('shop', stand)],
@@ -317,7 +317,7 @@ test('where Claude Code drops the prompt that goes on for them, their phone says
 
 test('their phone says why nothing goes on', async () => {
   const over = { awaySince: since, told: ['alone'] }
-  const stand = { share: 81, stop: 80, resetsAt: inHours(5), continueAfterReset: false, untilReset: 5 * 3_600_000 }
+  const stand = { share: 81, stop: 80, resetsAt: inHours(5), continueAfterReset: false }
   const cases: readonly (readonly [string, Given, Partial<TurnCompleteInput>, string | null])[] = [
     ['the week', { week: 81, work: { awaySince: since } }, {}, weekTexts.phone('shop', stand)],
     ['the limit itself', { week: 100, work: over }, { reason: 'error' }, weekTexts.phone('shop', { ...stand, share: 100 })],

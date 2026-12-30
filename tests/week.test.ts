@@ -1,5 +1,5 @@
 // What Claude is told as the week moves, and what goes on after the reset.
-import type { SessionMeasureInput, TurnCompleteInput } from 'claude-code'
+import type { EngineInterface, SessionMeasureInput, TurnCompleteInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { noteTurn, noteWeek, waitForReset } from '../mod/events/week.ts'
@@ -53,11 +53,11 @@ test('nothing is said below the stop, of a work that is stopped or over, and on 
 
 test('what follows the reset is told by how far it lies and by what the person set', () => {
   const at = new Date(now + hour).toISOString()
-  const stand = { share: 81, stop: 80, resetsAt: at, continueAfterReset: false, untilReset: hour }
+  const stand = { share: 81, stop: 80, resetsAt: at, continueAfterReset: false }
   const texts = [
     [stand, 'say now that I should go on by myself then', '"set" as {"continueAfterReset":true}'],
     [{ ...stand, continueAfterReset: true }, 'I go on by myself once the week has begun anew', '"set" as {"continueAfterReset":false}'],
-    [{ ...stand, continueAfterReset: true, untilReset: null }, 'That is more than a day away, so I do not go on by myself', 'write me a message here'],
+    [{ ...stand, continueAfterReset: true, resetsAt: null }, 'Once the week has begun anew, write me a message here and I go on.'],
   ] as const
   for (const [one, ...parts] of texts) for (const part of parts) expect(weekTexts.stopBuilding('shop', one)).toContain(part)
 })
@@ -109,7 +109,6 @@ test('after the reset the work goes on by itself where the person lets it, and e
     ['for this work alone', sit(81, { work: { settings: { continueAfterReset: true } } }), nothing, true],
     ['not by their setting', sit(81), nothing, false],
     ['below the stop', sit(79, goesOn), nothing, false],
-    ['more than a day ahead', sit(81, { ...goesOn, hours: 25 }), nothing, false],
     ['changed since', sit(81, goesOn), ({ files }) => files.set(`${data}/my-settings.json`, '{"usageStopPercent": 80}'), false],
     ['stopped since', sit(81, goesOn), ({ files, record }) => files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), stoppedAt: at })), false],
     ['ended since', sit(81, goesOn), ({ files, record }) => files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), endedAt: at })), false],
@@ -124,8 +123,59 @@ test('after the reset the work goes on by itself where the person lets it, and e
     await $.clock.sleep(5 * hour)
     await settle($)
     expect([what, submitted]).toEqual([what, []])
-    await $.clock.sleep(60_000 + 20 * hour)
+    await $.clock.sleep(5 * 60_000 + 20 * hour)
     await settle($)
     expect([what, submitted]).toEqual([what, isGoingOn ? [`${opening} ${weekTexts.begun}`] : []])
   }
+})
+
+test('days before the reset the work goes on by the clock of the computer, whatever that does meanwhile', async () => {
+  const minute = 60_000
+  const days = 6 * 24 * hour
+  const wait = async (clock: (engine: ReturnType<typeof sit>) => Promise<void>, change: Partial<Pick<EngineInterface, 'session'>> = {}) => {
+    const engine = sit(81, { settings: { continueAfterReset: true }, hours: days / hour })
+    await waitForReset(engine.$, ended)
+    Object.assign(engine.$, change)
+    await clock(engine)
+    await settle(engine.$)
+    return engine.submitted.length
+  }
+  // Asleep over the reset, it goes on within a minute of being awake, and once alone.
+  const asleep = async ({ $, jump }: ReturnType<typeof sit>) => {
+    jump(days + hour)
+    await $.clock.sleep(minute)
+    await settle($)
+    await $.clock.sleep(minute)
+  }
+  expect(await wait(asleep)).toBe(1)
+  // Set back a little just before, it waits for the same moment once more.
+  const setBack = async ({ $, jump }: ReturnType<typeof sit>) => {
+    await $.clock.sleep(days + 4 * minute)
+    jump(-10 * minute)
+    await $.clock.sleep(5 * minute)
+  }
+  expect(await wait(setBack)).toBe(0)
+  expect(await wait(async (engine) => (await setBack(engine), engine.$.clock.sleep(6 * minute)))).toBe(1)
+  // They let it run to the limit, so that it went on before the reset.
+  const raised = async (engine: ReturnType<typeof sit>) => {
+    engine.files.set(`${data}/my-settings.json`, '{"usageStopPercent": 100, "continueAfterReset": true}')
+    await waitForReset(engine.$, ended)
+    await asleep(engine)
+  }
+  expect(await wait(raised)).toBe(0)
+  // Another conversation runs in this window by then.
+  const { $ } = sit(81)
+  expect(await wait(asleep, { session: { ...$.session, id: () => Promise.resolve('another') } })).toBe(0)
+})
+
+test('where the clock is ahead and the week still holds, it is tried again a while later and not at once', async () => {
+  const { $, submitted, jump } = sit(81, { settings: { continueAfterReset: true } })
+  jump(6 * hour)
+  await waitForReset($, ended)
+  await $.clock.sleep(4 * 60_000)
+  await settle($)
+  expect(submitted.length).toBe(0)
+  await $.clock.sleep(60_000)
+  await settle($)
+  expect(submitted.length).toBe(1)
 })

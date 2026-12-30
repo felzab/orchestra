@@ -66,6 +66,8 @@ export interface Engine {
   readonly asked: string[]
   /** What was done to the files, each as `write <path>`, `rename <from> <to>` or `remove <path>`. */
   readonly steps: string[]
+  /** Moves what the clock shows by so many milliseconds, and no timer with it, as while a computer sleeps or its clock is set. */
+  readonly jump: (milliseconds: number) => void
   /** The lines that were logged, each with where it went. */
   readonly logged: { readonly text: string; readonly to: string }[]
   /** The lines that were added to a conversation for the model, each with the agent whose it is. */
@@ -86,7 +88,7 @@ export function makeEngine(given: Given = {}): Engine {
   const appended: { text: string; agentId?: string }[] = []
   const submitted: string[] = []
   const answers = [...(given.answers ?? [])]
-  const timers = new Set<{ at: number; run: () => void }>()
+  const timers = new Set<{ at: number; run: () => void; every?: number }>()
   let time = given.now ?? now
 
   // The words of the system, and then the code where Claude Code's own text has it, at the end.
@@ -202,13 +204,19 @@ export function makeEngine(given: Given = {}): Engine {
         answer(() => {
           time += milliseconds
           for (const timer of [...timers].filter(({ at }) => at <= time)) {
-            timers.delete(timer)
+            if (timer.every === undefined) timers.delete(timer)
+            else timer.at = time + timer.every
             timer.run()
           }
         }),
       // It runs once a `sleep` has moved the clock so far.
       after: (milliseconds: number, run: () => void) => {
         const timer = { at: time + milliseconds, run }
+        timers.add(timer)
+        return { cancel: () => timers.delete(timer) }
+      },
+      every: (milliseconds: number, run: () => void) => {
+        const timer = { at: time + milliseconds, run, every: milliseconds }
         timers.add(timer)
         return { cancel: () => timers.delete(timer) }
       },
@@ -286,6 +294,10 @@ export function makeEngine(given: Given = {}): Engine {
     state,
     asked,
     steps,
+    jump: (milliseconds) => {
+      time += milliseconds
+      for (const timer of timers) timer.at += milliseconds
+    },
     logged,
     appended,
     submitted,
