@@ -31,8 +31,8 @@ export async function refuseDenied($: EngineInterface, e: ToolCheckInput): Promi
   if (e.tool === 'Edit' || e.tool === 'Write') calls.push({ tool: 'Read', input: { file_path: input.file_path } })
   for (const call of calls) {
     // It rejects for a tool that the conversation itself lacks. What the mode alone refuses is not told by a rule.
-    const { decision, rule } = await $.tool.check(call).catch(() => ({ decision: 'ask', rule: undefined }))
-    if (decision === 'deny' && rule !== undefined) return { decision, reason: copyTexts.denied }
+    const { decision, rule, reason } = await $.tool.check(call).catch(() => ({ decision: 'ask', rule: undefined, reason: undefined }))
+    if (decision === 'deny' && rule !== undefined) return { decision, reason: copyTexts.denied(reason) }
   }
   return null
 }

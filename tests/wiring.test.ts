@@ -115,6 +115,8 @@ type Caller = ReturnType<typeof makeCaller>
 type Call = Parameters<Engine['tool']['call']>[0]
 const ago = (minutes: number): string => new Date(now - minutes * 60_000).toISOString()
 const read = { tool: 'Read', input: { file_path: `${data}/works/shop/answers.jsonl` } } as const
+/** Claude Code's own words for a refusal. */
+const barred = 'File is denied by your permission settings.'
 const inCopy = { ...read, input: { file_path: '/shop/.claude/worktrees/agent-a1/a.txt' }, agentId: 'a1' }
 const stash = { tool: 'Bash', input: { command: 'git stash' }, tool_use_id: 'u1' } as const
 const week = { kind: 'seven_day', percentUsed: 99 } as const
@@ -217,7 +219,7 @@ const events: readonly {
     wanted: ago(0),
   },
   { event: 'tool.check of a shell', seen: async ($) => (await $.tool.check(stash)).decision, wanted: 'deny' },
-  { event: 'tool.check in a copy', seen: async ($) => (await $.tool.check(inCopy)).reason, wanted: copyTexts.denied },
+  { event: 'tool.check in a copy', seen: async ($) => (await $.tool.check(inCopy)).reason, wanted: copyTexts.denied(barred) },
   { event: "tool.check of orchestra's own file", seen: async ($) => (await $.tool.check(read)).decision, wanted: 'allow' },
   {
     event: 'tool.call of a dialog',
@@ -249,7 +251,7 @@ for (const { event, work = {}, seen, wanted } of events) {
     // Claude Code's own verdict: the rule bars the file in the project, any other is asked about, and all else runs.
     on('tool.check', (_$, { input }) => {
       const { file_path: path } = input as { readonly file_path?: string }
-      if (path?.endsWith('/shop/a.txt') === true) return { decision: 'deny', rule: 'Read(//shop/a.txt)' }
+      if (path?.endsWith('/shop/a.txt') === true) return { decision: 'deny', rule: 'Read(//shop/a.txt)', reason: barred }
       return { decision: path === undefined ? 'allow' : 'ask' }
     })
     on('tool.call', (_$, e) => ({ result: e.tool === 'Bash' ? moved : 'done' }))

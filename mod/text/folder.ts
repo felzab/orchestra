@@ -215,8 +215,16 @@ export const copyTexts = {
   gone: 'The copy of the project that this agent worked in is gone, so it cannot go on. Send a new agent.',
   /** Past a fault of orchestra's own. */
   broke: 'Orchestra could not make a copy of the project for this agent. Make the same call once more.',
-  denied:
-    "A deny rule of the person's names this file in the project, and it holds for your copy too. Name it in your answer as not looked at, and reach it no other way.",
+  /**
+   * `reason` is Claude Code's own. It refuses a command too whose `cd` it cannot follow, as into `[id]`, if a rule could then
+   * mean the file, and an agent that takes this for a rule against the file passes over an ordinary one.
+   */
+  denied: (reason = 'Claude Code gave no reason.'): string =>
+    `A deny rule of the person's stopped this call, and such a rule holds in an agent's copy of the project too. ` +
+    `Claude Code's words: ${JSON.stringify(reason)}\n` +
+    'If the rule means this file, name the file in your answer as not looked at, and reach it no other way. If those words say ' +
+    'only that the place of the file cannot be told, as behind a `cd` into a folder with square brackets in its name, then no ' +
+    'rule is known to mean it: make the call once more without the `cd`, with the whole path of the file in quotes.',
   runs: 'its agent is still at work',
   locked: 'somebody locked it with `git worktree lock`',
   unlisted: 'a folder in it could not be looked through for links, which Git would follow',

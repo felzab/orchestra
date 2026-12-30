@@ -225,6 +225,10 @@ An agent works on a copy of the person's files. 18 forms of a deny rule were tri
 - **So orchestra asks about the original.** `$.tool.check` with its path agreed with the real call in 246 of 246 cases
   on each side. With the copy's path it is wrong, since it judges from the session's folder. One exception: `Edit` and
   `Write` refuse a file that a `Read` rule denies, and the check of a `Write` does not tell (2.1.354 on Windows).
+- **A deny can also mean that Claude Code cannot tell the file.** With `Read(//**/secrets/**)` in force it refuses
+  `cd "app/[id]"; cat page.tsx`, since it cannot follow a `cd` into a folder with square brackets in its name. The check
+  names the rule all the same, and only its `reason` tells the two apart. By its whole path in quotes the file is read
+  (2.1.358 on Windows).
 - **`$.state.get({ plugin: 'engine', key: 'rules' })`** gives every rule in force.
 - **`$.tool.check` is rejected** for a tool the session lacks, as under `--tools` (2.1.358 on Windows).
 
