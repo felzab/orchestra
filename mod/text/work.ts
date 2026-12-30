@@ -22,12 +22,12 @@ export const workTexts = {
     `Several works wait in this folder, and none was taken: ${quoted(names)}. Ask which one, and call begin with it in work.`,
   notWaiting: (name: string, names: readonly string[]): string =>
     `No work "${name}" waits in this folder. ${names.length === 0 ? 'None does.' : `These do: ${quoted(names)}.`}`,
-  /** `isCutOff` is whether somebody was sent to check it and never answered. */
+  /** `isCutOff` is whether somebody was sent to check it who has given no answer that counts. */
   waits: (work: Work, answers: string, isCutOff: boolean): string =>
     `The work "${work.name}" waits here. The last step in it was ${moment(work.workedAt)}. ` +
     `What they asked for, answered and agreed to stands in ${answers}: read it first. ` +
     (work.stoppedAt === null ? '' : 'They stopped it, and open lifts that stop. ') +
-    (isCutOff ? 'Its check was cut off before it answered, so another goes out once all is built. ' : '') +
+    (isCutOff ? 'Its check has no answer that counts: it was cut off, or still runs in another conversation. Open and end say what is still to be checked. ' : '') +
     `To go on with it, call open with "${work.name}" in work.`,
   /** Behind what `unreadShares` in mod/text/check.ts says. */
   givesCall: 'Open gives the call for it.',
@@ -100,14 +100,14 @@ export const workTexts = {
     'What they wrote before that and still want stands there only by `agreed`: where you left it out, call open once more with it.',
   /** For a work that somebody has checked by now, whose further check `end` asks for. */
   wasChecked: (reports: readonly string[]): string =>
-    `It was checked before, and what was found stands in ${reports.join(', ')}: correct what of it is true and still stands. What is still to be checked end says.`,
+    `It was checked before, and what was found stands in ${reports.join(', ')}: correct what of it is true, still stands and was not left on purpose. What is still to be checked end says.`,
   /** For a work that nobody has checked yet since the last wish. */
   wasFound: (reports: readonly string[]): string =>
     `An agent has already looked at one side of what is built, and what it found stands in ${reports.join(', ')}: correct first what of it is true and still stands, and commit.`,
   /** For a review. */
   wasReviewed: (reports: readonly string[]): string =>
     `What was found so far stands in ${reports.join(', ')}: read it before you give the answer.`,
-  needsBuild: 'It changes nothing, as a review or an answer. Where they want it built after all, call open again with "build" in kind.',
+  needsBuild: 'It changes nothing, as a review or an answer. Where they want it built after all, first call begin with `new` at true, which says whether another conversation builds here, and then open again with "build" in kind.',
   /** What the person is shown as a new work begins. `isAsked` is whether Claude Code asks them about each command. */
   begins: (isAsked: boolean): string =>
     `Before you leave, press "${awayTexts.button.leave}" above the message box or type /orchestra:away.` +

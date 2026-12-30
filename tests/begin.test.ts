@@ -46,7 +46,7 @@ test('whoever takes up a work whose page waits for the person is told so, to ask
 test('a check that was cut off is said, and one that still runs is not', async () => {
   const looks = [lookRecord({ answeredAt: null, status: null })]
   const { say, agents } = folder([{ checks: [checkRecord({ looks })] }])
-  expect(await say()).toContain('was cut off before it answered')
+  expect(await say()).toContain('was cut off')
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'running' })
   expect(await say()).not.toContain('was cut off')
   // Somebody went out in its place and has answered.
@@ -61,6 +61,9 @@ test('it asks where another conversation worked in the last five minutes, and sa
   const near = folder([{ ...other, workedAt: ago(4) }])
   expect(await near.say()).toContain(workTexts.atWork(workRecord(other), false))
   expect(await near.say({ new: true })).toContain(workTexts.atWork(workRecord(other), true))
+  // Also where an answer that is open here is to be built after all.
+  const asking = folder([{ name: 'till', kind: 'question' }, { ...other, workedAt: ago(4) }])
+  expect(await asking.say({ new: true })).toContain(workTexts.atWork(workRecord(other), true))
   // One that changes nothing goes on beside a new work, and stops only where it is taken up here itself.
   const review = folder([{ ...other, kind: 'question', workedAt: ago(4) }])
   expect(await review.say({ new: true })).not.toContain(workTexts.atWork(workRecord(other), true))

@@ -161,7 +161,7 @@ async function sayChecked($: EngineInterface, work: Work, { since }: Unchecked):
   const count = answered.filter(({ errand }) => errand === 'all').length
   const reports = reportsOf(await workFolder($, work.name), answered, (look) => isAtWish(work, look))
   const said = [count === 0 ? endTexts.notChecked : endTexts.checked(count, answered.length - count)]
-  if (reports.length > 0) said.push(endTexts.reports(reports))
+  if (reports.length > 0) said.push(endTexts.reports(reports, work.kind === 'build'))
   if (since === null) return said
   if (since.files > 0) said.push(endTexts.since(since.hasUncounted ? null : since.lines, since.files, count > 0))
   else if (count > 0) said.push(endTexts.nothingSince)

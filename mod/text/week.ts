@@ -99,7 +99,7 @@ export const weekTexts = {
   },
 
   /** The prompt after the reset, where the work goes on by itself. */
-  begun: "The week has begun anew, and by the person's setting the work goes on by itself. It has not ended: go on with it now to its end. Where all that is left waits for the person, end the turn.",
+  begun: "The week has begun anew, and by the person's setting the work goes on by itself. It has not ended: go on with it now to its end, unless the person has said otherwise since. Where all that is left waits for them, end the turn.",
 }
 
 /** What the person reads of paid use above the weekly limit, which Claude Code calls usage credits, or extra usage. */
