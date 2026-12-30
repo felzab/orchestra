@@ -11,16 +11,22 @@ function planMarks(data) {
   plan[pictured.number].note = `Größer ${'w'.repeat(120)}`
   const written = data.items.find((item) => draftOf(item) !== undefined)
   plan[written.number] = { pick: 'change', text: changeWord(draftOf(written)) }
-  // Without a draft, or with two, there is no field for another wording.
+  // Without a draft, with a long one or with two, there is no field for another wording.
   const told = data.items.filter((item) => !item.options && !item.exhibits?.some(hasFile) && draftOf(item) === undefined)
   for (const { number } of told) plan[number] = { pick: 'change' }
   return plan
 }
 
-/** The one drafted text of an item to approve, which the person can edit. */
-function draftOf({ options, exhibits = [] }) {
+/** The one drafted text of an item to approve. */
+function textOf({ options, exhibits = [] }) {
   const drafts = options ? [] : exhibits.filter((exhibit) => !hasFile(exhibit))
-  return drafts.length === 1 ? drafts[0].text : undefined
+  return drafts.length === 1 ? drafts[0] : undefined
+}
+
+/** Its words where the person can edit them, which they can as long as it is short. */
+function draftOf(item) {
+  const { text } = textOf(item) ?? {}
+  return text?.length <= 400 && inLines(text).length <= 3 ? text : undefined
 }
 
 const changeWord = (text) => text.replace(/\w+/, 'Changed'.repeat(17))
@@ -87,6 +93,8 @@ async function marks(check, data) {
     every('button, input, textarea, a', card).filter((control) => {
       if (!control.checkVisibility()) return false
       const whole = control.closest('.answer') ?? control
+      // Nothing is drawn here, so a long picture is not cut yet, and no window holds the button over it.
+      if (boxOf(whole).height > innerHeight) return false
       document.activeElement.blur()
       scrollBy(0, boxOf(whole).top)
       control.focus()
@@ -128,7 +136,7 @@ function lookAtPictures(check, data) {
   const misses = every('.zoom').filter((zoom) => {
     if (!zoom.checkVisibility()) return false
     zoom.scrollIntoView({ block: 'center', inline: 'center' })
-    const { left, top, width, height } = boxOf(zoom.previousElementSibling)
+    const { left, top, width, height } = boxOf(zoom.parentElement)
     return !zoom.contains(document.elementFromPoint(left + width / 2, top + height / 2))
   })
   check('a tap on any picture meets the button that opens it', misses.length, 0)

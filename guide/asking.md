@@ -4,7 +4,7 @@ A question takes the smallest form that shows what is judged:
 
 - **The ask tool,** where words tell the options apart: up to eight questions go into two dialogs.
 - **The ask tool with a quick sketch,** for an arrangement, such as "Filters above the table or beside it?".
-- **A page of `show`,** for the real look, texts they may edit, or more than eight questions: a `heading` for each
+- **A page of `show`,** for the real look, texts to judge, or more than eight questions: a `heading` for each
   subject, first what others rest on. Of extras each is a `choose` item, yes or no. An item whose options hang on an
   answer waits for the next page.
 
@@ -29,6 +29,8 @@ words too, since a phone shows no drawing, and "rough layout, not the look".
   An easy item has `line` alone. An option's `line` says what it gives and costs.
 - Today's look is an option too, with its picture. Drafts of a look differ in kind, not shade.
 - A text in a language the person partly reads gets its `meaning` in theirs, line for line, and its `language`.
+- A picture is cut to what is judged, with as much around it as shows where it stands: of a long one the page shows the
+  beginning alone, and what is new must not stand below it. A phone and a computer are two views, each named in `view`.
 - Before it goes out, open each picture on it, and read its texts once against the project as it is.
 - While a page waits, build no other unasked.
 - After its answers, first answer each note that asks, then list what was decided, and in one line what was left as

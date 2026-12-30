@@ -19,6 +19,9 @@ export const fixedWords = {
   askChange: 'What should change?',
   askOther: 'What instead?',
   fullSize: 'Full size',
+  /** Of a long text, whose beginning stands there. */
+  showAll: 'Show all',
+  showLess: 'Show less',
   close: 'Close',
   previous: 'Previous',
   next: 'Next',
@@ -47,7 +50,7 @@ export const fixedWords = {
 export const pageInputTexts = {
   notFor: (field: string, kind: string): string => `"${field}" is no field of an item of the kind ${kind}`,
   notForExhibit: (field: string): string =>
-    `"${field}" does not fit there: "caption" and "scale" belong to a picture, which has a "file", and "where", "meaning" and "language" to a text without one`,
+    `"${field}" does not fit there: "caption" and "scale" belong to a picture, which has a "file", "view" to a picture to approve, and "where", "meaning" and "language" to a text without one`,
   meaning: (field: string, lines: number, wanted: number): string =>
     `"${field}" needs as many lines as its "text", ${String(wanted)} and not ${String(lines)}`,
   language: (place: string): string =>

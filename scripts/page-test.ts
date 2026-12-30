@@ -194,6 +194,16 @@ function planItems(engine: Engine): readonly PageItem[] {
     { kind: 'approve', question: 'May the sign be shorter?', exhibits: [{ text: 'Please close the gate behind you.', where: 'Today' }, { text: 'Close the gate.', where: 'New' }] },
     {
       kind: 'approve',
+      question: 'Is the page of the rooms right?',
+      exhibits: [
+        { ...picture('The rooms before', 'Before', 4000), view: 'Phone' },
+        { ...picture('The rooms now', 'Now'), view: 'Phone' },
+        { ...picture('The rooms, wide', null), view: 'Computer' },
+        { text: Array.from({ length: 40 }, (_, at) => `Room ${String(at + 1)} looks to the garden.`).join('\n'), where: 'The list' },
+      ],
+    },
+    {
+      kind: 'approve',
       question: 'And this answer to late guests?',
       exhibits: [{ text: 'In winter\r\nWir haben zu.\r\nBis zum Frühling!\r\n\r\nIn summer\r\nBitte ruft an.', meaning: '\nWe are closed.\nSee you in spring!\n\n\nPlease call.', language: 'de', where: 'The answer' }],
     },
@@ -408,6 +418,30 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await touch("document.querySelector('.choose')")
   await touch("document.querySelector('.shut')")
   check('closed, nothing of it is left', await evaluate("document.querySelector('dialog:modal')"), null)
+
+  // A long picture and a long text show their beginning, with the button for the rest at the end of what is to be seen.
+  const rooms = `${cards}[${cards}.length - 2]`
+  const isCut = (block: string, whole: string, opener: string) => evaluate(`(() => {
+    const [box, all, button] = [${block}, ...${JSON.stringify([whole, opener])}.map((part) => ${block}.querySelector(part))].map((element) => element.getBoundingClientRect())
+    return [box.height < all.height, button.width > 60, button.width === 0 || button.bottom <= box.bottom]
+  })()`)
+  const picture = (at: number) => isCut(`${rooms}.querySelectorAll('.picture')[${String(at)}]`, 'img', '.corner')
+  check('of a long picture the beginning shows, with words on its button, and a short one stands whole', [await picture(0), await picture(1)], [[true, true, true], [false, false, true]])
+  await evaluate(`${rooms}.querySelector('.picture').scrollIntoView()`)
+  await touch(`${rooms}.querySelector('.corner')`)
+  check('the button opens the whole picture', await evaluate("document.querySelector('.slide:not([inert]) img').getBoundingClientRect().height"), 2000)
+  await touch("document.querySelector('.shut')")
+  const text = `${rooms}.querySelector('.text')`
+  const texts = [await isCut(text, '.box', '.more')]
+  while (texts.length < 3) {
+    await evaluate(`${text}.querySelector('.more').scrollIntoView({ block: 'center' })`)
+    await wait(100)
+    await touch(`${text}.querySelector('.more')`)
+    texts.push(await isCut(text, '.box', '.more'))
+  }
+  check('of a long text too, and its button shows all of it and less again', texts, [[true, true, true], [false, true, true], [true, true, true]])
+  check('and then the beginning of the text is in view', await evaluate(`${text}.getBoundingClientRect().top >= 48`), true)
+  check('no short text has such a button', await evaluate(`[...document.querySelectorAll('.more')].filter((more) => more.checkVisibility()).length`), 1)
 
   const last = `${cards}[${cards}.length - 1]`
   const first = `${last}.querySelector('.answer')`

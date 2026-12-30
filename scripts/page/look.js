@@ -32,7 +32,10 @@ function look(check, data) {
   data.items.forEach((item, at) => lookAtItem(check, data, item, cards[at]))
   check('no two items share a set of answers', new Set(every('input').map((input) => input.name)).size, data.items.length)
   check('nothing is chosen, and each question is open', cards.map((card) => [every(':checked', card).length, stateOf(card)]), data.items.map(() => [0, 'open']))
-  for (const [at, item] of data.items.entries()) if (item.options?.some((option) => picturesOf(option).length > 0)) lookAtOptions(check, item, cards[at])
+  for (const [at, item] of data.items.entries()) {
+    if (item.options?.some((option) => picturesOf(option).length > 0)) lookAtOptions(check, item, cards[at])
+    else if (viewsOf(item, item.options).length > 1) lookAtViews(check, data, item, cards[at])
+  }
   if (innerWidth === 1440) lookAtSide(check, data)
   readWords(check, data)
 }
@@ -79,12 +82,13 @@ function lookAtItem(check, { words, language }, item, card) {
   const ids = card.querySelector(`input[value="${item.recommended}"]`)?.getAttribute('aria-describedby').split(' ')
   check(`${about}and the recommended answer is described by it`, ids?.some((id) => read(document.getElementById(id)).endsWith(tidy(item.reason))), item.recommended ? true : undefined)
 
-  const views = options ? viewsOf(options) : [{ view: picturesOf(item).map((exhibit) => ({ exhibit })) }]
+  const views = viewsOf(item, options)
   const pictures = views.flatMap(({ name, view }) => view.map(({ option, exhibit }) => ({ exhibit, told: [option?.value, option?.name, exhibit.caption !== name && exhibit.caption] })))
   check(`${about}each picture bears its option and a caption of its own`, every('.exhibit', card).map((figure) => tell([figure])), pictures.map(({ told }) => pack(told)))
   check(`${about}with its words for those who do not see it`, every('img', card).map((img) => img.alt), pictures.map(({ exhibit }) => exhibit.text))
   check(`${about}each text to judge is shown whole`, tell(every('.shown > .text', card)), pack(textsOf(item)))
   lookAtOrder(check, about, card)
+  check(`${about}a short draft can be written anew, in its language, and no other`, wordingOf(card)?.lang ?? null, draftOf(item) === undefined ? null : (textOf(item).language ?? language))
   const drafts = [...(options ?? []), item].flatMap(({ exhibits = [] }) => exhibits.filter((exhibit) => !hasFile(exhibit)))
   const named = [every('.answer .name', card), every('.text', card).map((text) => text.querySelector('.box p'))]
   const tags = [answers, drafts].map((list) => list.map((one) => one.language ?? language))
@@ -99,8 +103,12 @@ function lookAtItem(check, { words, language }, item, card) {
   check(`${about}an address on a line of its own is a link, and no other`, every('.about a', card).map((a) => [a.href, a.target]), links.map((text) => [text, '_blank']))
 }
 
-/** The pictures of the options by their place in each, which is one view of all of them, named by its first caption. */
-function viewsOf(options) {
+/** The pictures by their views: those to approve by the view that each names, those of options by their place in each, named by the first caption. */
+function viewsOf(item, options) {
+  if (!options) {
+    const names = [...new Set(picturesOf(item).map(({ view }) => view))]
+    return names.map((name) => ({ name, view: picturesOf(item).filter(({ view }) => view === name).map((exhibit) => ({ exhibit })) }))
+  }
   const count = Math.max(...options.map((option) => picturesOf(option).length))
   return Array.from({ length: count }, (_, at) => {
     const view = options.flatMap((option) => (picturesOf(option)[at] ? [{ option, exhibit: picturesOf(option)[at] }] : []))
@@ -147,14 +155,14 @@ function lookAtLines(check, about, item, card, language) {
   const lines = rows.map((row) => (row.matches('.group') ? [row] : [...row.children]))
   check(`${about}each line stands with what it means`, lines.map((line) => line.map(read)), wanted)
   const isMarked = lines.flat().every((line) => spokenIn(line) === (line.matches('.meaning') ? language : text.language))
-  check(`${about}and each in its language`, [isMarked, wordingOf(card).lang], [true, text.language])
+  check(`${about}and each in its language`, isMarked, true)
   check(`${about}and below the one before`, areBelow(lines.flat().map(boxOf)), true)
 }
 
 /** One view of the options' pictures at a time: a row to swipe on a phone, and on a wide screen up to four in a row, or two that are wide. */
 function lookAtOptions(check, item, card) {
   const options = item.options.map((option, at) => ({ ...option, value: String.fromCharCode(65 + at) }))
-  const views = viewsOf(options)
+  const views = viewsOf(item, options)
   const buttons = every('.views button', card)
   check('buttons name the views where there is more than one', buttons.map((button) => button.textContent), views.length > 1 ? views.map(({ name }, at) => name ?? String(at + 1)) : [])
   const rows = every('.pictures', card)
@@ -179,6 +187,23 @@ function lookAtOptions(check, item, card) {
   }
   const { left, right } = boxOf(rows[0])
   check('the next picture shows its edge beside the first', [first.left >= left, first.right < second.left, second.left < right - 20, second.right > right], [true, true, true, true])
+}
+
+/** The pictures to approve show one view at a time. What of them and of a long text is cut is seen by touch, where the browser draws. */
+function lookAtViews(check, data, item, card) {
+  const views = viewsOf(item)
+  const buttons = every('.views button', card)
+  check('buttons name the views of what is to be approved', buttons.map(({ textContent }) => textContent), views.map(({ name }) => name))
+  const see = () => every('img', card).filter((img) => img.checkVisibility()).map((img) => img.alt)
+  const seen = [see(), ...[1, 0].map((at) => (buttons[at].click(), see()))]
+  check('and each shows its own pictures', seen, [0, 1, 0].map((at) => views[at].view.map(({ exhibit }) => exhibit.text)))
+  const more = card.querySelector('.more')
+  for (const _ of ['all', 'less']) {
+    more.click()
+    readWords(check, data)
+  }
+  // It brought the text into view.
+  scrollTo(0, 0)
 }
 
 /** The column at the left of a wide screen, which holds what a phone has above, below and in its overview. */

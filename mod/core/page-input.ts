@@ -7,6 +7,8 @@ export interface Exhibit {
   readonly file?: string
   readonly text: string
   readonly caption?: string
+  /** Of a picture to approve: such as the phone, where another shows the computer. */
+  readonly view?: string
   readonly scale?: 1 | 2
   readonly where?: string
   /** Line n of it says what line n of `text` means in the reader's language. */
@@ -53,18 +55,24 @@ const language: Schema = { type: 'string', pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-
 const exhibits: Schema = {
   type: 'array',
   description:
-    'What is shown. A picture has file, text, and where wanted caption and scale. A drafted text has text, and where wanted where, and meaning with language. ' +
-    'A single drafted text to approve can be edited on the page; beside a second one the person writes what is to change.',
+    'What is shown. A picture has file, text, and where wanted view, caption and scale. A drafted text has text, and where wanted where, and meaning with language. ' +
+    'A single drafted text to approve can be edited on the page where it has up to three lines and 400 characters; of any other the person writes what is to change.',
   items: {
     type: 'object',
     properties: {
       file: {
         type: 'string',
         pattern: '^(?:[A-Za-z]:[\\\\/]|/).',
-        description: 'The absolute path of a PNG, JPEG or WebP file that you may read without a question, as in the project or your scratchpad.',
+        description:
+          'The absolute path of a PNG, JPEG or WebP file that you may read without a question, as in the project or your scratchpad. Cut it to what is judged, with as much around it as shows where it stands: of a long one the page shows the beginning alone, until the person opens it.',
       },
       text: { ...text, description: 'What the picture shows, in words, or the draft itself.' },
       caption: { ...text, description: 'A few words above the picture, such as "Before", where neither the question nor its name says them.' },
+      view: {
+        ...text,
+        description:
+          'For a picture to approve, where they show more than one screen or state: which this one shows, such as "Phone". The page shows the pictures of one view at a time, and caption tells those apart.',
+      },
       scale: { enum: [1, 2], description: "2 for a picture taken at twice the screen's pixels. 1 where it is left out." },
       where: { ...text, description: 'Where the drafted text appears.' },
       meaning: {
@@ -91,7 +99,7 @@ export const pageSchema: ToolForm['input'] = {
         'The questions in their order. Each has kind and question, and where wanted short, heading, line, problem, example, and recommended with reason. ' +
         'One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning with language, and its own exhibits; the item itself has none. ' +
         'One of the kind approve has no options and needs line, exhibits or both. ' +
-        'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning, language). ' +
+        'An exhibit is a picture (file, text, view, caption, scale) or a drafted text (text, where, meaning, language). ' +
         'Ask in the dialog instead where up to eight items have no picture, no drafted text to approve and at most four options each, unless the person wants a page.',
       items: {
         type: 'object',
@@ -215,7 +223,8 @@ function misfitsOf(item: PageItem, at: number): readonly string[] {
     if (meaning !== undefined && its === undefined) misfits.push(pageInputTexts.language(`${place}.options[${String(index)}]`))
   }
   for (const { place: its, exhibit } of exhibitsOf(item, at)) {
-    const strange = exhibit.file === undefined ? (['caption', 'scale'] as const) : (['where', 'meaning', 'language'] as const)
+    const strange: readonly (keyof Exhibit)[] =
+      exhibit.file === undefined ? ['caption', 'view', 'scale'] : ['where', 'meaning', 'language', ...(isChoice ? (['view'] as const) : [])]
     for (const field of strange) {
       if (exhibit[field] !== undefined) misfits.push(pageInputTexts.notForExhibit(`${its}.${field}`))
     }

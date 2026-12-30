@@ -125,12 +125,13 @@ html { scroll-padding-top: calc(var(--strip) + 0.75rem); }
 .exhibit .tick { display: none; margin: 0.3125rem 0 0 auto; }
 .exhibit.chosen .tick { display: block; }
 .exhibit.chosen .name { color: var(--accent); }
-.exhibit.chosen img { outline: 2px solid var(--accent); outline-offset: 2px; }
-.picture { position: relative; grid-row: 2; justify-self: start; align-self: start; }
+.exhibit.chosen .picture { outline: 2px solid var(--accent); outline-offset: 2px; }
+.picture { position: relative; grid-row: 2; justify-self: start; align-self: start; border-radius: 0.5rem; }
 /* The faint line ends a picture that has the colour of the card. */
 .picture img { display: block; max-width: 100%; border-radius: 0.5rem; outline: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); outline-offset: -1px; }
 .zoom { position: absolute; inset: 0; width: 100%; background: none; cursor: zoom-in; }
 .corner { position: absolute; right: 0.5rem; bottom: 0.5rem; display: grid; place-content: center; width: 1.75rem; height: 1.75rem; border-radius: 0.375rem; background: var(--strong); }
+.corner > span { display: none; }
 /* On a phone the browser's own scrolling takes a swipe to the next one, which shows its edge. */
 @media (width < 64rem) {
   .pictures { grid: auto auto / auto-flow 78%; margin-inline: calc(-1 * var(--side)); padding: 0 var(--side) 0.25rem; overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: var(--side); scrollbar-width: none; }
@@ -146,9 +147,21 @@ html { scroll-padding-top: calc(var(--strip) + 0.75rem); }
 .box > * + * { border-top: 1px solid var(--line); }
 .box .meaning { margin-top: 0.125rem; }
 
+/* Of a long picture or text the beginning stands there and fades out, with the button over it that opens the whole. */
+.text { position: relative; scroll-margin-top: 0.75rem; }
+.text > .more { display: none; align-items: center; gap: 0.5rem; margin: 0.75rem auto 0; background: var(--strong); }
+.text.long > .more { display: flex; }
+.more[aria-expanded="true"] > .down { rotate: 180deg; }
+.long:not(.whole) { max-height: 34rem; overflow: clip; }
+.text.long:not(.whole) { max-height: 21rem; }
+.long:not(.whole)::after { content: ""; position: absolute; inset: auto 0 0; height: 7rem; background: linear-gradient(transparent, var(--card)); pointer-events: none; }
+.long:not(.whole) :is(.more, .corner) { position: absolute; z-index: 1; right: auto; bottom: 0.75rem; left: 50%; translate: -50%; white-space: nowrap; }
+.long .corner { display: flex; align-items: center; gap: 0.5rem; width: auto; height: 2.75rem; padding: 0 1rem; }
+.long .corner > span { display: inline; }
+
 /* A bright screen swallows the steps between light tones, so in the light a line goes around each box. */
 .item, .head { box-shadow: 0 0 0 1px var(--edge); }
-:is(.give, .guide) > button, .others, textarea, .shown .box, .answer, .views, .views [aria-pressed="true"], .corner, .rows [aria-current] { box-shadow: inset 0 0 0 1px var(--edge); }
+:is(.give, .guide) > button, .others, .more, textarea, .shown .box, .answer, .views, .views [aria-pressed="true"], .corner, .rows [aria-current] { box-shadow: inset 0 0 0 1px var(--edge); }
 
 /* An answer is one box that is tapped as a whole. It turns green once the person chose it. All have one width and one form:
    the letter, the name with what it means below it, and at the right the room for the tick. */
@@ -289,7 +302,8 @@ dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 
   /* What is judged stands beside the question. A short question stays in view while a long picture passes. */
   .body:has(> .shown) { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 2rem; }
   .body:has(> .shown) > .ask:not(:has(.parts)) { position: sticky; top: calc(var(--strip) + 1.5rem); align-self: start; }
-  .shown > .pictures { grid-template-columns: minmax(0, 1fr); }
+  .shown .pictures { grid-template-columns: minmax(0, 1fr); }
+  .shown .pictures:not(.wide, :has(> :only-child)) { grid-template-columns: repeat(2, minmax(0, var(--widest))); }
 }
 [hidden] { display: none; }
 </style>
@@ -399,6 +413,16 @@ const isOpen = (question) => !isAnswered(question)
  */
 const nameOf = (question, what) => `${what}-${data.round}-${question.number}`
 
+/** Marks a picture or a text that is long by a third more than what the style leaves of it, so that no button opens next to nothing. */
+const longFrom = { picture: 45, text: 28 }
+const lengths = new ResizeObserver((entries) => {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+  for (const { target } of entries) {
+    const block = target.parentElement
+    block.classList.toggle('long', target.offsetHeight > longFrom[block.className.split(' ')[0]] * rem)
+  }
+})
+
 /**
  * A drafted text. With `meaning`, which has as many lines, each line stands above what it means, an empty line ends a box,
  * and a line without a meaning is the heading of the next one.
@@ -406,9 +430,23 @@ const nameOf = (question, what) => `${what}-${data.round}-${question.number}`
 function showText(draft) {
   const { text, where, meaning } = draft
   const lang = languageOf(draft)
-  const figure = make('figure', { className: 'text' }, where && make('figcaption', {}, where))
+  const all = make('div', {})
+  const more = make('button', { ...own, className: 'more' })
+  const figure = make('figure', { className: 'text' }, where && make('figcaption', {}, where), all, more)
+  const tellMore = (isWhole) => {
+    figure.classList.toggle('whole', isWhole)
+    more.ariaExpanded = String(isWhole)
+    more.replaceChildren(words[isWhole ? 'showLess' : 'showAll'], sign('down'))
+  }
+  more.onclick = () => {
+    tellMore(!figure.matches('.whole'))
+    // Of a long text that is cut again the end was in view, and that is gone.
+    if (!figure.matches('.whole')) figure.scrollIntoView({ block: 'nearest' })
+  }
+  tellMore(false)
+  lengths.observe(all)
   if (meaning === undefined) {
-    figure.append(make('div', { className: 'box' }, make('p', { lang }, text)))
+    all.append(make('div', { className: 'box' }, make('p', { lang }, text)))
     return figure
   }
   const meanings = meaning.split(/\r?\n/)
@@ -416,10 +454,10 @@ function showText(draft) {
   for (const [at, line] of text.split(/\r?\n/).entries()) {
     if (line === '' || meanings[at] === '') {
       box = null
-      if (line !== '') figure.append(make('p', { className: 'group', lang }, line))
+      if (line !== '') all.append(make('p', { className: 'group', lang }, line))
       continue
     }
-    if (box === null) figure.append((box = make('div', { className: 'box' })))
+    if (box === null) all.append((box = make('div', { className: 'box' })))
     box.append(make('div', {}, make('p', { lang }, line), make('p', { className: 'meaning' }, meanings[at])))
   }
   return figure
@@ -439,8 +477,10 @@ function showPictures(question, view, name) {
   const figures = view.map(({ exhibit, option }, at) => {
     const label = option && showLabel(radioOf(question, option.value), ...showName(option), sign('tick'))
     const told = [label, exhibit.caption !== name && exhibit.caption && make('p', {}, exhibit.caption)].filter(Boolean)
-    const zoom = make('button', { ...own, className: 'zoom', ariaLabel: words.fullSize, onclick: () => showFull(question, view, at) }, make('span', { className: 'corner' }, sign('larger')))
-    return make('figure', { className: 'exhibit' }, told.length > 0 ? make('figcaption', {}, ...told) : null, make('div', { className: 'picture' }, drawPicture(exhibit), zoom))
+    const zoom = make('button', { ...own, className: 'zoom', ariaLabel: words.fullSize, onclick: () => showFull(question, view, at) }, make('span', { className: 'corner' }, make('span', {}, words.fullSize), sign('larger')))
+    const img = drawPicture(exhibit)
+    lengths.observe(img)
+    return make('figure', { className: 'exhibit' }, told.length > 0 ? make('figcaption', {}, ...told) : null, make('div', { className: 'picture' }, img, zoom))
   })
   const pictures = make('div', { className: 'pictures' }, ...figures)
   const first = figures[0].querySelector('img')
@@ -452,17 +492,21 @@ function showPictures(question, view, name) {
   return pictures
 }
 
-/**
- * The pictures of the options. Those at the same place of each option are one view of it, such as the phone or the computer,
- * named by its first caption, and one view is shown at a time.
- */
-function showStage(question) {
-  const { options } = question
+/** The pictures of a question by their views, such as the phone and the computer. */
+function viewsOf(question) {
+  const { options, kind } = question
+  if (kind === 'approve') return [...Map.groupBy(picturesOf(question), ({ view }) => view).values()].map((exhibits) => exhibits.map((exhibit) => ({ exhibit })))
+  // Those at the same place of each option are one view of it.
   const count = Math.max(...options.map((option) => picturesOf(option).length))
-  const views = Array.from({ length: count }, (_, at) => options.map((option) => ({ option, exhibit: picturesOf(option)[at] })).filter(({ exhibit }) => exhibit))
-  const names = views.map((view) => view.find(({ exhibit }) => exhibit.caption)?.exhibit.caption)
+  return Array.from({ length: count }, (_, at) => options.map((option) => ({ option, exhibit: picturesOf(option)[at] })).filter(({ exhibit }) => exhibit))
+}
+
+/** One view of the pictures at a time. That of the options is named by its first caption. */
+function showStage(question) {
+  const views = viewsOf(question)
+  const names = views.map((view) => view[0].exhibit.view ?? view.find(({ option, exhibit }) => option && exhibit.caption)?.exhibit.caption)
   const rows = views.map((view, at) => showPictures(question, view, names[at]))
-  if (count === 1) return make('div', { className: 'stage' }, names[0] && make('p', { className: 'group' }, names[0]), ...rows)
+  if (views.length === 1) return make('div', { className: 'stage' }, names[0] && make('p', { className: 'group' }, names[0]), ...rows)
   const buttons = names.map((name, at) => make('button', { onclick: () => showView(at) }, name ?? at + 1))
   const showView = (at) => {
     // The option in view on a phone stays in view.
@@ -611,8 +655,7 @@ function showOthers({ card, options, recommended, radios }) {
 function showDecision(question) {
   const { kind, options, recommended, card } = question
   if (kind === 'approve') {
-    const pictures = picturesOf(question).map((exhibit) => ({ exhibit }))
-    const judged = [...(pictures.length > 0 ? [showPictures(question, pictures)] : []), ...textsOf(question).map(showText)]
+    const judged = [...(picturesOf(question).length > 0 ? [showStage(question)] : []), ...textsOf(question).map(showText)]
     return [
       judged.length > 0 ? make('div', { className: 'shown' }, ...judged) : null,
       recommended === undefined ? null : showReason(question, words[recommended]),
@@ -640,9 +683,10 @@ function showQuestion(item, stored) {
     save(question)
     if (question.isNoted) question.note.focus()
   }
-  // An answer holds one other wording. Beside a second draft the note says what is to change.
+  // An answer holds one other wording, which is quick to give of a short draft. Of a longer one, and beside a second, the note
+  // says what is to change.
   const [draft, second] = item.kind === 'approve' ? textsOf(item) : []
-  if (draft !== undefined && second === undefined) {
+  if (draft !== undefined && second === undefined && draft.text.length <= 400 && draft.text.split('\n').length <= 3) {
     question.wording = make('textarea', { name: nameOf(item, 'text'), lang: languageOf(draft), ariaLabel: draft.where ?? item.question })
     // As the field gives it back, so that a line end of Windows is no change of the person's.
     question.wording.defaultValue = draft.text.replace(/\r\n?/g, '\n')
