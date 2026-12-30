@@ -222,9 +222,9 @@ export const copyTexts = {
   denied: (reason = 'Claude Code gave no reason.'): string =>
     `A deny rule of the person's stopped this call, and such a rule holds in an agent's copy of the project too. ` +
     `Claude Code's words: ${JSON.stringify(reason)}\n` +
-    'If the rule means this file, name the file in your answer as not looked at, and reach it no other way. If those words say ' +
-    'only that the place of the file cannot be told, as behind a `cd` into a folder with square brackets in its name, then no ' +
-    'rule is known to mean it: make the call once more without the `cd`, with the whole path of the file in quotes.',
+    'If the rule means this file or this command, name it in your answer as not looked at or not done, and reach it no other ' +
+    'way. If those words say only that the place of a file cannot be told, as behind a `cd` into a folder with square brackets ' +
+    'in its name, then no rule is known to mean the file: make the call once more without the `cd`, with the whole path in quotes.',
   runs: 'its agent is still at work',
   locked: 'somebody locked it with `git worktree lock`',
   unlisted: 'a folder in it could not be looked through for links, which Git would follow',
