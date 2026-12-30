@@ -814,9 +814,12 @@ hosted Linux and macOS:
   no flag.
 - **`--test-type`** keeps away the bar with which Edge warns of such a flag, and which takes 43 pixels of the page's
   height.
+- **Firefox** puts "Nightly Private Browsing" into the Start menu within a second of its start, headless and from any
+  folder: 2 of 2 without its preference `browser.privacySegmentation.createdShortcut` at true, and none of 2 with it
+  (Playwright's Firefox 1586 on Windows).
 - **`EdgeCore`** holds a copy of Edge that works, where Edge itself was taken away.
 
-Used in: `scripts/page/browser.ts`, `scripts/page-test.ts`.
+Used in: `scripts/page/browser.ts`, `scripts/page-test.ts`, `skills/start/SKILL.md`, `agents/check.md`.
 
 [admin]: https://code.claude.com/docs/en/plugins/mods/admin
 [api]: https://code.claude.com/docs/en/plugins/mods/api

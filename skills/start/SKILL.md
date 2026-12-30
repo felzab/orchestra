@@ -10,11 +10,8 @@ program did not load, so nothing is recorded and no weekly stop holds, and that 
 the work by this page all the same, with a fresh agent that checks it by their words and the state before.
 
 Write all that the person reads, all of a dialog and each command's description too, in their language and form of
-address, in plain words, as somebody of their trade says it. What they typed, or nothing:
-
-<typed>
-$ARGUMENTS
-</typed>
+address, in plain words, as somebody of their trade says it. What they typed, or nothing, stands at the end of this
+page.
 
 ## 1. Look
 
@@ -70,9 +67,12 @@ nothing of tools.
 - What comes from outside, by hand or from a program, is wrong one day: name in plain words, where they look when they
   use it, what cannot be read or does not fit, and count of it only what can mean one thing.
 - Use the result once as they will and once wrongly. Look at each page as a picture, at a phone's width and at a
-  computer's, and as it prints where somebody prints it; what one sees first does what their words wish. Walk it by Tab
-  alone. Start a browser only with `--headless --disable-gpu --disable-features=msImplicitSignin,msWindowTabManagerPublic`,
-  and open no window.
+  computer's, and as it prints where somebody prints it; what one sees first does what their words wish. Walk it by the
+  Tab key alone.
+- Nothing you try may show among their windows or programs. Start Edge and Chrome only with `--headless --disable-gpu
+  --disable-features=msImplicitSignin,msWindowTabManagerPublic`, and Firefox headless with its preference
+  `browser.privacySegmentation.createdShortcut` at true, or it adds itself to the Start menu. Where a trial needs a
+  browser or a tool that is not there, put it into the trial's folder and never install it.
 - Try things in a copy in a new folder with a name of its own that reaches no file, account or person of theirs.
   Delete it afterwards in a command of its own, by its path written out.
 - See each test of what matters fail once, at most three for a wish, and write none for what another test catches.
@@ -151,3 +151,9 @@ through all that the remote lacks, older commits too, and ask about what is secr
 
 Where they are about to go, ask at once in one dialog for all that the work will still need from them, and tell them
 to press "I'm leaving" above the message box or to type `/orchestra:away`. Then go on.
+
+What they typed, or nothing:
+
+<typed>
+$ARGUMENTS
+</typed>
