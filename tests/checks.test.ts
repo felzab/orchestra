@@ -17,7 +17,7 @@ import { endTexts } from '../mod/text/end.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { sessionTexts, workTexts } from '../mod/text/work.ts'
 import { checkRecord, data, inProject, lookRecord, makeCaller, me, workRecord } from './caller.ts'
-import { settle } from './engine.ts'
+import { settle, standIn } from './engine.ts'
 
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
 const spawned: AgentSpawnInput = {
@@ -250,6 +250,13 @@ test('no agent starts while the stop of the person stands, and a wake by a comma
   expect(await sendAgent($, spawned, started)).toEqual({ deny: stopTexts.refused('shop') })
   expect(await sendAgent($, { ...spawned, subagentType: 'Explore' }, started)).toEqual({ deny: stopTexts.refused('shop') })
   expect(await sendAgent($, woken, started)).toMatchObject({ agentId: 'a1' })
+})
+
+test('at the stop of the week no agent starts but a check of the work', async () => {
+  const rateLimits = [{ kind: 'seven_day', percentUsed: 80 }]
+  const $ = standIn(checked().$, { session: { usage: () => Promise.resolve({ rateLimits }) } })
+  expect(await sendAgent($, { ...spawned, subagentType: 'Explore' }, started)).toEqual({ deny: expect.stringContaining('80 %') })
+  expect(await sendAgent($, spawned, started)).toMatchObject({ agentId: 'a1' })
 })
 
 test('a check without a copy of the project gets the right call, and one with nothing to look at goes out only once told where', async () => {
@@ -495,20 +502,4 @@ test('neither an answer nor a message that is kept holds a key', async () => {
     [false, false],
     [false, false],
   ])
-})
-
-test('PROBE: files that were held back once are asked for again where the same agent answers without them', async () => {
-  const { $, agents, report, appended, record } = checked({ kind: 'question' })
-  await sendAgent($, spawned, started)
-  await report('One fault.\nNot opened: b.ts')
-  agents.push({ id: 'a1', type: 'orchestra:check', status: 'idle' })
-  await settleLooks($, record())
-  expect((await end($, {})).isDone).toBe(false)
-  await sendAgent($, { ...spawned, resume: { agentId: 'a1' } }, started)
-  await report('Nothing in it.')
-  agents.splice(0, 1, { id: 'a1', type: 'orchestra:check', status: 'idle' })
-  await settleLooks($, record())
-  expect(appended.map(({ text }) => text)).toEqual([checkTexts.notOpened('a1', 'b.ts'), checkTexts.notOpened('a1', '')])
-  expect((await end($, {})).isDone).toBe(false)
-  expect((await end($, {})).isDone).toBe(true)
 })

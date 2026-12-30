@@ -30,6 +30,8 @@ interface Setting extends Pick<Given, 'answers' | 'files'> {
   /** What git's log prints, and with which code it ends. */
   readonly log?: string
   readonly logEnds?: number
+  /** How many signs of it git hands on at once. */
+  readonly piece?: number
   readonly isOffered?: boolean
   /** Whether the conversation holds an open work here. */
   readonly hasWork?: boolean
@@ -45,7 +47,7 @@ interface Setting extends Pick<Given, 'answers' | 'files'> {
  * was asked for: the revisions, with a name for each commit, or `null` where nobody looked.
  */
 function shop(setting: Setting = {}) {
-  const { answers, files = {}, log = clean, logEnds = 0, isOffered = true, tool: usual = 'Bash', tag, meanwhile } = setting
+  const { answers, files = {}, log = clean, logEnds = 0, piece = 7, isOffered = true, tool: usual = 'Bash', tag, meanwhile } = setting
   const { temp, hasWork = false } = setting
   const windows = temp === undefined ? {} : ({ platform: 'windows', env: { USERPROFILE: 'C:/Users/ada', TEMP: temp } } as const)
   const engine = inProject(makeCaller({ files, ...windows, ...(hasWork ? { work: {} } : {}), ...(answers === undefined ? {} : { answers }) }))
@@ -65,8 +67,8 @@ function shop(setting: Setting = {}) {
     const asked = [...argv.slice(logArgs([]).length, -1), ...input.split('\n').filter((line) => line !== '')].join(' ')
     looks.push(['shop-1', 'main'].reduce((text, name) => text.replaceAll(made.commitOf(name) ?? '', name), asked))
     places.push(at)
-    // In pieces that part a line and the sign between two commits, as a pipe hands them on.
-    for (const text of log.match(/[^]{1,7}/g) ?? []) yield await Promise.resolve({ stream: 'stdout', text })
+    // In pieces, as a pipe hands them on. Those of 7 part a line and the sign between two commits.
+    for (const text of log.match(new RegExp(`[^]{1,${String(piece)}}`, 'g')) ?? []) yield await Promise.resolve({ stream: 'stdout', text })
     return { code: logEnds, signal: null }
   }
   // The made-up git has no tags, so `v2` is answered for here. It stands on `shop-1`.
@@ -491,6 +493,13 @@ test('past a fault what may publish is refused by its words alone, and nothing e
   for (const command of ['git push', 'cd /x && git push', 'git commit -am x; git push', 'gh pr create --title x --body y'])
     expect([command, refusal(command), refusal(command, 'PowerShell')]).toEqual([command, pushTexts.broke, pushTexts.broke])
   for (const command of ['git status', 'echo "git push"']) expect([command, refusal(command)]).toEqual([command, null])
+})
+
+test('a key is found in whichever commit it stands, however git hands the log on', async () => {
+  for (const piece of [7, 300, 5000]) {
+    const { deny } = await shop({ log: `${clean}${leaking}${clean}`, piece, answers: [pushTexts.no] }).call('git push')
+    expect([piece, deny?.includes('in the commit 4c21e90')]).toEqual([piece, true])
+  }
 })
 
 test('where the look breaks off no push runs, and every other command does', { timeoutMs: loadLimit }, async ($, on) => {

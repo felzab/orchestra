@@ -119,15 +119,17 @@ export function makeEngine(given: Given = {}): Engine {
   const inside = (folder: string): string => (folder.endsWith('/') ? folder : `${folder}/`)
   const isFolder = (path: string): boolean =>
     emptied.has(path) || everything().some((entry) => entry.startsWith(inside(path)))
-  const stat = (path: string) => {
+  /** `realPath` stands there only where it is asked for. */
+  const stat = (path: string, resolve = false) => {
     const isLink = links.has(path)
     const real = follow(path)
     if (real === null) {
       if (isLink) return { kind: 'other', size: 0, isLink }
       throw missing(path)
     }
-    if (isFolder(real)) return { kind: 'dir', size: 0, isLink, realPath: real }
-    return { kind: 'file', size: take(real).length, isLink, realPath: real }
+    const landing = resolve ? { realPath: real } : {}
+    if (isFolder(real)) return { kind: 'dir', size: 0, isLink, ...landing }
+    return { kind: 'file', size: take(real).length, isLink, ...landing }
   }
   const list = (path: string) => {
     const folder = landed(path)
@@ -195,7 +197,7 @@ export function makeEngine(given: Given = {}): Engine {
           const real = follow(path)
           return real !== null && (files.has(real) || isFolder(real))
         }),
-      stat: (path: string) => answer(() => stat(path)),
+      stat: (path: string, { resolve }: { readonly resolve?: boolean } = {}) => answer(() => stat(path, resolve)),
       list: (folder: string) => answer(() => list(folder)),
     },
     clock: {

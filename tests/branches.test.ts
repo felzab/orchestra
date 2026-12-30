@@ -255,6 +255,7 @@ test('a work named its own way is found again on that branch, and a folder that 
   expect(await said(own)).toEqual([])
   expect(await said([...own, 'switch -c more', '+more.ts'])).toEqual([])
   expect(await said([...own, 'switch main', 'merge --no-ff shop'])).toEqual([])
+  expect(await said([...own, 'switch main', 'merge --no-ff shop', 'switch --detach HEAD~1', 'switch -c hers'])).toEqual([])
   expect(await said([...own, 'switch main'], { kind: 'question' })).toEqual([])
 })
 

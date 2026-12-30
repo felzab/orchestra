@@ -74,7 +74,7 @@ test('at the limit itself nobody is offered to run to it, and no check is sent f
 
 test('once the week has begun anew an agent waits for a message of the person, unless they let the work go on by itself', async () => {
   for (const continueAfterReset of [false, true]) {
-    const { $, week, record } = sit({ settings: { continueAfterReset } })
+    const { $, week, record } = sit({ share: 80, settings: { continueAfterReset } })
     await whyHeld($, record(), 'agent')
     week.share = 'none'
     expect(await whyHeld($, record(), 'check')).toBe(continueAfterReset ? null : weekTexts.waits)
