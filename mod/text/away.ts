@@ -10,7 +10,8 @@ const short = (text: string): string => {
   return line.length > 80 ? `${line.slice(0, 29)}…${line.slice(-50)}` : line
 }
 
-const button = { leave: "I'm leaving", back: "I'm back" } as const
+/** The first says what a press does, since one by mistake holds back every question. Phones draw the label alone. */
+const button = { leave: "I'm leaving, keep working without me", back: "I'm back" } as const
 /** A clause for the middle of a sentence. The command is named too, since not every surface draws the button. */
 const howBack = `press "${button.back}" above the message box or type /orchestra:back`
 

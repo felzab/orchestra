@@ -130,8 +130,8 @@ To give a work up, say so. Claude puts your folder back as it was before and tel
 ## When you leave
 
 Tell Claude that you are about to go: it asks at once for what the work will still need from you. Choose auto mode, since in
-the other modes much of the work needs your permission. Then press **I'm leaving** above the message box. The work goes on
-without you, as long as this computer stays awake and the conversation stays open.
+the other modes much of the work needs your permission. Then press **I'm leaving, keep working without me** above the message
+box. The work goes on, as long as this computer stays awake and the conversation stays open.
 
 - **Questions** are kept for you. Where it can be undone, Claude builds on by what it recommends and names that to you
   afterwards.
