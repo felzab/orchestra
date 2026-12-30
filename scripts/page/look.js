@@ -63,7 +63,7 @@ function lookAtItem(check, { words, language }, item, card) {
   const [name, line] = ['aria-labelledby', 'aria-describedby'].map((given) => document.getElementById(group.getAttribute(given)))
   check(`${about}the group of its answers is named by the question and described by a short line`, [read(name), line && inLines(item.line).map(tidy).join('') === every('p, a', line).map(read).join('')], [item.question, item.line && !isInParts ? true : null])
   // Some engines have lost this space where another shows it, so it is measured here for the next change that takes it.
-  const [strip, question] = ['.strip', '.question'].map((selector) => boxOf(card.querySelector(selector)))
+  const [strip, question] = ['.head', '.question'].map((selector) => boxOf(card.querySelector(selector)))
   check(`${about}the question stands clear of its strip`, question.top - strip.bottom >= 16, true)
 
   const options = item.options?.map((option, at) => ({ ...option, value: String.fromCharCode(65 + at) }))

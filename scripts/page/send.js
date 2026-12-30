@@ -85,7 +85,7 @@ async function lookAtOverview(check, data) {
   check('each row is large enough and shows its focus', rows.flatMap(visit), [])
   // Its card is folded and shows its second answer alone, which is recommended.
   rows[2].click()
-  check('a tap on one closes it and leads to the answer that is shown there', [box.open, Math.round(boxOf(cards[2]).top), document.activeElement === radioOf(3, 'B')], [false, 0, true])
+  check('a tap on one closes it and leads to the answer that is shown there', [box.open, Math.round(boxOf(cards[2]).top), document.activeElement === radioOf(3, 'B')], [false, 12, true])
 }
 
 async function copies(check, data) {

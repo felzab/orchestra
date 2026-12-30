@@ -28,8 +28,7 @@
   --quiet: light-dark(#545454, #b9b9b9);
   --line: light-dark(#bbbbbb, #414141);
   --accent: light-dark(#1e5f4c, #7fd0a8);
-  /* The height of a card's strip, and the way from a card's edge to its text. */
-  --strip: 3rem;
+  /* The way from a card's edge to its text. */
   --side: 1rem;
 }
 /* What the person chose on claude.ai itself, which writes it here, counts before the device. */
@@ -87,14 +86,12 @@ textarea {
 textarea::placeholder { color: var(--quiet); opacity: 1; }
 textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 
-/* A card. Its strip stays at the top edge while the card is read, so what takes the focus, and the line written in, are
-   scrolled to clear of it. The card itself goes up to the edge. */
-html { scroll-padding-top: calc(var(--strip) + 0.75rem); }
+/* A card. What is scrolled to stands a little below the top edge. */
+html { scroll-padding-top: 0.75rem; }
 /* `--behind` is the ground on which a text or a picture lies. */
-.item { --behind: var(--card); border-radius: 0.75rem; background: var(--behind); scroll-margin-top: calc(-0.75rem - var(--strip)); }
+.item { --behind: var(--card); border-radius: 0.75rem; background: var(--behind); }
 .item + .item { margin-top: 1rem; }
-.strip { position: sticky; top: 0; z-index: 1; background: var(--ground); }
-.head { display: flex; align-items: center; gap: 0.75rem; height: var(--strip); padding-inline: var(--side); border-radius: 0.75rem 0.75rem 0 0; background: var(--fill); }
+.head { display: flex; align-items: center; gap: 0.75rem; height: 3rem; padding-inline: var(--side); border-radius: 0.75rem 0.75rem 0 0; background: var(--fill); }
 .short { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .state { display: flex; flex: none; }
 .figure { display: flex; align-items: center; gap: 0.5rem; }
@@ -224,9 +221,9 @@ html { scroll-padding-top: calc(var(--strip) + 0.75rem); }
 }
 @media (width <= 22.5rem) { .bar { padding-inline: 1rem; } }
 
-/* A page in a frame is not told that a keyboard hides its lower half. So while a field is written in, it stands below its
-   strip at the top edge, for which the last one needs room below it, and the bar waits at the page's end. In a wide window
-   the bar stands beside the questions, and the room is theirs alone, or the list would leave with them. */
+/* A page in a frame is not told that a keyboard hides its lower half. So while a field is written in, it stands at the
+   top edge, for which the last one needs room below it, and the bar waits at the page's end. In a wide window the bar
+   stands beside the questions, and the room is theirs alone, or the list would leave with them. */
 .writing .bar { position: static; }
 @media (width < 64rem) { .writing body { padding-bottom: 100vh; } }
 @media (width >= 64rem) { .writing main { padding-bottom: 100vh; } }
@@ -303,14 +300,12 @@ dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 
   .side .give { flex-direction: column; }
   .next > .down { position: absolute; right: 0.875rem; }
   main { width: 100%; max-width: 68rem; padding: 1.5rem 2rem; }
-  .item { scroll-margin-top: calc(0.75rem - var(--strip)); }
   .item + .item { margin-top: 1.5rem; }
   .body { padding-block: 1.5rem; }
   :is(.question, .about, .reason > *, .answer > *) { max-width: 46rem; }
 
-  /* What is judged stands beside the question. A short question stays in view while a long picture passes. */
+  /* What is judged stands beside the question. */
   .body:has(> .shown) { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 2rem; }
-  .body:has(> .shown) > .ask:not(:has(.parts)) { position: sticky; top: calc(var(--strip) + 1.5rem); align-self: start; }
   .shown .pictures { grid-template-columns: minmax(0, 1fr); }
   .shown .pictures:not(.wide, :has(> :only-child)) { grid-template-columns: repeat(2, minmax(0, var(--widest))); }
 }
@@ -422,13 +417,18 @@ const isOpen = (question) => !isAnswered(question)
  */
 const nameOf = (question, what) => `${what}-${data.round}-${question.number}`
 
-/** Marks a picture or a text that is long by a third more than what the style leaves of it, so that no button opens next to nothing. */
-const longFrom = { picture: 45, text: 28 }
+/** Marks what is cut: a text or a picture that is higher by a third than what the style leaves of it, so that no button opens next to nothing. */
 const lengths = new ResizeObserver((entries) => {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
   for (const { target } of entries) {
-    const block = target.parentElement
-    block.classList.toggle('long', target.offsetHeight > longFrom[block.className.split(' ')[0]] * rem)
+    const row = target.closest('.pictures')
+    if (row === null) target.parentElement.classList.toggle('long', target.offsetHeight > 28 * rem)
+    else {
+      // Beside one that is cut each other one ends where that ends.
+      const heights = [...row.querySelectorAll('img')].map((img) => [img, img.offsetHeight])
+      const isCut = heights.some(([, height]) => height > 45 * rem)
+      for (const [img, height] of heights) img.parentElement.classList.toggle('long', isCut && height > 34 * rem)
+    }
   }
 })
 
@@ -716,7 +716,7 @@ function showQuestion(item, stored) {
   body.setAttribute('aria-labelledby', heading.id)
   // A screen reader says a short one with the group. A long one is read where it stands.
   if (about?.id) body.setAttribute('aria-describedby', about.id)
-  question.card.append(make('div', { className: 'strip' }, head), body)
+  question.card.append(head, body)
 
   // Up to when the drafts of the rounds before were taken over, also where that was before a reload.
   question.takenAt = stored[item.number]?.takenAt ?? 0
@@ -968,10 +968,10 @@ async function copy(block) {
   isCopied = true
 }
 
-// The question last gone to, and how far the page was scrolled then. At the page's end its strip does not reach the top edge.
+// The question last gone to, and how far the page was scrolled then. At the page's end its card does not reach the top edge.
 let reached = null
 
-/** Goes to a question, its strip at the top edge and the focus on its first answer that is shown: of a folded card the recommended one. */
+/** Goes to a question, its card at the top edge and the focus on its first answer that is shown: of a folded card the recommended one. */
 function goTo(question) {
   const { card, radios } = question
   tell('')
@@ -984,7 +984,7 @@ function goTo(question) {
   tellRead()
 }
 
-/** The question that is read: the last whose strip has come to the uppermost part of the window, or the one just gone to. */
+/** The question that is read: the last whose card has come to the uppermost part of the window, or the one just gone to. */
 function findRead() {
   if (reached?.scrolled === scrollY) return reached.question
   return questions.findLast(({ card }) => card.getBoundingClientRect().top < innerHeight / 5) ?? questions[0]

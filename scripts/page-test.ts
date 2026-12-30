@@ -197,7 +197,8 @@ function planItems(engine: Engine): readonly PageItem[] {
       question: 'Is the page of the rooms right?',
       exhibits: [
         { ...picture('The rooms before', 'Before', 4000), view: 'Phone' },
-        { ...picture('The rooms now', 'Now'), view: 'Phone' },
+        { ...picture('The rooms now', 'Now', 1500), view: 'Phone' },
+        { ...picture('The rooms, short', 'Short'), view: 'Phone' },
         { ...picture('The rooms, wide', null), view: 'Computer' },
         { text: Array.from({ length: 40 }, (_, at) => `Room ${String(at + 1)} looks to the garden.`).join('\n'), where: 'The list' },
       ],
@@ -432,7 +433,10 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
     return [box.height < all.height, button.width > 60, button.width === 0 || button.bottom <= box.bottom]
   })()`)
   const picture = (at: number) => isCut(`${rooms}.querySelectorAll('.picture')[${String(at)}]`, 'img', '.corner')
-  check('of a long picture the beginning shows, with words on its button, and a short one stands whole', [await picture(0), await picture(1)], [[true, true, true], [false, false, true]])
+  const cut = [true, true, true]
+  check('of a long picture the beginning shows, with words on its button, and a short one stands whole', [await picture(0), await picture(1), await picture(2)], [cut, cut, [false, false, true]])
+  const heights = `[...${rooms}.querySelectorAll('.picture')].slice(0, 2).map((each) => each.offsetHeight)`
+  check('two that are cut in one row are of one height', await evaluate(heights), [544, 544])
   await evaluate(`${rooms}.querySelector('.picture').scrollIntoView()`)
   await touch(`${rooms}.querySelector('.corner')`)
   check('the button opens the whole picture', await evaluate("document.querySelector('.slide:not([inert]) img').getBoundingClientRect().height"), 2000)
@@ -446,7 +450,7 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
     texts.push(await isCut(text, '.box', '.more'))
   }
   check('of a long text too, and its button shows all of it and less again', texts, [[true, true, true], [false, true, true], [true, true, true]])
-  check('and then the beginning of the text is in view', await evaluate(`${text}.getBoundingClientRect().top >= 48`), true)
+  check('and then the beginning of the text is in view', await evaluate(`${text}.getBoundingClientRect().top >= 0`), true)
   check('no short text has such a button', await evaluate(`[...document.querySelectorAll('.more')].filter((more) => more.checkVisibility()).length`), 1)
 
   const last = `${cards}[${cards}.length - 1]`
@@ -467,12 +471,12 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   // The keyboard of a phone with the line above it takes 381 pixels, of which a page in a frame is not told.
   const stands = `(() => {
     const field = document.activeElement
-    const [box, strip, button] = [field, ...['.strip', '.add'].map((part) => ${last}.querySelector(part))].map((element) => element.getBoundingClientRect())
+    const [box, button] = [field, ${last}.querySelector('.add')].map((element) => element.getBoundingClientRect())
     // A browser leaves the field's lower padding out of view.
     const isEndSeen = field.scrollTop + field.clientHeight >= field.scrollHeight - 16
-    return [field.matches('textarea'), Math.round(strip.top), button.top >= strip.bottom, box.top >= button.bottom, box.bottom <= 844 - 381, isEndSeen]
+    return [field.matches('textarea'), button.top >= 0, box.top >= button.bottom, box.bottom <= 844 - 381, isEndSeen]
   })()`
-  check('a note opened after an answer stands with its button below its strip and above the keyboard, with its last line', await evaluate(stands), [true, 0, true, true, true, true])
+  check('a note opened after an answer stands with its button in view and above the keyboard, with its last line', await evaluate(stands), [true, true, true, true, true])
   await evaluate('document.activeElement.blur()')
   await wait(400)
   // Whether a field is written in, and the distances from the last card to the bar and from the bar to the lower edge.
