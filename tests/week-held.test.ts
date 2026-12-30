@@ -48,7 +48,7 @@ test('an agent is held from the stop on, and a check of the finished work goes o
   }
 })
 
-test('the first refusal hands on the message for the person, a second one does not, and another stop or week does again', async () => {
+test('the first refusal hands on the message for the person, a second one does not, and another stop does again', async () => {
   const { $, week, record, files } = sit()
   const hold = { share: 81, stop: 80, resetsAt: inHours(48) }
   const first = await whyHeld($, record(), 'agent')

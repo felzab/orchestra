@@ -44,6 +44,12 @@ test('at the stop the conversation is told once in the middle of its turn, with 
   expect(appended.length).toBe(1)
   // An agent that is held then does not bring the message a second time.
   expect(await whyHeld($, record(), 'agent')).toContain('still holds')
+  // The next week begins at the same hour, and the person can have this one set back to full.
+  move(2)
+  await noteWeek($, measured)
+  move(81)
+  await noteWeek($, measured)
+  expect(appended.length).toBe(2)
 })
 
 test('nothing is said below the stop, of a work that is stopped or over, and on an account without a week', async () => {

@@ -18,7 +18,8 @@ export async function noteWeek($: EngineInterface, { rateLimits }: SessionMeasur
   const work = await findOwnWork($)
   if (work === null || work.stoppedAt !== null) return
   const hold = await readHold($, work)
-  if (hold === null || (await wasTold($, hold))) return
+  if (hold === null) return noteTold($, null)
+  if (await wasTold($, hold)) return
   const { deny } = await tellModel($, weekTexts.stopBuilding(work.name, hold))
   if (deny === undefined) await noteTold($, hold)
 }

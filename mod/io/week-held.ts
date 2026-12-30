@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import type { Work } from '../core/work.ts'
 import { hasRoomForCheck, type WeekHold } from '../core/week-stop.ts'
-import { momentOf, weekTexts } from '../text/week.ts'
+import { weekTexts } from '../text/week.ts'
 import { readHold } from './usage.ts'
 
 /**
@@ -18,16 +18,14 @@ export async function whyHeld($: EngineInterface, work: Work, who: 'check' | 'ag
   return weekTexts.held(work.name, hold)
 }
 
-const toldWeek = { plugin: 'orchestra', key: 'toldWeek' } as const
+const toldStop = { plugin: 'orchestra', key: 'toldStop' } as const
 
-/** What the message on the stop hangs on: a new week and another stop each need it anew. The share alone does not. */
-const keyOf = ({ stop, resetsAt }: WeekHold): string => [stop, resetsAt === null ? '' : momentOf(resetsAt)].join(' ')
-
-/** Whether this conversation had the message on the stop as the week stands now. */
-export async function wasTold($: EngineInterface, hold: WeekHold): Promise<boolean> {
-  return (await $.state.get(toldWeek)).value === keyOf(hold)
+/** Whether this conversation had the message on this stop, since the week last held nothing. */
+export async function wasTold($: EngineInterface, { stop }: WeekHold): Promise<boolean> {
+  return (await $.state.get(toldStop)).value === stop
 }
 
-export async function noteTold($: EngineInterface, hold: WeekHold): Promise<void> {
-  await $.state.set(toldWeek, keyOf(hold))
+/** Without a hold it is forgotten: a new week, and one that the person had set back to full, need the message anew. */
+export async function noteTold($: EngineInterface, hold: WeekHold | null): Promise<void> {
+  await $.state.set(toldStop, hold?.stop ?? null)
 }
