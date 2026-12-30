@@ -1,6 +1,7 @@
-// The only module that writes into orchestra's own folder. A file is replaced whole, by a second one that takes its name, so
-// that a computer that goes off leaves the old one or the new one. The changes of one file follow each other, and each is made
-// in what stands there then. No file that cannot be read is written over.
+// The only module that writes into orchestra's own folder, but for a page of more than 4 MiB, whose parts `writePage` in
+// mod/io/page-file.ts joins there. A file is replaced whole, by a second one that takes its name, so that a computer that goes
+// off leaves the old one or the new one. The changes of one file follow each other, and each is made in what stands there then.
+// No file that cannot be read is written over.
 import type { EngineInterface } from 'claude-code'
 import type { Read } from '../core/types.ts'
 import { holderOf, workIn, type Work, worksIn } from '../core/work.ts'

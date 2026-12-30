@@ -21,6 +21,9 @@ export const longest = { timeoutMs: 10 * 60 * 1000 }
 /** On Windows git takes no path of more than 260 signs unless it is set so, and an agent's copy lies deeper than the project. */
 export const longPaths = ['-c', 'core.longpaths=true']
 
+/** The variables of each git: its words in English, and no lock in a look. */
+export const gitEnv = { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' }
+
 /** A call that ran out of its time, 30 seconds unless `init` says otherwise, rejects. So does one that printed more than 4 MiB. */
 export async function git(
   $: EngineInterface,
@@ -29,7 +32,7 @@ export async function git(
   init: Omit<ProcessRunInit, 'cwd'> = {},
 ): Promise<GitAnswer> {
   try {
-    const env = { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0', ...init.env }
+    const env = { ...gitEnv, ...init.env }
     const { exitCode, stdout, stderr, isStdoutTruncated } = await $.process.run(['git', ...args], { ...init, cwd: folder, env })
     if (exitCode !== 0)
       return isStandIn.test(stderr) ? missing : { kind: 'refused', code: exitCode, words: `${stdout}\n${stderr}`.trim() }

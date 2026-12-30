@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import * as log from '../core/push-log.ts'
 import { cleanPath, type Hit, hitsIn, hitsInLog, logBreak } from '../core/push-log.ts'
 import { type Post, type Push, pushSettings, withSettings } from '../core/pushed.ts'
-import { git, unasked, usualRemote } from './git.ts'
+import { git, gitEnv, unasked, usualRemote } from './git.ts'
 
 /** Git, or a file that a command names, did not give a text that has to be read. It is no fault of orchestra's. */
 export class Unread extends Error {}
@@ -135,7 +135,7 @@ export async function hitsInPush($: EngineInterface, outgoing: Outgoing): Promis
   const child = $.process.spawn({
     argv: ['git', ...log.logArgs(revisions)],
     cwd: folder,
-    env: { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0', ...log.logEnv },
+    env: { ...gitEnv, ...log.logEnv },
     input: log.knownInput(known),
   })
   // One commit can be as long as a file of the project, so its pieces are joined once and looked through once.
