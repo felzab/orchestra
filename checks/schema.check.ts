@@ -55,7 +55,7 @@ test('docs/configuration.md gives each setting with its values, its default and 
   const inSchema = Object.entries<Schema & { readonly 'x-owner': string }>(configSchema.properties).map(
     ([name, { default: value = null, 'x-owner': owner, ...schema }]) => ({
       name,
-      words: schema.type === 'boolean' ? ['true', 'false'] : (schema.enum ?? []).map(String),
+      words: (schema.enum ?? []).map(String),
       range: schema.type === 'integer' ? fieldTexts.wholeNumber(schema.minimum, schema.maximum) : null,
       standard: typeof value === 'string' || value === null ? value : JSON.stringify(value),
       owner,
