@@ -204,9 +204,9 @@ tried.
 
 - `$.tool.register` throws "allowedMcpServers (managed): plugins outside policy may not add tools", and a
   `session.start` handler that does not catch it is skipped from there on.
-- **What orchestra loses there:** the title, the refusal of a permission prompt while the person is away, its hold on
-  Claude Code's reminder, and naming the files of a work after a compaction. With a hook for `WorktreeCreate` that hook
-  makes the agents' copies, and at which commit they stand is its own matter.
+- **What orchestra loses there:** the title by which it names a conversation, the refusal of a permission prompt while
+  the person is away, its hold on Claude Code's reminder, and naming the files of a work after a compaction. With a hook
+  for `WorktreeCreate` that hook makes the agents' copies, and at which commit they stand is its own matter.
 
 Used in: `mod/events/title.ts`, `mod/events/prompt.ts`, `mod/ops/away.ts`,
 `mod/events/away.ts`, `types/index.d.ts`.

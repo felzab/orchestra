@@ -69,10 +69,10 @@ nothing of tools.
 - Use the result once as they will and once wrongly. Look at each page as a picture, at a phone's width and at a
   computer's, and as it prints where somebody prints it; what one sees first does what their words wish. Walk it by the
   Tab key alone.
-- Nothing you try may show among their windows or programs. Start Edge and Chrome only with `--headless --disable-gpu
-  --disable-features=msImplicitSignin,msWindowTabManagerPublic`, and Firefox headless with its preference
-  `browser.privacySegmentation.createdShortcut` at true, or it adds itself to the Start menu. Where a trial needs a
-  browser or a tool that is not there, put it into the trial's folder and never install it.
+- Nothing you try may show among their windows or programs, but for a window they asked you to build. Start Edge and
+  Chrome only with `--headless --disable-gpu --disable-features=msImplicitSignin,msWindowTabManagerPublic`, and Firefox
+  headless with its preference `browser.privacySegmentation.createdShortcut` at true, or it adds itself to the Start
+  menu. Where a trial needs a browser or a tool that is not there, put it into the trial's folder and never install it.
 - Try things in a copy in a new folder with a name of its own that reaches no file, account or person of theirs.
   Delete it afterwards in a command of its own, by its path written out.
 - See each test of what matters fail once, at most three for a wish, and write none for what another test catches.
