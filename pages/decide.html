@@ -805,7 +805,7 @@ async function listen() {
   let sentRounds = []
   await Promise.all([
     hear(`draft-${data.round}`, (docs) => {
-      for (const doc of docs) if (!doc.metadata.hasPendingWrites) takeDraft(questions[doc.id - 1], doc.data())
+      for (const doc of docs) takeDraft(questions[doc.id - 1], doc.data())
       tellCounts()
       writeDrafts()
     }),

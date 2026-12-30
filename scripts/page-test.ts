@@ -61,6 +61,7 @@ const openings: readonly Opening[] = [
   // Widths whose profiles hold no marks of the second round.
   { width: 320, parts: ['copies'], state: 'a local file with answers' },
   { width: 320, parts: ['goesOnHere'], state: 'the next round of the local file' },
+  { width: 320, parts: ['goesOnHere'], state: 'the next round of the local file' },
   { width: 360, parts: ['sends'], state: 'a published page with answers' },
   { width: 360, parts: ['reopened'], state: 'a published page with answers' },
   { width: 414, parts: ['reopened'], state: 'a published page on another device' },

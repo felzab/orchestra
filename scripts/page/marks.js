@@ -83,6 +83,13 @@ async function marks(check, data) {
     write(field, changeWord(field.value))
   }
   check('each control takes the focus, shows it and is 44 pixels high and wide', faults, [])
+  const hidden = cards.toReversed().flatMap((card) =>
+    every('button, input, textarea, a', card).toReversed().filter((control) => {
+      if (!control.checkVisibility()) return false
+      control.focus()
+      return boxOf(control.closest('.answer') ?? control).top < boxOf(card.querySelector('.strip')).bottom - 1
+    }))
+  check('whoever goes back through them with the keys finds none below the strip of its card', hidden.map((control) => control.outerHTML), [])
   check('a note opens by its button, with "None of these" or with "Change", which opens the draft in a field too', seeMarks(), expectMarks(data, plan))
   check('each question tells that it is answered', cards.filter((card) => stateOf(card) !== 'answered').length, 0)
   const { next, button } = foot()
