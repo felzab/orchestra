@@ -6,7 +6,7 @@ import { end } from '../mod/ops/end.ts'
 import { branchTexts } from '../mod/text/branches.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { endTexts } from '../mod/text/end.ts'
-import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, workRecord } from './caller.ts'
+import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, recordPath, workRecord } from './caller.ts'
 import { standIn } from './engine.ts'
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 0, 2, 4, minute)).toISOString()
@@ -182,6 +182,12 @@ test('a page and a question that they have not answered are named at the end, an
   for (const [path, page] of Object.entries(pageThatWaits)) files.set(path, page)
   const key = `ghp_${'a1B2'.repeat(9)}`
   const { text } = await end($, { leftToDo: `Take back ${key}.`, nextStage: `Use ${key}.` })
-  expect(text).toContain(endTexts.waiting([endTexts.page('The shop', 'https://claude.ai/artifact/k3f2'), 'Which colour?']))
+  const waiting = [endTexts.page('The shop', 'https://claude.ai/artifact/k3f2'), 'Which colour?']
+  expect(text).toContain(endTexts.waiting(waiting))
+  // The next start names them too, with what is theirs to do and without that.
+  expect(record().leftToDo?.endsWith(`. ${endTexts.unanswered(waiting)}`)).toBe(true)
+  files.set(recordPath, JSON.stringify({ ...record(), endedAt: null }))
+  await end($, {})
+  expect(record().leftToDo).toBe(endTexts.unanswered(waiting))
   expect(JSON.stringify(record()).includes(key)).toBe(false)
 })

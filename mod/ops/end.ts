@@ -75,6 +75,9 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
     if (bar !== null) return refuse(bar)
   }
 
+  const [page, questions] = await Promise.all([findWaitingPage($, work.name), findOpenQuestions($, work.name)])
+  const waiting = [...(page === null ? [] : [endTexts.page(page.title, page.at)]), ...questions.flatMap(({ question }) => question ?? [])]
+
   // Before the end is recorded: a call that was cut off here is made good by the next one, which finds the work open.
   const loose = await looseFiles($, work.folder)
   const copies = await removeCopies($, work)
@@ -84,12 +87,10 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
     endedAt: await readTime($),
     branch: await seeBranch($, work),
     nextStage: await kept(nextStage),
-    leftToDo: await kept(leftToDo),
+    // No later start would name what they have not answered.
+    leftToDo: await kept(waiting.length === 0 ? leftToDo : [leftToDo ?? '', endTexts.unanswered(waiting)].join(' ').trim()),
   }
   if ((await changeWork($, work.name, () => fields)) === null) return refuse(endTexts.takenOver)
-
-  const [page, questions] = await Promise.all([findWaitingPage($, work.name), findOpenQuestions($, work.name)])
-  const waiting = [...(page === null ? [] : [endTexts.page(page.title, page.at)]), ...questions.flatMap(({ question }) => question ?? [])]
 
   const week = await readWeek($)
   const said = [

@@ -25,7 +25,7 @@ export const statusTexts = {
   needs: '**What I need from you**',
   nothing: 'Nothing.',
   need: (text: string, index: number): string => `${String(index + 1)}. ${text.replaceAll('\n', '\n   ')}`,
-  page: (count: number, at: string): string => `${counted(count, 'question waits', 'questions wait')} for you on this page: ${at}`,
+  page: (count: number, at: string): string => `${counted(count, 'question waits', 'questions wait')} for you on this page, unless you have already answered them in the chat: ${at}`,
   question: (question: string): string => `Answer this: ${question}`,
   isStopped: 'Type /orchestra:start to go on: you stopped the work, and nothing new starts before.',
 
