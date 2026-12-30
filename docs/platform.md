@@ -759,6 +759,12 @@ sent, and the answers stand in [the page's database](#the-database-of-a-page). U
   `version`. 110 KB in one document came whole. No reading call waits for a change.
   Such a call raises `tool.call` too, in every hook but the calling one, with the mod's name in `next.origin.plugin`; for
   Claude's own calls that is `engine`. What a hook puts into `context` there reaches nobody (2.1.358 on Windows).
+- **A press while a command runs.** The comment of a page waits for the end of the turn, and a prompt that a mod submits
+  with `wait: false` waits for the end of the command. `$.turn.abort` moves a running shell command to the background,
+  where it goes on and brings its result by itself; the agents in the background go on too, and the comment that waited
+  begins the next turn at once. In two runs Claude read the answers 3 and 8 seconds after the press, with the comment and
+  without one, instead of at the end of a command of 40 seconds (2.1.358 on Windows). A question about a permission that
+  is open would be closed by it, so the look runs in `tool.run`, which comes behind that question.
 - **On the page** `onSnapshot` first gives what the browser's own copy holds, with `metadata.fromCache` true, and then
   what the server holds. The page's own `set` replaces a document without naming its version.
 - **What a mod's call asks.** `$.tool.check` answers `ask` without a rule in the modes default and accept-edits, and
@@ -766,7 +772,7 @@ sent, and the answers stand in [the page's database](#the-database-of-a-page). U
 
 Seen with 2.1.358 in WSL, signed in. Not tried: whether `onSnapshot` answers on the phone after hours in the background,
 and how the desktop app puts the first press's question whether the page may write to Claude. Used in:
-`pages/decide.html`, `mod/io/publish.ts`, `mod/ops/answers.ts`.
+`pages/decide.html`, `mod/io/publish.ts`, `mod/ops/answers.ts`, `mod/events/page-answers.ts`.
 
 ### The look of a page on claude.ai
 

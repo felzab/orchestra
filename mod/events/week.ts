@@ -1,5 +1,5 @@
 // The stop at the person's share of the week, and the going on after the five-hour limit while they are away.
-import type { EngineInterface, SessionMeasureInput, TurnCompleteInput, TurnStartInput } from 'claude-code'
+import type { EngineInterface, SessionMeasureInput, TurnCompleteInput } from 'claude-code'
 import { findFullWindow, goOnBy } from '../io/away.ts'
 import { orFault } from '../io/fault.ts'
 import { findOwnWork } from '../io/store.ts'
@@ -8,6 +8,7 @@ import { readHold } from '../io/usage.ts'
 import { noteTold, wasTold } from '../io/week-held.ts'
 import { awayTexts } from '../text/away.ts'
 import { weekTexts } from '../text/week.ts'
+import { turnNow } from './turn.ts'
 
 /**
  * Run where a window of the account's has moved: tells Claude once to stop building, where this conversation holds a work. A row
@@ -34,12 +35,6 @@ const minute = 60_000
 /** What waits for the reset. It ends with this copy of the program, and nothing then goes on by itself. */
 let waiting: { readonly cancel: () => void } | null = null
 
-/** The turn that began last, which may still run as the reset has passed. */
-let turn = ''
-export function noteTurn({ agentId, turnId }: TurnStartInput): void {
-  if (agentId === undefined) turn = turnId
-}
-
 /**
  * Run at the end of each turn. One that the limit of five hours ended goes on once the computer's clock has passed the reset,
  * where the person is still away and nothing else began since. The clock is looked at each minute, since a timer of hours can
@@ -56,13 +51,14 @@ export async function waitForReset($: EngineInterface, { agentId, reason }: Turn
   if (resetsAt === undefined) return
   // Where the clock is far ahead, the turn that came too early ends behind the time named: it tries again a margin later.
   const from = Math.max(Date.parse(resetsAt), await $.clock.now()) + margin
-  const last = turn
+  // It may still run as the reset has passed.
+  const last = turnNow()
   const mine = $.clock.every(minute, () => {
     void orFault($, { event: 'limit.reset' }, async () => {
       const now = await $.clock.now()
       if (now < from || waiting !== mine) return
       mine.cancel()
-      if (turn === last) await goOnAlone($)
+      if (turnNow() === last) await goOnAlone($)
     })
   })
   waiting = mine

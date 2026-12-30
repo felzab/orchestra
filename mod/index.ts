@@ -20,7 +20,7 @@ import { refuseCall, sendAgent, takeReport } from './events/checks.ts'
 import { answerCommand, isAnswered } from './events/command.ts'
 import { answerIsolate } from './events/isolate.ts'
 import { answerToolOffer } from './events/offer.ts'
-import { bringAnswers } from './events/page-answers.ts'
+import { bringAnswers, countBound, goOnBehindPress, runBesidePage } from './events/page-answers.ts'
 import { takePrompt } from './events/prompt.ts'
 import { refusePush, refuseUnread } from './events/push.ts'
 import { isReminderLeftOut } from './events/reminder.ts'
@@ -29,7 +29,8 @@ import { beginTurn, keepWork, nameFiles, noteWorking, takeUp } from './events/se
 import { judgeCommand } from './events/shell.ts'
 import { noteTitle } from './events/title.ts'
 import { answerTool, nameOf, registerTools } from './events/tools.ts'
-import { noteTurn, noteWeek, waitForReset } from './events/week.ts'
+import { noteTurn } from './events/turn.ts'
+import { noteWeek, waitForReset } from './events/week.ts'
 import { afterFault, type FaultPlace, guard, onward, orFault } from './io/fault.ts'
 import { isOffered, setOffered } from './io/offered.ts'
 import { findOwnWork } from './io/store.ts'
@@ -134,6 +135,7 @@ export const register: Register = (on) => {
   on('turn.complete', async ($, e, next) => {
     const place = placeOf(e, next)
     await guard($, place, next.signal, async () => {
+      goOnBehindPress($, e)
       await orFault($, place, () => waitForReset($, e))
       await tellNothingRuns($, e)
     })
@@ -164,11 +166,19 @@ export const register: Register = (on) => {
   on('tool.call', async ($, e, next) => {
     const place = placeOf(e, next)
     await guard($, place, next.signal, () => noteWorking($))
-    const done = await next(e)
     // What came goes to Claude alone: with a call of a mod's own, such as the one that reads the page, it would be lost.
-    if (e.agentId !== undefined || next.origin.plugin !== 'engine' || done.deny !== undefined) return done
+    if (e.agentId !== undefined || next.origin.plugin !== 'engine') return next(e)
+    const done = await countBound(() => next(e))
+    // In a turn that was stopped nobody reads it either.
+    if (done.deny !== undefined || next.signal.aborted) return done
     const answers = await guard($, place, next.signal, () => bringAnswers($))
     return answers === null ? done : { ...done, context: [...(done.context ?? []), answers] }
+  }).catch(noted)
+
+  // Only here the command has begun: a stop of the turn would close the question whether it may run.
+  on('tool.run', { tool: shells }, async ($, e, next) => {
+    if (e.agentId !== undefined || next.origin.plugin !== 'engine') return next(e)
+    return guard($, placeOf(e, next), next.signal, () => runBesidePage($, () => onward(next)(e)))
   }).catch(noted)
 
   on('tool.check', { tool: shells }, async ($, e, next) => {

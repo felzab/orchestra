@@ -213,6 +213,8 @@ export const answersTexts = {
   endingOver: `Reply here from this. The work has ended: what these answers ask for beyond it is a later wish of it. ${leavePage}`,
   again: (page: string, round: number): string =>
     `What the person sent of page ${page}, round ${String(round)}, is recorded already, so there is nothing to do. ${leavePage}`,
+  /** Where the turn was stopped for a press whose own notice did not come. */
+  fetch: 'The person sent answers from the page: call answers without any field, and then go on with the work.',
   settled: 'The page waits for no answers any more. What the person said of it in this conversation counts.',
 
   // Why nothing was recorded

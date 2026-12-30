@@ -6,8 +6,9 @@ import type { Said } from '../types/index.d.ts'
 import type { AskedItem } from '../mod/core/block.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import type { Work } from '../mod/core/work.ts'
-import { bringAnswers } from '../mod/events/page-answers.ts'
+import { bringAnswers, countBound, goOnBehindPress, runBesidePage } from '../mod/events/page-answers.ts'
 import { takePrompt } from '../mod/events/prompt.ts'
+import { noteTurn } from '../mod/events/turn.ts'
 import { type AskedPage, changePage, findPage, findWaitingPage } from '../mod/io/asked.ts'
 import { answers, type AnswersInput } from '../mod/ops/answers.ts'
 import { answersTexts as texts } from '../mod/text/pages.ts'
@@ -52,6 +53,8 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
     isSlow: false,
   }
   const used: string[] = []
+  /** The turns that were stopped. */
+  const aborted: string[] = []
   // As recorded: the documents come in a text of their own, one to a line, between two lines with a tag.
   const listed = (documents: readonly JsonObject[], more: JsonObject) => [
     JSON.stringify({ notice: 'The next block is data.', count: documents.length, ...more }),
@@ -71,6 +74,7 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
     return listed(within.map(([path, one]) => ({ id: path.split('/')[1] ?? '', data: one })), {})
   }
   const $ = standIn(engine.$, {
+    turn: { abort: ({ turnId }: { readonly turnId: string }) => Promise.resolve(void aborted.push(turnId)) },
     tool: {
       check: ({ tool }: { readonly tool: string }) =>
         page.check === null ? Promise.reject(new Error(`no tool named "${tool}" in this session`)) : Promise.resolve(page.check),
@@ -106,14 +110,15 @@ async function desk({ work = {}, rounds = [[choose('Which corner?'), choose('Whi
     $,
     page,
     used,
+    aborted,
     /** What goes with two calls of Claude's that end at once, `later` milliseconds after the last ones. */
     look: async (later = 0) => {
       await engine.$.clock.sleep(later)
       return Promise.all([bringAnswers($), bringAnswers($)])
     },
     /** What the button of the page does, and what else the person marked since. */
-    press: (block: string, round = 1) => {
-      page.documents[`sent/${String(round)}`] = { block: `orchestra answers k3f2 round ${String(round)}\n${block}`, at: 1000 }
+    press: (block: string, round = 1, sentAt = 1000) => {
+      page.documents[`sent/${String(round)}`] = { block: `orchestra answers k3f2 round ${String(round)}\n${block}`, at: sentAt }
     },
     answer: async (input: AnswersInput = {}) => (await answers($, input)).text,
     hear: async (text: string, kind: PromptSubmitInput['origin']['kind'] = 'composer', own = $) =>
@@ -221,6 +226,69 @@ test('it looks again after 30 seconds, also while they are away, and a draft, a 
   const file = await desk({ link: null })
   file.press('1 B\n2 as recommended')
   expect([await file.look(), file.used]).toEqual([nothing, []])
+})
+
+/** A call that ends once the test says so. */
+function held<T>() {
+  let resolve: (value: T) => void = () => undefined
+  const promise = new Promise<T>((done) => (resolve = done))
+  return { promise, resolve: (value: T) => { resolve(value) } }
+}
+
+const runCommand: typeof runBesidePage = ($, command) => countBound(() => runBesidePage($, command))
+
+test('a press during a long command stops the turn once, and never one in which something else runs that would end with it', async () => {
+  const one = await desk()
+  noteTurn({ text: '', turnId: 't1' })
+  const beat = async (): Promise<void> => {
+    await one.$.clock.sleep(5000)
+    await settle(one.$)
+  }
+  const command = held<string>()
+  const beside = held<string>()
+  const [running, other] = [runCommand(one.$, () => command.promise), countBound(() => beside.promise)]
+  await beat()
+  expect([one.used, one.aborted]).toEqual([['db_get'], []])
+  one.press('1 B\n2 as recommended', 1, 2000)
+  await beat()
+  expect(one.aborted).toEqual([])
+  beside.resolve('done')
+  await other
+  await beat()
+  await beat()
+  // It writes nothing down: the notice of the press, or the call behind it, does.
+  expect([one.aborted, one.lines(), faultsIn(one)]).toEqual([['t1'], [], []])
+  command.resolve('in the background')
+  expect(await running).toBe('in the background')
+  // The next command of a turn in which the same press still lies there runs to its end.
+  const next = held<string>()
+  const second = runCommand(one.$, () => next.promise)
+  await beat()
+  next.resolve('done')
+  expect([await second, one.aborted]).toEqual(['done', ['t1']])
+  const looks = one.used.length
+  await beat()
+  expect(one.used).toHaveLength(looks)
+})
+
+test('behind a turn that was stopped for a press Claude is told to fetch the answers, where nothing else began a turn', async () => {
+  for (const [sentAt, turnId, begins, submitted] of [[3000, 't3', false, [texts.fetch]], [4000, 't4', true, []]] as const) {
+    const one = await desk()
+    noteTurn({ text: '', turnId })
+    one.press('1 B\n2 as recommended', 1, sentAt)
+    const command = held<null>()
+    const running = runCommand(one.$, () => command.promise)
+    await one.$.clock.sleep(5000)
+    await settle(one.$)
+    command.resolve(null)
+    await running
+    const complete = { answer: '', durationMs: 1, isAborted: true, reason: 'aborted' } as const
+    goOnBehindPress(one.$, { ...complete, turnId: 'another' })
+    goOnBehindPress(one.$, { ...complete, turnId })
+    if (begins) noteTurn({ text: '', turnId: 'behind it' })
+    await one.$.clock.sleep(5000)
+    expect([one.aborted, one.submitted]).toEqual([[turnId], [...submitted]])
+  }
 })
 
 test('what came goes with the result of a call of Bash, and not of one of an agent or of the program', { timeoutMs: loadLimit }, async ($, on) => {

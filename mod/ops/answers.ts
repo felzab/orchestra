@@ -103,13 +103,28 @@ const correctedFor = 60 * 60_000
  * one that was taken in.
  */
 export async function findNews($: EngineInterface): Promise<string | null> {
+  const awaited = await findAwaited($)
+  return awaited === null ? null : takeSent($, awaited.work, awaited.asked, answersTexts.endingWithin)
+}
+
+/** When something was sent that is not written down yet, `null` where nothing was, or `undefined` where no page can bring anything. */
+export async function findSentAt($: EngineInterface): Promise<number | null | undefined> {
+  const asked = (await findAwaited($))?.asked
+  const own = asked?.rounds.at(-1)
+  if (!asked?.link || own === undefined) return undefined
+  const sent = await inTime($, readFromPage($, asked.link, own), lookLimit, null)
+  if (sent === null || typeof sent === 'string') return null
+  return (await compare($, own, sent.given)).changed.length === 0 ? null : sent.at
+}
+
+/** The page of this conversation's work from which answers can still come. */
+async function findAwaited($: EngineInterface): Promise<{ readonly work: Work; readonly asked: AskedPage } | null> {
   const work = await findOwnWork($)
   const asked = work === null ? null : await findPage($, work.name)
-  const takenAt = asked?.rounds.at(-1)?.takenAt ?? null
   if (work === null || asked === null) return null
+  const takenAt = asked.rounds.at(-1)?.takenAt ?? null
   const isJustTaken = takenAt !== null && (await $.clock.now()) - Date.parse(takenAt) < correctedFor
-  if (!isJustTaken && waitingOn(asked) === null) return null
-  return takeSent($, work, asked, answersTexts.endingWithin)
+  return isJustTaken || waitingOn(asked) !== null ? { work, asked } : null
 }
 
 /**
@@ -142,6 +157,15 @@ async function readFromPage(
   return faults.length > 0 ? answersTexts.faulty(faults) : { given, at: read.value.at }
 }
 
+/** What of a round's answers is new, beside all of them as they are kept, and which of their fields held a secret. */
+async function compare($: EngineInterface, own: Round, given: ReadonlyMap<number, Given>) {
+  const { value, fields } = await maskValue($, Object.fromEntries(given) as unknown as JsonObject)
+  // A paste that was cut off takes no earlier answer away.
+  const kept = { ...own.answers, ...(value as unknown as Readonly<Record<string, Given>>) }
+  const isNew = ({ number }: AskedItem): boolean => JSON.stringify(kept[number]) !== JSON.stringify(own.answers?.[number])
+  return { kept, fields, changed: own.answers === null ? own.items : own.items.filter(isNew) }
+}
+
 /**
  * Writes down what is new of a round's answers, in the person's words first and then in the record of the page, and gives the
  * text for Claude, or `null` where nothing is new.
@@ -154,11 +178,7 @@ async function record(
   given: ReadonlyMap<number, Given>,
   ending = work.endedAt === null ? answersTexts.ending : answersTexts.endingOver,
 ): Promise<string | null> {
-  const { value, fields } = await maskValue($, Object.fromEntries(given) as unknown as JsonObject)
-  // A paste that was cut off takes no earlier answer away.
-  const kept = { ...own.answers, ...(value as unknown as Readonly<Record<string, Given>>) }
-  const isNew = ({ number }: AskedItem): boolean => JSON.stringify(kept[number]) !== JSON.stringify(own.answers?.[number])
-  const changed = own.answers === null ? own.items : own.items.filter(isNew)
+  const { kept, fields, changed } = await compare($, own, given)
   if (changed.length === 0) return null
 
   /** The later round that asks an item in the same words, whose answer counts, or `undefined`. */

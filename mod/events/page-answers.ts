@@ -1,14 +1,15 @@
 // The answers from a page as they reach the conversation: in the person's message, or as a notice of a comment on the page.
-import type { EngineInterface, PromptSubmitInput } from 'claude-code'
+import type { EngineInterface, PromptSubmitInput, TurnCompleteInput } from 'claude-code'
 import { type Block, findBlock } from '../core/block.ts'
 import { readNotice } from '../core/comment-frame.ts'
 import { orFault } from '../io/fault.ts'
 import { readFirstComment, ruleOn } from '../io/publish.ts'
 import { keepWords } from '../io/said.ts'
 import { maskWords } from '../io/words.ts'
-import { findNews, takeAnswers } from '../ops/answers.ts'
+import { findNews, findSentAt, takeAnswers } from '../ops/answers.ts'
 import { answersTexts } from '../text/pages.ts'
 import { isTheirs } from './answers.ts'
+import { turnNow } from './turn.ts'
 
 /**
  * Records them, and gives the text that goes on to Claude in the prompt's place, or `null` for any other prompt. Behind a
@@ -51,4 +52,61 @@ export async function bringAnswers($: EngineInterface): Promise<string | null> {
   if (now < lookAgainAt) return null
   lookAgainAt = now + pause
   return findNews($)
+}
+
+/** The calls of the main conversation that would end with its turn: all but a shell command that has begun. */
+let bound = 0
+export async function countBound<T>(call: () => Promise<T>): Promise<T> {
+  bound += 1
+  try {
+    return await call()
+  } finally {
+    bound -= 1
+  }
+}
+
+const beat = 5000
+/** The press for which a turn was stopped last. One that cannot be taken in stops no second one. */
+let stoppedFor = 0
+/** The turn that was stopped and that nothing has followed yet. */
+let stopped = ''
+
+/**
+ * Runs a shell command that `countBound` counts, which can take long, and looks at the page meanwhile. Once something was sent, it stops the turn: Claude
+ * Code then moves the command to the background, where it goes on and brings its result by itself, and the notice of the press,
+ * which waited for the turn's end, begins the next one at once.
+ */
+export async function runBesidePage<T>($: EngineInterface, command: () => Promise<T>): Promise<T> {
+  let isOver = false
+  let isLooking = false
+  const look = async (): Promise<void> => {
+    const sentAt = await findSentAt($)
+    if (sentAt === undefined) timer.cancel()
+    if (!sentAt || sentAt === stoppedFor || isOver || bound > 0) return
+    timer.cancel()
+    stoppedFor = sentAt
+    stopped = turnNow()
+    await $.turn.abort({ turnId: stopped })
+  }
+  const timer = $.clock.every(beat, () => {
+    if (isLooking) return
+    isLooking = true
+    void orFault($, { event: 'tool.run' }, look).then(() => (isLooking = false))
+  })
+  bound -= 1
+  try {
+    return await command()
+  } finally {
+    bound += 1
+    isOver = true
+    timer.cancel()
+  }
+}
+
+/** Run at the end of each turn. Behind one that was stopped for a press Claude goes on, also where the notice stays away. */
+export function goOnBehindPress($: EngineInterface, { turnId }: TurnCompleteInput): void {
+  if (turnId !== stopped) return
+  $.clock.after(beat, () => {
+    if (turnNow() === turnId) void orFault($, { event: 'turn.complete' }, () => $.prompt.submit({ text: answersTexts.fetch }))
+  })
 }
