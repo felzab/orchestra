@@ -8,7 +8,6 @@ const reasons: Readonly<Record<Harm, string>> = {
   cat: '`cat` with no file and no input waits for a keyboard, and nobody types here: name the file, or hand it its text by a pipe or a heredoc.',
   backtick:
     "Inside double quotes, and in a heredoc whose delimiter is not quoted, the shell runs what stands between backticks: write literal text in single quotes or through a file, and a command's output as $(...).",
-  card: "This has a browser compute on the graphics card, and a fault of the card's driver can bring down the whole computer: use --disable-gpu, or --use-angle=swiftshader for WebGL.",
   environment:
     'This prints every environment variable, and keys and passwords can be among them: read the one you need by its name.',
   reset:

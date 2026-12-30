@@ -2,13 +2,15 @@
 import type { EngineInterface, PromptSubmitInput, ToolCallInput, ToolCallResult } from 'claude-code'
 import { orFault } from '../io/fault.ts'
 import { beginWords, keepsWords, keepWords, type Words } from '../io/said.ts'
-import { answerTexts } from '../text/answers.ts'
+import { saidTexts } from '../text/answers.ts'
 import { readQuestions, refuseDialog } from './away.ts'
+
+/** Whether a prompt is the person's own. A run without a screen, as `claude -p`, gives the words of whoever started it as `sdk`. */
+export const isTheirs = ({ kind }: PromptSubmitInput['origin']): boolean => ['composer', 'bridge', 'sdk'].includes(kind)
 
 /** Run at each prompt: the person's own goes into `answers.jsonl`, or without an open work into `saidBefore`. */
 export async function noteWords($: EngineInterface, { text, origin, isMeta }: PromptSubmitInput): Promise<void> {
-  // A run without a screen, as `claude -p`, gives the words of whoever started it as `sdk`.
-  if (isMeta === true || !['composer', 'bridge', 'sdk'].includes(origin.kind)) return
+  if (isMeta === true || !isTheirs(origin)) return
   const start = /^\s*\/orchestra:start(?:\s|$)/.exec(text)
   if (start !== null) await beginWords($)
   else if (!(await keepsWords($))) return
@@ -33,7 +35,7 @@ const ofEnd = 5_000
 const cutPaste = (words: string): string =>
   words.length <= longest
     ? words
-    : `${words.slice(0, longest - ofEnd)}\n${answerTexts.cut(words.length - longest)}\n${words.slice(-ofEnd)}`
+    : `${words.slice(0, longest - ofEnd)}\n${saidTexts.cut(words.length - longest)}\n${words.slice(-ofEnd)}`
 
 /**
  * The result of a dialog, which `goOn` opens once, after each question with its answer was written down. While the person is away

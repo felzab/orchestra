@@ -21,12 +21,8 @@ export async function whyHeld($: EngineInterface, work: Work, who: 'check' | 'ag
 
 const toldWeek = { plugin: 'orchestra', key: 'toldWeek' } as const
 
-/**
- * What the message on the stop hangs on: a new week, another stop, and a reset too far ahead to go on by itself after it, which
- * comes nearer, each need it anew. The share alone does not.
- */
-const keyOf = ({ stop, resetsAt, continueAfterReset, untilReset }: WeekStand): string =>
-  [stop, resetsAt === null ? '' : momentOf(resetsAt), continueAfterReset && untilReset === null ? 'far' : ''].join(' ')
+/** What the message on the stop hangs on: a new week and another stop each need it anew. The share alone does not. */
+const keyOf = ({ stop, resetsAt }: WeekStand): string => [stop, resetsAt === null ? '' : momentOf(resetsAt)].join(' ')
 
 /** Whether this conversation had the message on the stop as the week stands now. */
 export async function wasTold($: EngineInterface, stand: WeekStand): Promise<boolean> {

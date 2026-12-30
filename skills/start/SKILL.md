@@ -70,8 +70,9 @@ nothing of tools.
 - What comes from outside, by hand or from a program, is wrong one day: name in plain words what cannot be read or does
   not fit, and count of it only what can mean one thing.
 - Use the result once as they will and once wrongly. Look at each page as a picture, at a phone's width and at a
-  computer's, and as it prints; what one sees first does what their words wish. Walk it by the Tab key alone. Start a
-  browser only with `--headless --disable-gpu --disable-features=msImplicitSignin`, and open no window.
+  computer's, and as it prints where somebody will print it; what one sees first does what their words wish. Walk it by
+  the Tab key alone. Start a browser only with `--headless --disable-gpu --disable-features=msImplicitSignin`, and open
+  no window.
 - Try things in a copy in a new folder with a name of its own that reaches no file, account or person of theirs.
   Delete it afterwards in a command of its own, by its path written out.
 - See each test of what matters fail once, at most three for a wish, and write none for what another test catches.

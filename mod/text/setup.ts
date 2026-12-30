@@ -82,9 +82,9 @@ const questions: Readonly<Record<PersonSetting, (own: JsonValue, used: number) =
     question:
       "When the weekly limit starts anew. That happens once a week, at a time of your account's own, and work that the " +
       'weekly stop held back can then go on. For example, the stop comes on Monday evening with two tasks left, and your ' +
-      'limit starts anew on Tuesday morning. Should orchestra then go on with the two tasks by itself, or wait until you ' +
-      'write? It can go on by itself only if you leave this computer on and this conversation open, and only if the ' +
-      'limit starts anew within 24 hours.',
+      'limit starts anew on Thursday morning. Should orchestra then go on with the two tasks by itself, or wait until you ' +
+      'write? It can go on by itself only while this computer is on and this conversation open. Where the computer sleeps ' +
+      'at that moment, it goes on once it is awake again.',
     options: marked(
       [
         {

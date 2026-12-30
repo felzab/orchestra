@@ -33,9 +33,37 @@ export const placeLine = (agentId: string): string => `This check takes the plac
 export const notOpenedLine = 'Not opened:'
 
 /** The files behind that line, an empty text where the answer has no such line, or `null` for none. */
-export function notOpenedIn(answer: string): string | null {
-  const said = [...answer.matchAll(new RegExp(`^[ \\t*_-]*${notOpenedLine}[ \\t*_]*(.*?)[\\s*_.]*$`, 'gim'))].at(-1)?.[1] ?? ''
-  return said.toLowerCase() === 'none' ? null : said
+function notOpenedIn(answer: string): string | null {
+  // The page shows the line between quotation marks, and an agent may keep them or make a heading of it.
+  const said = [...answer.matchAll(new RegExp(`^[ \\t*_>#"'\`-]*${notOpenedLine}[ \\t*_]*(.*?)[\\s*_.]*$`, 'gim'))].at(-1)?.[1] ?? ''
+  return /^["'`]*(?:none|nothing)["'`.]*$/i.test(said) ? null : said
+}
+
+/**
+ * What is left unopened behind an answer to the last look of a check, in the form of `Look.notOpened`. Who was sent for one harm
+ * alone owes no such line. A second answer to the same look, `isSecond`, that has none leaves what the first one said, and one to
+ * a further message has nothing to say where nothing was left before.
+ */
+export function leftBehind({ errand, looks }: Check, answer: string, isSecond: boolean): string | null {
+  if (errand === 'harm') return null
+  const files = notOpenedIn(answer)
+  if (files !== '') return files
+  if (isSecond) return looks.at(-1)?.notOpened ?? null
+  return looks.at(-2)?.notOpened === null ? null : ''
+}
+
+/**
+ * The shares of a review that nobody has read, each once: whoever was sent for it has not answered, and nobody else who was sent
+ * for the same one has, or is `atWork` on it.
+ */
+export function unreadShares({ kind, wishAt, checks }: Work, atWork: readonly Check[]): readonly string[] {
+  if (kind !== 'question') return []
+  const isRead = ({ looks }: Check): boolean => (looks.at(-1)?.answeredAt ?? null) !== null
+  const isOfWish = ({ looks }: Check): boolean => (looks.at(-1)?.askedAt ?? '') >= wishAt
+  const settled = [...checks.filter(isRead), ...atWork].map(({ share }) => share)
+  return [...new Set(checks.filter(isOfWish).map(({ share }) => share))].flatMap((share) =>
+    settled.includes(share) ? [] : [share ?? ''],
+  )
 }
 
 /** What keeps a work open until somebody has looked. */

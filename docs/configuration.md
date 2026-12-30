@@ -10,7 +10,7 @@ holds for everybody who works on the project, and stands in a file of it.
 | Setting | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
 | `usageStopPercent` | The share of your weekly limit, in percent, at which orchestra begins nothing new. [More on it](#the-weekly-stop) | a whole number from 1 to 100 | `80`, and 95 on the plan Ultra | `person` |
-| `continueAfterReset` | Whether work that waits at the weekly stop goes on by itself once the new week begins. It can where that is at most 24 hours away, this computer stays on and the conversation open. `false`: it waits for a message of yours | `true`, `false` | `false` | `person` |
+| `continueAfterReset` | Whether work that waits at the weekly stop goes on by itself once the new week begins. That can be days later. It needs this computer on and the conversation open, and after a sleep of the computer it goes on once that is awake. `false`: it waits for a message of yours | `true`, `false` | `false` | `person` |
 | `faultReports` | What happens where orchestra itself has a fault. `show-first`: you are told in one line, with the command that writes a report. It becomes public on GitHub, under your name, only if you send it. `never`: you are only told of the fault | `show-first`, `never` | `show-first` | `person` |
 | `publishPages` | Whether a page with questions to you is put on your Claude account, where your phone can open it. [What is stored there](safety.md#what-leaves-your-computer). `ask`: you are asked each time. `never`: it stays a file on this computer | `always`, `ask`, `never` | `never` | `person` |
 | `thoroughness` | [How thoroughly work is checked](start.md#how-thoroughly-it-is-checked) where you say nothing else. `auto`: Claude chooses. `thorough`: even a change of a few words is checked | `auto`, `simple`, `thorough` | `auto` | `person` |
@@ -67,8 +67,9 @@ A project can have a command that says whether all is well, such as its tests. I
 - **It runs with your rights** in your folder, on Windows through the Bash of Git for Windows, and in Claude Code's
   [sandbox](https://code.claude.com/docs/en/sandboxing) where that is on. A permission rule of yours that forbids the command
   counts here too. It has no time limit.
-- **It judges the last commit,** the newest state that Git keeps. While files of yours are in no commit it runs only if you
-  agree. A push of the work, which sends it to the project's Git server, waits until the check has passed.
+- **It judges the last commit,** the newest state that Git keeps. Claude first commits what belongs to the work. Files of
+  yours that are in no commit stay as they are, and the check runs with them in the folder. A push of the work, which
+  sends it to the project's Git server, waits until the check has passed.
 
 ## Files that Claude may read
 

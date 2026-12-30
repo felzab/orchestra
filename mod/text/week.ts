@@ -28,14 +28,11 @@ const forThisWork = (words: string, set: Partial<PersonSettings>): string =>
 export const onToLimit = forThisWork('"run to the limit"', { usageStopPercent: 100 })
 
 /** What happens at the reset, in the words the person reads. */
-function whatFollows({ resetsAt, continueAfterReset, untilReset }: Stand): string {
+function whatFollows({ resetsAt, continueAfterReset }: Stand): string {
   const write = `${raised(onceAnew(resetsAt))}, write me a message here and I go on`
   const closed = 'If this conversation is closed by then, type `/orchestra:start` in a new one.'
-  if (resetsAt === null || untilReset === null) {
-    const isFar = resetsAt !== null && continueAfterReset
-    return `${write}.${isFar ? ' That is more than a day away, so I do not go on by myself.' : ''} ${closed}`
-  }
-  // The timer lives in this run of Claude Code alone.
+  if (resetsAt === null) return `${write}. ${closed}`
+  // What waits for it lives in this run of Claude Code alone.
   return continueAfterReset
     ? `I go on by myself ${onceAnew(resetsAt)}, if this computer is on and this conversation still open then. If not, write me a message here, or type \`/orchestra:start\` in a new conversation. Say "wait for me" if you do not want that.`
     : `${write}, or say now that I should go on by myself then, for which this computer has to stay on and this conversation open. ${closed}`
@@ -43,7 +40,7 @@ function whatFollows({ resetsAt, continueAfterReset, untilReset }: Stand): strin
 
 /** What the person reads at the stop, and behind it what Claude does on each of the words it offers them. */
 function message(work: string, stand: Stand): string {
-  const { share, stop, continueAfterReset, untilReset } = stand
+  const { share, stop, resetsAt, continueAfterReset } = stand
   const isBelowLimit = share < 100
   const words = [
     `${String(share)} % of your weekly limit is used, and orchestra stops at ${String(stop)} %. So no new agent starts, and what is left of "${work}" waits.`,
@@ -54,7 +51,7 @@ function message(work: string, stand: Stand): string {
   return [
     `"${words}"`,
     ...(isBelowLimit ? [onToLimit] : []),
-    ...(untilReset === null ? [] : [forThisWork(wait, { continueAfterReset: !continueAfterReset })]),
+    ...(resetsAt === null ? [] : [forThisWork(wait, { continueAfterReset: !continueAfterReset })]),
   ].join(' ')
 }
 
@@ -90,11 +87,11 @@ export const weekTexts = {
     'The week has begun anew, and new agents start once the person has written a message, so this one did not. End this turn and tell them so.',
 
   /** On the phone of a person who is away, where a longer one is cut off before what they can do. */
-  phone: (work: string, { share, stop, resetsAt, continueAfterReset, untilReset }: Stand): string => {
+  phone: (work: string, { share, stop, resetsAt, continueAfterReset }: Stand): string => {
     if (share < stop) return 'The week has begun anew, and what is left waits for you: write a message and I go on.'
     const nothing = `Nothing new starts in "${work}"`
     const reached = share < 100 ? `your weekly stop of ${String(stop)} % is reached` : 'your weekly limit is reached'
-    if (continueAfterReset && untilReset !== null)
+    if (continueAfterReset && resetsAt !== null)
       return `${nothing}: ${reached}. It goes on by itself ${onceAnew(resetsAt)}, if this computer is on and the conversation open.`
     return share < 100
       ? `${nothing}: ${reached}. Open the conversation to say how it goes on.`

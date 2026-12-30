@@ -68,10 +68,14 @@ export const branchTexts = {
     }`,
   /** Behind `givesUp`, with what is said of a work that was not given up. */
   goodEnough: (brings: string): string => `Where they call it good enough: ${brings}`,
-  /** `back` is where the folder stood, or `null` where the work stands on that very branch. */
-  givesUp: (branch: string | null, back: string | null): string =>
+  /**
+   * `back` is where the folder stood, or `null` where the work stands on that very branch. `before` is the last commit of what the
+   * branch held already and is not merged, or `null` for none.
+   */
+  givesUp: (branch: string | null, back: string | null, before: string | null): string =>
     'Where their words give the work up, merge nothing. Commit what is still open of yours, and put their folder back by ' +
     (back === null
       ? '`git revert --no-edit <your first commit>^..HEAD`; where they made commits of their own since, revert yours alone. The earlier commits keep what was built.'
-      : `\`${switchTo} ${back}\`. The Git branch "${branch ?? ''}" keeps what was built.`),
+      : `\`${switchTo} ${back}\`. The Git branch "${branch ?? ''}" keeps what was built.` +
+        (before === null ? '' : ` What it held before ends at commit ${before} and is not merged yet: say so, since a merge or a pull request of the whole branch brings in what they gave up too.`)),
 }
