@@ -255,6 +255,7 @@ test('a work named its own way is found again on that branch, and a folder that 
   expect(await said(own)).toEqual([])
   expect(await said([...own, 'switch -c more', '+more.ts'])).toEqual([])
   expect(await said([...own, 'switch main', 'merge --no-ff shop'])).toEqual([])
+  expect(await said([...own, 'switch main', 'merge --no-ff shop', 'switch --detach HEAD~1', 'switch -c hers'])).toEqual([])
   expect(await said([...own, 'switch main'], { kind: 'question' })).toEqual([])
 })
 
@@ -278,6 +279,15 @@ test('what the person ends by their words is put back where they give it up, and
   expect(commandsIn(await sayEnding(built.$, built.work, true)).slice(0, 4)).toEqual(both)
   built.made.run('/shop', ['switch', 'main'])
   expect(commandsIn(await sayEnding(built.$, built.work, true)).slice(0, 4)).toEqual(both)
+  // A finished work lies on the branch, and only the wish behind it is given up.
+  const givenUp = (from: string | null) => sayEnding(built.$, { ...built.work, from }, true)
+  expect(await givenUp(built.made.commitOf('main'))).not.toContain('What it held before')
+  built.made.run('/shop', ['switch', 'shop'])
+  const finished = built.made.commitOf('shop')
+  built.files.set('/shop/more.ts', 'one')
+  built.made.run('/shop', ['add', '-A'])
+  built.made.run('/shop', ['commit', '-m', 'more'])
+  expect(await givenUp(finished)).toContain(`ends at commit ${finished ?? ''} `)
   const own = project(['+till.ts'])
   expect(commandsIn(await sayEnding(own.$, own.work, true))).toEqual(['git revert --no-edit <your first commit>^..HEAD'])
 })

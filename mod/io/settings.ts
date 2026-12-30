@@ -12,6 +12,7 @@ import {
 } from '../core/settings.ts'
 import type { JsonObject } from '../core/types.ts'
 import type { Work } from '../core/work.ts'
+import { projectFile } from '../text/gate.ts'
 import { settingTexts, storeTexts } from '../text/store.ts'
 import { readTier } from './plan-tier.ts'
 import { changeText, dataFolder, FileTrouble, readText, toText } from './store.ts'
@@ -34,7 +35,7 @@ export interface SettingsInForce {
 type Whose = 'person' | { readonly project: string }
 
 async function pathOf($: EngineInterface, whose: Whose): Promise<string> {
-  return whose === 'person' ? `${await dataFolder($)}/my-settings.json` : `${whose.project}/.claude/orchestra/config.json`
+  return whose === 'person' ? `${await dataFolder($)}/my-settings.json` : `${whose.project}/${projectFile}`
 }
 
 /** What one file of settings holds. It asks no other program, so a fault can be recorded by it. */

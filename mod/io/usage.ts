@@ -25,9 +25,6 @@ export async function readWeek($: EngineInterface): Promise<Week> {
   return { kind: hasReply ? 'noWeeklyWindow' : 'notReadYet' }
 }
 
-/** How far ahead a reset may lie for the work to go on by itself, in milliseconds. */
-const longest = 24 * 60 * 60_000
-
 const waitsForPerson = { plugin: 'orchestra', key: 'waitsForPerson' } as const
 
 /**
@@ -44,8 +41,7 @@ export async function readStand($: EngineInterface, work: Work): Promise<WeekSta
   const { usageStopPercent: stop, continueAfterReset } = (await readSettings($, work.folder, work)).values
   const holds = isHeld({ share, stop, continueAfterReset, mayUseCredits: work.mayUseCredits === true, waitsForPerson: waits })
   if (share >= stop) await $.state.set(waitsForPerson, holds ? share : null)
-  const wait = Date.parse(resetsAt ?? '') - (await $.clock.now())
-  return { share, stop, resetsAt, isHeld: holds, continueAfterReset, untilReset: wait >= 0 && wait <= longest ? wait : null }
+  return { share, stop, resetsAt, isHeld: holds, continueAfterReset }
 }
 
 /** The person's word, by which the work goes on in a new week. */

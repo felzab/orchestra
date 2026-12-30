@@ -2,9 +2,9 @@
 // down here, so that no word of the conversation's own says that somebody looked.
 import type { AgentReportInput, AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput } from 'claude-code'
 import { branchOf } from '../core/agent-tree.ts'
-import { errandLines, linesOfLargeCheck, looksAtWish, placeLine, uncheckedFrom, unreadFrom } from '../core/check.ts'
+import { errandLines, leftBehind, linesOfLargeCheck, looksAtWish, placeLine, uncheckedFrom, unreadFrom } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
-import { changeLastLooks, type Check, holderOf, type Look, messageFile, reportFile, type Work } from '../core/work.ts'
+import { changeLastLooks, type Check, type Look, messageFile, reportFile, type Work } from '../core/work.ts'
 import { findAgent } from '../io/agents.ts'
 import { sayReturn } from '../io/branches.ts'
 import { countChanges } from '../io/changed-count.ts'
@@ -13,7 +13,7 @@ import { commitAt } from '../io/git.ts'
 import { noteAnswer, settleLooks } from '../io/looks.ts'
 import { bringCopy } from '../io/make-tree.ts'
 import { readTime } from '../io/scope.ts'
-import { changeText, changeWork, findOwnWork, readText, readWorks, workFolder } from '../io/store.ts'
+import { changeLooks, changeText, changeWork, findOwnWork, readText, readWorks, workFolder } from '../io/store.ts'
 import { whyHeld } from '../io/week-held.ts'
 import { maskWords } from '../io/words.ts'
 import { refusalWhileStopped } from '../ops/stop.ts'
@@ -137,9 +137,10 @@ async function startCheck(
   const commit = brought ?? (await commitAt($, work.folder, `refs/heads/${branchOf(agentId)}`))
   const look: Look = { askedAt, commit, answeredAt: null, status: null, tokens: null, notOpened: null }
   const startedIn = await $.session.id()
+  const share = work.kind === 'build' ? null : (await maskWords($, e.prompt.replace(await orderOf($, work), '').trim())).text
   await changeWork($, work.name, ({ checks }) => {
     const known = checks.find((one) => one.agentId === agentId)
-    const check: Check = known ?? { agentId, ...errandIn(e.prompt, checks), startedIn, looks: [] }
+    const check: Check = known ?? { agentId, ...errandIn(e.prompt, checks), share, startedIn, looks: [] }
     return { checks: [...checks.filter((one) => one !== known), { ...check, looks: [...check.looks, look] }] }
   })
   return started
@@ -159,12 +160,11 @@ const undelivered = 'The subagent ended without delivering a report'
 /** Run as an agent answers. Whether it has ended with that, `settleLooks` finds out later: within this event it is still listed as running. */
 export async function takeReport($: EngineInterface, { agentId, subagentType, status, text }: AgentReportInput): Promise<void> {
   if (subagentType !== checkType) return
-  const own = await $.session.id()
-  // Another work may have been opened here since it went out.
+  // Another work may have been opened here since it went out, and this one may have given way or gone on elsewhere.
   const find = async () => {
     for (const work of (await readWorks($)).works) {
       const check = work.checks.find((one) => one.agentId === agentId)
-      if (check !== undefined && holderOf(work) === own) return { work, check }
+      if (check !== undefined) return { work, check }
     }
     return null
   }
@@ -176,9 +176,12 @@ export async function takeReport($: EngineInterface, { agentId, subagentType, st
   if (found === null) return
   const { work, check } = found
   const path = reportFile(await workFolder($, work.name), agentId, check.looks.length)
-  const hasText = text.trim() !== '' && !text.startsWith(undelivered)
-  if (status === 'completed' && hasText) {
+  const isSecond = (await readText($, path)).kind === 'found'
+  const isAnswer = status === 'completed' && text.trim() !== '' && !text.startsWith(undelivered)
+  let left: Partial<Look> = {}
+  if (isAnswer) {
     const { text: words } = await maskWords($, text.trim())
+    left = { notOpened: leftBehind(check, words, isSecond) }
     // Two answers can belong to one look, and the second may be "my report stands".
     await changeText($, path, (old) => {
       const both = [old?.trim() ?? '', words].filter((one) => one !== '').sort((one, other) => other.length - one.length)
@@ -186,15 +189,14 @@ export async function takeReport($: EngineInterface, { agentId, subagentType, st
     })
   }
   // One that a command of its own woke again may have nothing to add to the report it has given, or be stopped then.
-  const hasAnswered = (await readText($, path)).kind === 'found'
-  const kept = hasAnswered ? 'completed' : status === 'completed' ? 'failed' : status
+  const kept = isSecond || isAnswer ? 'completed' : status === 'completed' ? 'failed' : status
   // Claude Code takes an agent off its list about a minute after its end, and the figure goes with it.
   const tokens = (await findAgent($, agentId))?.tokenCount || null
   noteAnswer(agentId)
-  await changeLook($, work, agentId, { status: kept, tokens })
+  await changeLook($, work, agentId, { status: kept, tokens, ...left })
 }
 
 /** Changes the last look of an agent, where the work has one of it. */
 async function changeLook($: EngineInterface, work: Work, agentId: string, change: Partial<Look>): Promise<void> {
-  await changeWork($, work.name, ({ checks }) => ({ checks: changeLastLooks(checks, (id) => id === agentId, change) }))
+  await changeLooks($, work.name, ({ checks }) => ({ checks: changeLastLooks(checks, (id) => id === agentId, change) }))
 }

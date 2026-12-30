@@ -8,7 +8,7 @@ import { end } from '../mod/ops/end.ts'
 import { open } from '../mod/ops/open.ts'
 import { status } from '../mod/ops/status.ts'
 import { findOpenQuestions } from '../mod/io/said.ts'
-import { answerTexts } from '../mod/text/answers.ts'
+import { saidTexts } from '../mod/text/answers.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { data, faultsIn, inProject, makeCaller, shownIn } from './caller.ts'
@@ -95,7 +95,7 @@ test('of a long paste the middle is left out and named, and what they typed arou
   await says(`Before. ${'x'.repeat(40_000)} And behind.`)
   const words = wordsIn()[0] ?? ''
   expect([words.startsWith('Before. x'), words.endsWith('x And behind.')]).toEqual([true, true])
-  expect(words).toContain(answerTexts.cut(10_020))
+  expect(words).toContain(saidTexts.cut(10_020))
   expect(words.length < 30_100).toBe(true)
   await says('y'.repeat(30_000))
   expect(wordsIn()[1]).toBe('y'.repeat(30_000))

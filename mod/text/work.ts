@@ -29,6 +29,8 @@ export const workTexts = {
     (work.stoppedAt === null ? '' : 'They stopped it, and open lifts that stop. ') +
     (isCutOff ? 'Its check was cut off before it answered, so another goes out once all is built. ' : '') +
     `To go on with it, call open with "${work.name}" in work.`,
+  /** Behind what `unreadShares` in mod/text/check.ts says. */
+  givesCall: 'Open gives the call for it.',
   /** Of a page of questions, for whoever takes the work up and behind a compaction, where nothing else names it. */
   pageWaits: ({ title, count, at }: { readonly title: string; readonly count: number; readonly at: string }): string =>
     `The page "${title}" at ${at} waits for ${counted(count, 'answer')} of theirs. Ask none of its questions anywhere else, and build no other page meanwhile.`,
@@ -48,7 +50,7 @@ export const workTexts = {
 
   // Another conversation
   atWork: ({ name, title }: Work, isNew: boolean): string =>
-    `Ask before anything else: "'${name}' was worked on in ${inConversation(title)} in the last minutes. If you go on here, that conversation finishes what it is doing now and then stops. Nothing it has saved is lost. ` +
+    `${isNew ? 'Unless they want an answer or a review alone, which stops nobody, ask' : 'Ask'} before anything else: "'${name}' was worked on in ${inConversation(title)} in the last minutes. If you go on here, that conversation finishes what it is doing now and then stops. Nothing it has saved is lost. ` +
     (isNew ? 'For a different piece of work, open a conversation with a folder of its own: switch on Worktree in the app, or start claude --worktree <name> in a terminal. ' : '') +
     `Go on here${isNew ? ' all the same' : ''}?" On a no change nothing and stop.`,
   lastWorkedOn: ({ name, title, workedAt }: Work): string =>
@@ -99,6 +101,12 @@ export const workTexts = {
   /** For a work that somebody has checked by now, whose further check `end` asks for. */
   wasChecked: (reports: readonly string[]): string =>
     `It was checked before, and what was found stands in ${reports.join(', ')}: correct what of it is true and still stands. What is still to be checked end says.`,
+  /** For a work that nobody has checked yet since the last wish. */
+  wasFound: (reports: readonly string[]): string =>
+    `An agent has already looked at one side of what is built, and what it found stands in ${reports.join(', ')}: correct first what of it is true and still stands, and commit.`,
+  /** For a review. */
+  wasReviewed: (reports: readonly string[]): string =>
+    `What was found so far stands in ${reports.join(', ')}: read it before you give the answer.`,
   needsBuild: 'It changes nothing, as a review or an answer. Where they want it built after all, call open again with "build" in kind.',
   /** What the person is shown as a new work begins. `isAsked` is whether Claude Code asks them about each command. */
   begins: (isAsked: boolean): string =>

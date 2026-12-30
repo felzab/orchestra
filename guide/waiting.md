@@ -4,7 +4,8 @@ Do what fits, and then go on with the start's own page. Where `begin` says that 
 orders and leave this page.
 
 - **A work that stopped:** go on with it at once, as `begin` says, and ask nothing. Say in one sentence which work it is
-  and when it was last worked on, and where its check was cut off, say that too: another goes out once all is built.
+  and when it was last worked on, and where its check was cut off or a part of a review was read by nobody, say that too:
+  another agent goes out for it, as `begin` or `open` says.
 - **Several works, and none was taken:** ask which one, and call `begin` with it in `work`.
 - **They typed the name of a work:** call `begin` with an unfinished one in `work`; of one with a next stage begin
   that stage by `open`, as `begin` says.

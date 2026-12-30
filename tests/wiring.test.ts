@@ -2,10 +2,13 @@
 // over the check to its end. A table holds that each other event reaches its handler, and that its answer comes back. The first
 // cases go red where mod/index.ts does not pass an event on as it came, runs what lies beneath twice, or records a failure that
 // is Claude Code's own.
-import { type Engine, expect, test } from 'claude-code/testing'
+import { type Engine, expect, type MockClock, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/work.ts'
 import { awayTexts } from '../mod/text/away.ts'
+import { faultTexts } from '../mod/text/fault.ts'
 import { copyTexts } from '../mod/text/folder.ts'
+import { searchTexts } from '../mod/text/guards.ts'
+import { opening } from '../mod/text/week.ts'
 import { answerFrom, data, faultsIn, inProject, makeCaller, me, started } from './caller.ts'
 import { loadLimit, now, standIn } from './engine.ts'
 
@@ -102,6 +105,9 @@ test(
     expect(await $.agent.spawn(spawned)).toMatchObject({ agentId: 'a1' })
     expect(await $.vcs.isolate(isolated)).toEqual({ deny: copyTexts.broke })
     expect(reached).toEqual(['Agent', 'agent.spawn'])
+    // Nothing stands beneath a command that the program answers itself.
+    const typed = { command: 'orchestra:stop', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as const
+    expect(await $.command.run(typed)).toEqual({ text: faultTexts.noAnswer, exitCode: 1 })
   },
 )
 
@@ -112,6 +118,10 @@ const read = { tool: 'Read', input: { file_path: `${data}/works/shop/answers.jso
 const inCopy = { ...read, input: { file_path: '/shop/.claude/worktrees/agent-a1/a.txt' }, agentId: 'a1' }
 const stash = { tool: 'Bash', input: { command: 'git stash' }, tool_use_id: 'u1' } as const
 const week = { kind: 'seven_day', percentUsed: 99 } as const
+const hours = { kind: 'five_hour', percentUsed: 100, resetsAt: ago(-60) } as const
+const limited = { ...turnEnd, reason: 'error' } as const
+/** What Claude Code answers for a command that it moved to the background at its time limit. */
+const moved = { timedOutAfterMs: 120_000, backgroundTaskId: 'b1' }
 
 /**
  * What only the handler of this event brings about, `seen` telling it from what Claude Code answers and from the engine. The
@@ -120,7 +130,7 @@ const week = { kind: 'seven_day', percentUsed: 99 } as const
 const events: readonly {
   readonly event: string
   readonly work?: Partial<Work>
-  readonly seen: ($: Engine, engine: Caller) => Promise<unknown>
+  readonly seen: ($: Engine, engine: Caller, clock: MockClock) => Promise<unknown>
   readonly wanted: unknown
 }[] = [
   {
@@ -130,6 +140,38 @@ const events: readonly {
       return (await $.tool.offer({ tool: 'mcp__orchestra__begin', provider } as Parameters<Engine['tool']['offer']>[0])).isOffered
     },
     wanted: true,
+  },
+  {
+    event: 'prompt.submit',
+    work: { awaySince: ago(9) },
+    seen: async ($) => (await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' } })).context,
+    wanted: [awayTexts.forClaude(ago(9))],
+  },
+  {
+    event: 'turn.complete at the five-hour limit',
+    work: { awaySince: ago(9) },
+    seen: async ($, { submitted }, clock) => {
+      await $.turn.complete(limited)
+      await clock.advance(66 * 60_000)
+      return submitted
+    },
+    wanted: [`${opening} ${awayTexts.alone}`],
+  },
+  {
+    event: 'turn.start',
+    work: { awaySince: ago(9) },
+    seen: async ($, { submitted }, clock) => {
+      await $.turn.complete(limited)
+      await $.turn.start({ text: '', turnId: 't2' })
+      await clock.advance(66 * 60_000)
+      return submitted
+    },
+    wanted: [],
+  },
+  {
+    event: 'tool.call of a search',
+    seen: async ($) => (await $.tool.call({ tool: 'Bash', command: 'grep -r till .' })).result,
+    wanted: { stderr: searchTexts.stopped(120) },
   },
   {
     event: 'session.compact',
@@ -191,8 +233,8 @@ const events: readonly {
 for (const { event, work = {}, seen, wanted } of events) {
   test(`the handler of ${event} is reached, and what it answers comes back`, { timeoutMs: loadLimit }, async ($, on) => {
     const engine = makeCaller({ work, files: { [read.input.file_path]: '' } })
-    const usage = { startedAt: 0, context: { window: 1_000_000 }, rateLimits: event === 'session.measure' ? [week] : [] }
-    answerFrom({ ...engine, $: standIn(engine.$, { session: { usage: () => Promise.resolve(usage) } }) }, on)
+    const usage = { startedAt: 0, context: { window: 1_000_000 }, rateLimits: event === 'session.measure' ? [week] : [hours] }
+    const clock = answerFrom({ ...engine, $: standIn(engine.$, { session: { usage: () => Promise.resolve(usage) } }) }, on)
     on('session.cwd', () => ({ value: '/shop' }))
     on('session.append', (_$, e, next) => {
       engine.appended.push({ text: JSON.stringify(e.message.content) })
@@ -201,18 +243,18 @@ for (const { event, work = {}, seen, wanted } of events) {
     on('state.get', { plugin: 'engine', key: 'rules' }, () => ({
       value: { value: { rules: [{ behavior: 'deny', rule: 'Read(//shop/a.txt)' }], directories: [] }, version: 1 },
     }))
-    // Claude Code's own verdict: the rule bars the file in the project, and all else is asked about.
-    on('tool.check', (_$, { input }) =>
-      (input as { readonly file_path?: string }).file_path?.endsWith('/shop/a.txt') === true
-        ? { decision: 'deny', rule: 'Read(//shop/a.txt)' }
-        : { decision: 'ask' },
-    )
-    on('tool.call', () => ({ result: 'done' }))
+    // Claude Code's own verdict: the rule bars the file in the project, any other is asked about, and all else runs.
+    on('tool.check', (_$, { input }) => {
+      const { file_path: path } = input as { readonly file_path?: string }
+      if (path?.endsWith('/shop/a.txt') === true) return { decision: 'deny', rule: 'Read(//shop/a.txt)' }
+      return { decision: path === undefined ? 'allow' : 'ask' }
+    })
+    on('tool.call', (_$, e) => ({ result: e.tool === 'Bash' ? moved : 'done' }))
     on('session.compact', (_$, e) => ({ messages: e.messages }))
     on('turn.complete', (_$, e) => ({ text: e.answer }))
     on('classic.UserPromptSubmit', () => ({}))
     on('classic.PermissionRequest', () => ({}))
-    expect(await seen($, engine)).toEqual(wanted)
+    expect(await seen($, engine, clock)).toEqual(wanted)
   })
 }
 

@@ -66,6 +66,8 @@ export interface Engine {
   readonly asked: string[]
   /** What was done to the files, each as `write <path>`, `rename <from> <to>` or `remove <path>`. */
   readonly steps: string[]
+  /** Moves what the clock shows by so many milliseconds, and no timer with it, as while a computer sleeps or its clock is set. */
+  readonly jump: (milliseconds: number) => void
   /** The lines that were logged, each with where it went. */
   readonly logged: { readonly text: string; readonly to: string }[]
   /** The lines that were added to a conversation for the model, each with the agent whose it is. */
@@ -86,7 +88,7 @@ export function makeEngine(given: Given = {}): Engine {
   const appended: { text: string; agentId?: string }[] = []
   const submitted: string[] = []
   const answers = [...(given.answers ?? [])]
-  const timers = new Set<{ at: number; run: () => void }>()
+  const timers = new Set<{ at: number; run: () => void; every?: number }>()
   let time = given.now ?? now
 
   // The words of the system, and then the code where Claude Code's own text has it, at the end.
@@ -117,15 +119,17 @@ export function makeEngine(given: Given = {}): Engine {
   const inside = (folder: string): string => (folder.endsWith('/') ? folder : `${folder}/`)
   const isFolder = (path: string): boolean =>
     emptied.has(path) || everything().some((entry) => entry.startsWith(inside(path)))
-  const stat = (path: string) => {
+  /** `realPath` stands there only where it is asked for. */
+  const stat = (path: string, resolve = false) => {
     const isLink = links.has(path)
     const real = follow(path)
     if (real === null) {
       if (isLink) return { kind: 'other', size: 0, isLink }
       throw missing(path)
     }
-    if (isFolder(real)) return { kind: 'dir', size: 0, isLink, realPath: real }
-    return { kind: 'file', size: take(real).length, isLink, realPath: real }
+    const landing = resolve ? { realPath: real } : {}
+    if (isFolder(real)) return { kind: 'dir', size: 0, isLink, ...landing }
+    return { kind: 'file', size: take(real).length, isLink, ...landing }
   }
   const list = (path: string) => {
     const folder = landed(path)
@@ -193,7 +197,7 @@ export function makeEngine(given: Given = {}): Engine {
           const real = follow(path)
           return real !== null && (files.has(real) || isFolder(real))
         }),
-      stat: (path: string) => answer(() => stat(path)),
+      stat: (path: string, { resolve }: { readonly resolve?: boolean } = {}) => answer(() => stat(path, resolve)),
       list: (folder: string) => answer(() => list(folder)),
     },
     clock: {
@@ -202,13 +206,19 @@ export function makeEngine(given: Given = {}): Engine {
         answer(() => {
           time += milliseconds
           for (const timer of [...timers].filter(({ at }) => at <= time)) {
-            timers.delete(timer)
+            if (timer.every === undefined) timers.delete(timer)
+            else timer.at = time + timer.every
             timer.run()
           }
         }),
       // It runs once a `sleep` has moved the clock so far.
       after: (milliseconds: number, run: () => void) => {
         const timer = { at: time + milliseconds, run }
+        timers.add(timer)
+        return { cancel: () => timers.delete(timer) }
+      },
+      every: (milliseconds: number, run: () => void) => {
+        const timer = { at: time + milliseconds, run, every: milliseconds }
         timers.add(timer)
         return { cancel: () => timers.delete(timer) }
       },
@@ -286,6 +296,10 @@ export function makeEngine(given: Given = {}): Engine {
     state,
     asked,
     steps,
+    jump: (milliseconds) => {
+      time += milliseconds
+      for (const timer of timers) timer.at += milliseconds
+    },
     logged,
     appended,
     submitted,

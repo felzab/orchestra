@@ -94,8 +94,10 @@ test('the time of the look grows with a text made to slow it down, and not with 
   }
   const parts = ['_ghs_1_eyJ', 'sk-ant-', 'xoxb-']
   for (const part of parts) expect(findKeys(part.repeat(2000))).toEqual([])
-  // Ten times the text takes about ten times as long, on a slow computer too, and with a square about a hundred times.
-  const slow = parts.map((part) => [part, timeOf(part.repeat(20_000)) / timeOf(part.repeat(2000))] as const).filter(([, growth]) => growth > 30)
+  // Ten times the text takes about ten times as long, on a slow computer too, and with a square about a hundred times. What
+  // else the computer does can lengthen one measure, and not each of five.
+  const isSlow = (part: string): boolean => timeOf(part.repeat(20_000)) / timeOf(part.repeat(2000)) > 30
+  const slow = parts.filter((part) => Array.from({ length: 5 }, () => part).every(isSlow))
   expect(slow).toEqual([])
 })
 

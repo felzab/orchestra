@@ -1,6 +1,6 @@
 // Ends a work: what keeps it open, the copies of its checks, the recorded end, and the facts for the closing message.
 import type { EngineInterface } from 'claude-code'
-import { type Due, isAtWish, looksAtWish, reportsOf, spanOfCheck } from '../core/check.ts'
+import { type Due, isAtWish, looksAtWish, reportsOf, spanOfCheck, unreadShares } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
 import type { Work } from '../core/work.ts'
@@ -81,10 +81,12 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
   const [page, questions] = await Promise.all([findWaitingPage($, work.name), findOpenQuestions($, work.name)])
   const waiting = [...(page === null ? [] : [endTexts.page(page.title, page.at)]), ...questions.flatMap(({ question }) => question ?? [])]
 
+  const unread = unreadShares(work, [])
   const left = work.checks.flatMap(({ agentId, looks }) => {
     const files = looks.at(-1)?.notOpened ?? null
     return files === null ? [] : [checkTexts.notOpened(agentId, files)]
   })
+  if (unread.length > 0) left.push(checkTexts.unreadShares(unread), checkTexts.giveAgain(await callToCheck($, work, undefined)))
   if (!isByTheirWords && left.length > 0 && named.get(work.name) !== left.join('\n')) {
     named.set(work.name, left.join('\n'))
     return refuse(checkTexts.leftUnread(left))
@@ -108,6 +110,7 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
   const said = [
     endTexts.ended(work.name),
     ...(await sayChecked($, work, unchecked)),
+    ...(unread.length === 0 ? [] : [checkTexts.unreadShares(unread), endTexts.saysUnread]),
     waiting.length === 0 ? null : endTexts.waiting(waiting),
     loose.length === 0 ? null : endTexts.loose(loose),
     // Below the share it began with stands another week.

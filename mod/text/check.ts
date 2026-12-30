@@ -36,6 +36,14 @@ export const checkTexts = {
   makeCall: (call: string): string => `Once all is built and committed, make this call as it stands:\n${call}`,
   callForReview: (call: string): string =>
     `For a review, make this call at once, for each share its own, with where that stands behind its prompt:\n${call}`,
+  /** Of a review, for `shares` that nobody has read. */
+  unreadShares: (shares: readonly string[]): string =>
+    [
+      'Nobody has read this of the review, since whoever was sent for it gave no answer:',
+      ...shares.map((share) => (share === '' ? '- all of it, by the call as it stands' : `- "${share}"`)),
+    ].join('\n'),
+  giveAgain: (call: string): string =>
+    `Make this call at once, for each of these its own, with the words between the quotation marks behind its prompt:\n${call}`,
   isChecking:
     'An agent checks the work now and sees nothing of what comes after it went out. Once it has answered, end says what is still to be checked.',
   /** Somebody who knows the work looks at a wish. */
@@ -55,7 +63,7 @@ export const checkTexts = {
     `More than ${linesOfLargeCheck.toLocaleString('en')} lines are to be checked, and nobody has read how they are made. First make the call below, alone, and wait for its answer. ` +
     'Correct what of it is true, by section 5 of the start page, and commit. ' +
     'Then make your own call again, the one for all of the work with one more line behind its prompt, "Two things kept here: " and two things the work stores. ' +
-    `Where most of these lines are data or were written by a program, make your own call again at once, and it goes out.\n${call}`,
+    `Where most of these lines are data, were written by a program or came in with a merge, make your own call again at once, and it goes out.\n${call}`,
   rests: (agentId: string, call: string): string =>
     `The message was not sent, since a fresh agent is to look in the place of ${agentId}. Make this call, which holds your message:\n${call}`,
   /** Behind it for one that had one harm alone. */
@@ -70,7 +78,7 @@ export const checkTexts = {
 
   // Why `end` keeps a work open
   /** `left` holds a `notOpened` for each agent. */
-  leftUnread: (left: readonly string[]): string => `${left.join('\n')}\nThen call end again. It holds for this once.`,
+  leftUnread: (left: readonly string[]): string => `${left.join('\n')}\nOnce that is read, call end again. It holds for this once.`,
   notChecked: (call: string): string =>
     'Nobody has checked this work since the last wish. Commit what you built, make this call as it stands, correct what it finds, and call end again. ' +
     `Where the person says that the work ends here without a check, give their words in endsWork.\n${call}`,

@@ -10,6 +10,8 @@ export interface Check {
   readonly errand: 'all' | 'harm' | 'made'
   /** The agent whose place this one took, whose next look is this one's first, or `null`. */
   readonly inPlaceOf: string | null
+  /** Of a review what stood behind the order, the share that this one was to read, and `null` where something is built. */
+  readonly share: string | null
   /** The conversation that sent it out. In another one nobody has seen a message reach it. */
   readonly startedIn: string
   readonly looks: readonly Look[]
@@ -45,7 +47,10 @@ export interface Work {
   readonly level: Level
   /** Whether the last wish was the next stage of a work, as long as nobody has looked at it: no small wish, however it goes on. */
   readonly isStage: boolean
-  /** When the last wish came: the first one, one on the way, a later one or the next stage. Checks before it say nothing of it. */
+  /**
+   * When the last wish came: the first one, one on the way, a later one or the next stage. Checks before it say nothing of it. A
+   * wish on the way adds to a review, so there it stays as it was.
+   */
   readonly wishAt: string
   /** When the conversation that holds it last did something, to the minute. */
   readonly workedAt: string

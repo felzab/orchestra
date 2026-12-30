@@ -191,10 +191,11 @@ test('while they are away no dialog opens, and what Claude asks is put to them a
 })
 
 test('whoever is back while nothing goes on without a message of theirs reads that', async () => {
-  const stand = { share: 81, stop: 80, resetsAt: inHours(5), continueAfterReset: false, untilReset: 5 * 3_600_000 }
+  const stand = { share: 81, stop: 80, resetsAt: inHours(5), continueAfterReset: false }
   const cases: readonly (readonly [string, Given, string | null])[] = [
     ['nothing runs', {}, awayTexts.nothingRuns],
     ['the week holds it', { week: 81 }, weekTexts.phone('shop', stand)],
+    ['the five hours', { fiveHours: 100 }, awayTexts.atLimit('shop', undefined)],
     ['it has ended', { work: { endedAt: since } }, null],
     ['they stopped it', { work: { stoppedAt: since } }, null],
   ]
@@ -316,7 +317,7 @@ test('where Claude Code drops the prompt that goes on for them, their phone says
 
 test('their phone says why nothing goes on', async () => {
   const over = { awaySince: since, told: ['alone'] }
-  const stand = { share: 81, stop: 80, resetsAt: inHours(5), continueAfterReset: false, untilReset: 5 * 3_600_000 }
+  const stand = { share: 81, stop: 80, resetsAt: inHours(5), continueAfterReset: false }
   const cases: readonly (readonly [string, Given, Partial<TurnCompleteInput>, string | null])[] = [
     ['the week', { week: 81, work: { awaySince: since } }, {}, weekTexts.phone('shop', stand)],
     ['the limit itself', { week: 100, work: over }, { reason: 'error' }, weekTexts.phone('shop', { ...stand, share: 100 })],
@@ -347,6 +348,15 @@ test('a notice that did not reach the phone is tried again at the next quiet end
     await tellNothingRuns($, ended)
     expect(notices.length).toBe(2)
   }
+})
+
+test('whoever comes back is back in each work of this conversation, and stays away in that of another one', async () => {
+  const { $, files, record } = sit({ work: { awaySince: since } })
+  const path = (name: string): string => `${data}/works/${name}/work.json`
+  files.set(path('till'), JSON.stringify(workRecord({ name: 'till', awaySince: since })))
+  files.set(path('letters'), JSON.stringify(workRecord({ name: 'letters', awaySince: since, conversations: ['another'] })))
+  await comeBack($)
+  expect(['shop', 'till', 'letters'].map((name) => record(name).awaySince)).toEqual([null, null, since])
 })
 
 test('a stage that begins while they are away finds them away', async () => {

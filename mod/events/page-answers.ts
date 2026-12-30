@@ -8,6 +8,7 @@ import { keepWords } from '../io/said.ts'
 import { maskWords } from '../io/words.ts'
 import { findNews, takeAnswers } from '../ops/answers.ts'
 import { answersTexts } from '../text/pages.ts'
+import { isTheirs } from './answers.ts'
 
 /**
  * Records them, and gives the text that goes on to Claude in the prompt's place, or `null` for any other prompt. Behind a
@@ -30,7 +31,7 @@ export async function takePageAnswers($: EngineInterface, e: PromptSubmitInput):
 
 /** The block that a prompt brings, or `null`. Of nobody but the person it is their answers. */
 async function findSent($: EngineInterface, { text, origin }: PromptSubmitInput): Promise<Block | null> {
-  if (['composer', 'bridge', 'sdk'].includes(origin.kind)) return findBlock(text)
+  if (isTheirs(origin)) return findBlock(text)
   const notice = origin.kind === 'task-notification' ? readNotice(text) : null
   if (notice === null || (await ruleOn($, 'read_comments')) !== 'none') return null
   const block = findBlock((await readFirstComment($, notice.link, notice.thread)) ?? '')

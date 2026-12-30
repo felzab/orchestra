@@ -80,6 +80,19 @@ test('whoever opens a work takes the folder from every other conversation, and g
   expect([record('till').gaveWayTo, record('till').conversations]).toEqual([null, ['another', me]])
 })
 
+test('an answer or a review takes the folder from nobody, and a build does not end one', async () => {
+  for (const [theirs, own, isTaken] of [
+    ['build', 'question', false],
+    ['question', 'build', false],
+    ['build', 'build', true],
+  ] as const) {
+    const till = workRecord({ name: 'till', kind: theirs, conversations: ['another'] })
+    const { $, record } = inProject(makeCaller({ files: { [`${data}/works/till/work.json`]: JSON.stringify(till) } }))
+    await open($, { work: 'shop', kind: own })
+    expect([theirs, own, record('till').gaveWayTo === 'shop']).toEqual([theirs, own, isTaken])
+  }
+})
+
 test('a stage stays one until somebody has looked at it, whoever goes on with it and whatever they wish on the way', async () => {
   const stage = { endedAt: later, nextStage: 'The letters.', checks: looked }
   const isWhole = (text: string): boolean => text.includes(checkTexts.furtherPart) && !text.includes(placeLine('a1'))
@@ -99,6 +112,21 @@ test('a stage stays one until somebody has looked at it, whoever goes on with it
   files.set(recordPath, JSON.stringify({ ...record(), checks: seen }))
   expect([isWhole((await open($, { work: 'shop', wish: true })).text), record().isStage]).toEqual([false, false])
   expect(await reopen({ endedAt: later, checks: looked })).toMatchObject({ isStage: false })
+})
+
+test('what one agent found before the check is named to whoever goes on, ahead of the call', async () => {
+  const opened = async (errand: Check['errand'], work: Partial<Work> = {}) => {
+    const checks = [...(work.checks ?? []), checkRecord({ errand, looks: [lookRecord({ askedAt: later, answeredAt: later })] })]
+    return (await open(inProject(makeCaller({ work: { from: 'c1', conversations: ['another'], ...work, checks } })).$, { work: 'shop' })).text
+  }
+  const found = workTexts.wasFound([`${data}/works/shop/reports/a1.1.md`])
+  for (const errand of ['made', 'harm'] as const) {
+    const text = await opened(errand)
+    expect([errand, text.includes(`${found}\n${checkTexts.makeCall('')}`)]).toEqual([errand, true])
+  }
+  // What was found before the last wish has been seen, and behind a whole check all reports are named together.
+  expect(await opened('made', { wishAt: new Date(now + 7_200_000).toISOString() })).not.toContain(found)
+  expect(await opened('all')).toContain(workTexts.wasChecked([`${data}/works/shop/reports/a1.1.md`]))
 })
 
 test('a review is sent out at once, without a state before, and an answer needs nobody', async () => {
@@ -240,7 +268,8 @@ test('a later wish goes by one message to the check that this conversation start
   expect([call.includes(message), call.includes('This check takes the place of a1.')]).toEqual([false, true])
   // Without Git nobody has a copy. Who only answers needs none, and what is built is tried by somebody who has one.
   const review = { checks: [checkRecord({ looks: [lookRecord({ askedAt: later, answeredAt: later })] })] }
-  expect(await wish(true, { ...review, kind: 'question' })).toContain(message)
+  const again = await wish(true, { ...review, kind: 'question' })
+  expect([again.includes(message), again.includes(checkTexts.callForReview('')), again.includes('correct')]).toEqual([false, true, false])
   expect(await wish(true, review)).not.toContain(message)
   // A stage is far more than a wish: somebody fresh looks at all of it.
   const stage = await wish(true, { nextStage: 'The letters.' })
