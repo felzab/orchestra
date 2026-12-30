@@ -64,9 +64,10 @@ def graded():
     }.items():
         refused = [grade.slips(reports, right | {one: change(right[one][0])}) == [one] for one in grade.CLASSES]
         expect(all(refused), f"a verdict that {told} is refused, at each of the thirteen")
-    expect("CHECK" not in grade.shown(reports), "the agent is not shown who wrote an answer")
+    expect(not any(report["by"] in grade.shown(reports) for report in reports), "the agent is not shown who wrote an answer")
     rows = re.findall(r"^\| ([A-M]) \| (.*) \| (.*) \|$", grade.table(reports, right), re.M)
-    named = [(one, ("CHECK (all of it)", "CHECK-2 (one harm)")[place % 2], "no") for place, one in enumerate(grade.CLASSES)]
+    who = [next(told for told in (f"{report['by']} ({task})" for report in reports if report["task"] == task)) for task in ("all of it", "one harm")]
+    named = [(one, who[place % 2], "no") for place, one in enumerate(grade.CLASSES)]
     expect(rows == named, "the table names for each of the thirteen faults the one agent that found it")
     listed = [*reports, {"by": grade.LIST, "task": None, "text": ""}]
     rows = re.findall(r"^\| [A-M] \| nobody \| yes \|$", grade.table(listed, dict.fromkeys(grade.CLASSES, [3])), re.M)

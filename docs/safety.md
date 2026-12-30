@@ -4,7 +4,7 @@
 
 Claude changes files in the folder you open, after your yes; a change of a few words needs none. Where the folder has no Git
 yet, orchestra sets it up first, once you said yes to that, so that earlier versions can come back. Files that look
-private, such as `.env`, those you forbade Claude and very large ones are left out of it, and Claude names them to you.
+private, such as `.env`, those you forbade Claude and those above 100 MB are left out of it, and Claude names them to you.
 
 Orchestra keeps its own notes [outside your project](state.md#where-the-files-are), in plain text: what you wrote and
 answered while it worked, in your own words, and what the agents reported. They stay until you delete them. Keys of a known
@@ -16,14 +16,15 @@ Claude sends what it reads for a task to Anthropic, personal data included. Keep
 
 Orchestra has no server and collects nothing. It speaks only with services you use already:
 
-- **The Git server of your project,** such as GitHub: before a push orchestra looks which commits are there already. Claude
-  fetches the newest state from it as a work begins. Once a work is merged, Claude deletes its branch there too.
+- **The Git server of your project,** such as GitHub: before a push orchestra looks which commits are there already. As a
+  work begins it fetches the newest state, and may ask by `gh`, GitHub's own program, whether an earlier part of it was
+  merged. Once a work is merged, Claude deletes its branch there too.
 - **Claude Code:** orchestra asks which plan you have and how much of your limit is used. It can have Claude Code send a
   message to your phone, such as when a question waits for you while you are away.
 - **Your Claude account,** only if you [allow it](configuration.md#the-settings): a page with questions to you, with its
   pictures, is published there, on Anthropic's servers. Your answers and notes are saved with it, also while you still fill
-  them in. Nobody else can open the page unless you share it. All of it stays until
-  [you delete the page](state.md#outside-that-folder).
+  them in. Nobody else can open the page unless you share it, and nobody you share it with sees your answers. All of it stays
+  until [you delete the page](state.md#outside-that-folder).
 
 A report of a fault becomes public only if you send it.
 
@@ -50,7 +51,9 @@ that are stricter:
 **Before Claude publishes with Git, orchestra looks for secret keys.** An agent that checks may not publish at all. The look
 does not see:
 
-- a push that a script makes, that is put together while it runs, or that goes through `gh api`;
+- a push that a script makes, that is put together while it runs, or that goes through `gh api`, `cmd /c` or
+  `powershell -Command`;
+- the files of a release;
 - passwords, keys with no known beginning, private names and pictures.
 
 What was public once stays public, even after you delete it. Change that password or key.

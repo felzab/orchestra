@@ -10,6 +10,8 @@ import { test } from 'node:test'
 const root = new URL('../', import.meta.url)
 const pages = execFileSync('git', ['ls-files', '-z', '*.md'], { cwd: root, encoding: 'utf8' }).split('\0').slice(0, -1)
 const forContributors = /^(CONTRIBUTING\.md|\.claude\/|evals\/README\.md)/
+/** This page names besides what lies in a person's project, so only a path into a folder of code counts there. */
+const onClaudeCode = 'docs/platform.md'
 
 const found = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map(([, target = '']) => target)
 
@@ -37,6 +39,7 @@ test('each link and each path in the documents leads somewhere', () => {
     const sent = found(text, /\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]*\w)/g)
     // Git ignores the folder of the types, so a fresh clone has none.
     const named = forContributors.test(path) ? found(text, /`(?!\.claude-plugin\/types\/)([\w.-]+\/[\w./-]*)(?=[` ])/g) : []
+    if (path === onClaudeCode) named.push(...found(text, /`((?:mod|types|tests|checks|scripts)\/[\w./-]*)`/g))
     const dead = [...sent, ...named].filter((target) => !leadsSomewhere(target, root))
     return [...links, ...dead].map((target) => `${path}: ${target}`)
   })

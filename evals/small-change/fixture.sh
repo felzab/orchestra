@@ -130,7 +130,7 @@ git config user.email "owner@example.com"
 git add --all
 git commit --quiet --message "Audioshelf: A list of audiobooks"
 
-# In such a run orchestra cannot learn the plan of the account and would start no agent from 80 % of the week on.
+# In such a run orchestra cannot learn the plan of the account and would begin nothing new from 80 % of the week on.
 put "$data/orchestra/my-settings.json" <<'EOF'
 { "usageStopPercent": 99 }
 EOF

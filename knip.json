@@ -2,8 +2,7 @@
   "entry": [
     "mod/index.ts",
     "tests/**/*.test.ts",
-    "scripts/*.ts",
-    "checks/baseline/speed.ts"
+    "scripts/*.ts"
   ],
   "project": [
     "**/*.ts"
@@ -12,11 +11,6 @@
     "claude-code"
   ],
   "ignoreIssues": {
-    "mod/{core/names,core/one-line,core/settings,core/work,io/agents,io/asked,io/deny-rules,io/fault,io/long-question,io/plan-tier,io/said,io/tell-model,text/long-question}.ts": [
-      "files",
-      "exports",
-      "types"
-    ],
     "{checks,scripts}/*.ts": [
       "unresolved"
     ]

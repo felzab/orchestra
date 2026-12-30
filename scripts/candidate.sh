@@ -6,13 +6,13 @@
 #   scripts/candidate.sh <folder> loaded
 #     ends with 0 where the mod loaded and with 1 where it did not, signed in or not
 #
-# The run starts in <folder>/work, and orchestra keeps its files under <folder>/data and <folder>/cache. Keep <folder>
-# out of every checkout. There is no --bare here: a bare run loads no mod (docs/platform.md, D79).
+# The run starts in <folder>/work, and orchestra keeps its files under <folder>/data. Keep <folder> out of every checkout.
+# There is no --bare here: a bare run loads no mod (docs/platform.md, D79).
 set -euo pipefail
 
 [ $# -ge 2 ] || { echo "usage: candidate.sh <folder> <prompt> [claude's arguments] | <folder> loaded" >&2; exit 64; }
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-mkdir -p "$1/work" "$1/data" "$1/cache"
+mkdir -p "$1/work" "$1/data"
 folder=$(cd "$1" && pwd)
 shift
 
@@ -32,7 +32,9 @@ fi
 # With these the run would count as a child of the session that calls this script, or as a bare one.
 unset CLAUDECODE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_ENTRYPOINT CLAUDE_AGENT_SDK_VERSION
 unset CLAUDE_CODE_ENABLE_ASK_USER_QUESTION_TOOL CLAUDE_CODE_SIMPLE
-export DISABLE_AUTOUPDATER=1 XDG_DATA_HOME="$folder/data" XDG_CACHE_HOME="$folder/cache"
+export DISABLE_AUTOUPDATER=1 XDG_DATA_HOME="$folder/data"
+# On Linux Claude Code would lay its own logs of the run into the home folder otherwise.
+export XDG_CACHE_HOME="$folder/cache"
 # Without this Claude Code stops every agent still at work ten minutes after the last turn, and ends with 0.
 export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
 

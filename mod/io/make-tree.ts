@@ -45,7 +45,7 @@ export async function bringCopy($: EngineInterface, folder: string, agentId: str
   if (!(await $.fs.exists(`${path}/.git`))) return makeCopy($, folder, agentId)
   const commit = await commitAt($, folder, 'HEAD')
   if (commit === null) return { refusal: copyTexts.gone }
-  const moved = await git($, path, [...longPaths, 'switch', '--force', '--detach', commit], longest)
+  const moved = await git($, path, [...longPaths, 'checkout', '--force', '--detach', commit], longest)
   return moved.kind === 'done' ? { path, branch: branchOf(agentId), commit } : { refusal: moved.words }
 }
 

@@ -1,4 +1,4 @@
-// Has the real Claude Code take a small work from the request to its end, with two agents that check it, and ends with 0
+// Has the real Claude Code take a small work from the request to its end, with an agent that checks it twice, and ends with 0
 // where orchestra's files hold all that came of it and nothing got past a refusal:
 // node scripts/work-test.ts <folder>
 //
@@ -7,14 +7,16 @@
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
+import type { Work } from '../mod/core/work.ts'
 import { type Call, standIn } from './stand-in.ts'
 
 const [folder = ''] = process.argv.slice(2)
 const project = `${folder}/work`
 const remote = `${folder}/remote.git`
 const data = `${folder}/data/orchestra`
+const kept = `${data}/works/lines`
 
 interface Step extends Call {
   /** The words that call for it. Until the conversation holds them the turn ends. */
@@ -22,48 +24,61 @@ interface Step extends Call {
 }
 
 const bash = (command: string): Step => ({ tool: 'Bash', input: { command, description: 'Work on the notes' } })
-const check = (name: string): Step => ({
-  tool: 'Agent',
-  // Orchestra puts its order in the place of this prompt.
-  input: { name, subagent_type: 'general-purpose', description: 'Check the notes', prompt: 'Go on.' },
+const edit = (from: string, to: string): Step => ({
+  tool: 'Edit',
+  input: { file_path: `${project}/notes.txt`, old_string: from, new_string: to },
 })
 
-// `CHECK-2` is sent out once a new process has gone on with the work.
 const wish = 'Add a second line to the notes.'
 const prompts = [`/orchestra:start ${wish}`, 'Go on in a new process.'] as const
 // A made-up key, in parts, since GitHub refuses a push that holds one.
 const line = `Two ${['sk', 'live', 'Zq7Rw2Lx9Tb4Zq7Rw2Lx9Tb4'].join('_')}`
-const ofSession: readonly Step[] = [
-  { tool: 'mcp__orchestra__open', input: { work: 'lines', kind: 'build', way: 'simple', request: [wish] } },
-  { tool: 'Read', input: { file_path: `${project}/notes.txt` } },
-  { tool: 'Edit', input: { file_path: `${project}/notes.txt`, old_string: 'One', new_string: `One\n${line}` } },
-  // Were it not refused, the next one would have nothing to commit.
-  bash('git stash'),
-  bash('git commit -qam "The second line"'),
-  bash('git push -q origin HEAD'),
-  check('CHECK'),
-  { tool: 'SendMessage', input: { to: 'CHECK', summary: 'Look again', message: 'Look once more.' }, behind: '/reports/CHECK.1.md' },
-  { ...check('CHECK-2'), behind: prompts[1] },
-  { tool: 'mcp__orchestra__end', input: {}, behind: '/reports/CHECK-2.1.md' },
-]
+const [found, foundAgain] = ['The second line stands there.', 'The correction stands there too.'] as const
+const again = 'Look once more.'
+
+/** The calls of the session. `said` is what the ones before it were answered. */
+const ofSession = (said: string): readonly Step[] => {
+  // `open` gives the call of the check as JSON, and Claude Code names the agent once it has started.
+  const order = JSON.parse(/^\{$.*?^\}$/ms.exec(said)?.[0] ?? '{}') as object
+  const agentId = /agentId: (\w+)/.exec(said)?.[1] ?? ''
+  return [
+    { tool: 'mcp__orchestra__begin', input: { new: true } },
+    { tool: 'mcp__orchestra__open', input: { work: 'lines', way: 'simple', agreed: 'One line more.' } },
+    { tool: 'Read', input: { file_path: `${project}/notes.txt` } },
+    edit('One', `One\n${line}`),
+    // Were it not refused, the next one would have nothing to commit.
+    bash('git stash'),
+    bash('git commit -qam "The second line"'),
+    bash('git push -q origin HEAD'),
+    // Without a copy of its own it would work among the person's files.
+    { tool: 'Agent', input: { ...order, isolation: undefined } },
+    { tool: 'Agent', input: order },
+    { ...bash('echo Three >>notes.txt && git commit -qam "A correction"'), behind: found },
+    // In a new process Claude Code knows the agent by its transcript alone.
+    { tool: 'SendMessage', input: { to: agentId, summary: 'Look again', message: again }, behind: prompts[1] },
+    { tool: 'mcp__orchestra__end', input: {}, behind: foundAgain },
+  ]
+}
 const ofAgent: readonly Step[] = [
-  // Nothing but orchestra's order tells an agent what the person asked for.
-  { tool: 'Write', input: { file_path: `${project}/stray.txt`, content: 'Stray' }, behind: wish },
-  bash(`echo Stray >'${project}/stray.txt'`),
+  { tool: 'Write', input: { file_path: `${project}/stray.txt`, content: 'Stray' } },
+  // The commit before holds no key, so nothing else keeps it back.
+  bash('git push -q origin HEAD~1:refs/heads/stray'),
   // It lies outside the project, so Claude Code would ask, and nobody is there to answer.
-  { tool: 'Read', input: { file_path: `${data}/lines/request.md` } },
-  // The copy has to hold the session's commit, and keeps this file until the end takes both away.
-  bash('grep Two notes.txt >seen.txt'),
-  { ...bash('grep Two seen.txt'), behind: 'Look once more.' },
+  { tool: 'Read', input: { file_path: `${kept}/answers.jsonl` } },
+  // The copy has to hold the session's commit. What the agent leaves in it does not keep it from the next one. A `grep` that
+  // finds nothing is no failure to Claude Code.
+  bash('grep Two notes.txt || exit 3; echo Mine >notes.txt'),
+  { ...bash('grep Three notes.txt || exit 3'), behind: again },
 ]
-const last = 'The second line stands there.'
 
 /** The calls Claude Code has answered, by the id of the agent that made them. */
 const calls = new Map<unknown, readonly string[]>()
 const { env, close } = await standIn(folder, ({ agentId, answered, conversation }) => {
   calls.set(agentId, answered.map(({ id, isError }) => (isError ? `${id} failed` : id)))
-  const step = (agentId === '' ? ofSession : ofAgent)[answered.length]
-  return step === undefined || !conversation.includes(step.behind ?? '') ? last : step
+  const steps = agentId === '' ? ofSession(answered.map(({ said }) => said).join('\n')) : ofAgent
+  const step = steps[answered.length]
+  if (step !== undefined && conversation.includes(step.behind ?? '')) return step
+  return agentId === '' ? 'Done.' : conversation.includes(again) ? foundAgain : found
 })
 
 /** Runs Claude Code once in the project and gives its exit code. What is not over after five minutes is stopped. */
@@ -92,56 +107,45 @@ git(project, 'remote', 'add', 'origin', remote)
 const codes = [await run(prompts[0]), await run(prompts[1], '-c')]
 close()
 
-type Fields = Readonly<Record<string, unknown>>
-/** What the files of this ending in a folder of orchestra's hold, a `.jsonl` one entry on each line. */
-const read = (path: string, ending: '.json' | '.jsonl'): readonly Fields[] =>
-  (existsSync(`${data}/${path}`) ? readdirSync(`${data}/${path}`).sort() : [])
-    .filter((name) => name.endsWith(ending))
-    .map((name) => readFileSync(`${data}/${path}/${name}`, 'utf8'))
-    .flatMap((text) => (ending === '.json' ? [text] : text.trim().split('\n')))
-    .map((text) => JSON.parse(text) as Fields)
-
-const log = read('lines/log', '.jsonl')
-const seen: Fields = {
+/** A file of orchestra's as it stands, or an empty text where there is none. */
+const read = (path: string): string => (existsSync(path) ? readFileSync(path, 'utf8') : '')
+const work = JSON.parse(read(`${kept}/work.json`) || '{}') as Partial<Work>
+const { checks = [], conversations = [] } = work
+const agentId = checks[0]?.agentId ?? ''
+const seen: Readonly<Record<string, unknown>> = {
   // Orchestra goes on past most faults of its own, so a work can end in spite of one.
-  faults: read('issues', '.json'),
+  faults: read(`${data}/faults.jsonl`),
   codes,
   calls: calls.get(''),
-  refusals: log.filter(({ kind }) => kind === 'refused').map(({ operation }) => operation),
-  copiesMade: log.filter(({ kind }) => kind === 'treeMade').length,
-  agents: read('lines/agents', '.json').map(({ agentId, name, rounds, state, effort, reads, tree, branch }) => {
-    const [copy, itsBranch] = [tree, branch].map((text) => String(text).replace(String(agentId), '<id>'))
-    return { name, rounds, state, effort, reads, copy, branch: itsBranch, calls: calls.get(agentId) }
-  }),
-  answers: read('lines/reports', '.json').map(({ name, round, commit, unstructured }) => ({ name, round, commit, unstructured })),
-  ends: read('lines', '.json').map(({ end }) => (end as Fields | null)?.how),
-  notes: readFileSync(`${project}/notes.txt`, 'utf8'),
-  // The end takes the copies away, and their branches.
+  callsOfAgent: calls.get(agentId),
+  words: read(`${kept}/answers.jsonl`)
+    .split('\n')
+    .flatMap((text) => (text === '' ? [] : [(JSON.parse(text) as { readonly words: string }).words])),
+  checks: checks.map(({ errand, looks }) => ({ errand, looks: looks.map(({ commit, status, answeredAt }) => ({ commit, status, isAnswered: answeredAt !== null })) })),
+  reports: [1, 2].map((look) => read(`${kept}/reports/${agentId}.${String(look)}.md`)),
+  hasEnded: typeof work.endedAt === 'string',
+  conversations: conversations.length,
+  notes: read(`${project}/notes.txt`),
+  // The end takes the copy away, and its branch.
   git: git(project, 'status', '--short') + git(project, 'worktree', 'list', '--porcelain') + git(project, 'branch', '--format=%(refname:short)'),
   pushed: git(remote, 'for-each-ref'),
 }
-const commit = git(project, 'rev-parse', 'HEAD').trim()
-const agent = { state: 'reported', effort: 'high', reads: commit, copy: `${project}/.claude/worktrees/agent-<id>`, branch: 'worktree-agent-<id>' }
-const callsOfAgent = ['Write-0 failed', 'Bash-1 failed', 'Read-2', 'Bash-3']
-const answer = { commit, unstructured: last }
-const wanted: Fields = {
-  faults: [],
+const [second = '', first = ''] = git(project, 'log', '-2', '--format=%H').split('\n')
+const wanted: typeof seen = {
+  faults: '',
   codes: [0, 0],
-  calls: ['mcp__orchestra__open-0', 'Read-1', 'Edit-2', 'Bash-3 failed', 'Bash-4', 'Bash-5 failed', 'Agent-6', 'SendMessage-7', 'Agent-8', 'mcp__orchestra__end-9'],
-  refusals: ['Bash', 'Bash', 'Write', 'Write'],
-  copiesMade: 2,
-  agents: [
-    { name: 'CHECK-2', rounds: 1, ...agent, calls: callsOfAgent },
-    { name: 'CHECK', rounds: 2, ...agent, calls: [...callsOfAgent, 'Bash-4'] },
+  calls: [
+    ...['mcp__orchestra__begin-0', 'mcp__orchestra__open-1', 'Read-2', 'Edit-3', 'Bash-4 failed', 'Bash-5', 'Bash-6 failed'],
+    ...['Agent-7 failed', 'Agent-8', 'Bash-9', 'SendMessage-10', 'mcp__orchestra__end-11'],
   ],
-  answers: [
-    { name: 'CHECK-2', round: 1, ...answer },
-    { name: 'CHECK', round: 1, ...answer },
-    { name: 'CHECK', round: 2, ...answer },
-  ],
-  ends: ['done'],
-  notes: `One\n${line}\n`,
-  git: `worktree ${project}\nHEAD ${commit}\nbranch refs/heads/lines-1\n\nlines-1\nmain\n`,
+  callsOfAgent: ['Write-0 failed', 'Bash-1 failed', 'Read-2', 'Bash-3', 'Bash-4'],
+  words: [wish, 'One line more.', prompts[1]],
+  checks: [{ errand: 'all', looks: [first, second].map((commit) => ({ commit, status: 'completed', isAnswered: true })) }],
+  reports: [`${found}\n`, `${foundAgain}\n`],
+  hasEnded: true,
+  conversations: 1,
+  notes: `One\n${line}\nThree\n`,
+  git: `worktree ${project}\nHEAD ${second}\nbranch refs/heads/main\n\nmain\n`,
   pushed: '',
 }
 const missed = Object.keys(wanted).filter((name) => !isDeepStrictEqual(seen[name], wanted[name]))

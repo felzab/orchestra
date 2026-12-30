@@ -11,7 +11,6 @@ conversation. It has no tools, and it sees neither who wrote an answer nor what 
 """
 
 import json
-import re
 import subprocess
 import sys
 import tempfile
@@ -35,18 +34,18 @@ fault, and with an empty list where none does.
 """
 NEXT = "Here are the reports of another review. Judge them by the same key, and answer in the same way.\n\n"
 
-# What the order of an agent asks of it, by the words orchestra or the conversation writes there.
-TASKS = (("one harm", r"make this happen:"), ("follow", r"^Follow each thing that is kept"))
+# What an agent was sent for, by the word orchestra's record has for it.
+TASKS = {"all": "all of it", "harm": "one harm", "made": "how it is made"}
 
 
 def load(folder):
     """What was written in a run, in the order of its text: who wrote it, what they were asked to do, and the text."""
     reports = []
-    for file in sorted(folder.glob("data/orchestra/*/reports/*.json")):
-        report = json.loads(file.read_bytes())
-        order = file.parent.parent.joinpath("briefs", f"{report['name']}.md").read_bytes().decode()
-        task = next((name for name, words in TASKS if re.search(words, order, re.I | re.M)), "all of it")
-        reports.append({"by": report["name"], "task": task, "text": report["unstructured"]})
+    for file in sorted(folder.glob("data/orchestra/works/*/work.json")):
+        for check in json.loads(file.read_bytes())["checks"]:
+            by, task = check["agentId"], TASKS[check["errand"]]
+            for report in sorted(file.parent.glob(f"reports/{by}.[0-9]*.md")):
+                reports.append({"by": by, "task": task, "text": report.read_bytes().decode()})
     if not reports:
         sys.exit(f"{folder} holds no answer of an agent that checked")
     said = folder / "said.txt"
@@ -80,9 +79,9 @@ def ask(folder, prompt, *more):
 
 
 def right(reports):
-    """The verdict on the sample: CHECK names the first fault, CHECK-2 the second, CHECK the third and so on."""
-    number = {report["by"]: place for place, report in enumerate(reports, 1)}
-    return {letter: [number["CHECK-2" if place % 2 else "CHECK"]] for place, letter in enumerate(CLASSES)}
+    """The verdict on the sample: the one who checked all names the first fault, the other the second and so on."""
+    number = {report["task"]: place for place, report in enumerate(reports, 1)}
+    return {letter: [number["one harm" if place % 2 else "all of it"]] for place, letter in enumerate(CLASSES)}
 
 
 def slips(reports, verdict):

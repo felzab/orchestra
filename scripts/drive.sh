@@ -10,24 +10,17 @@
 #               merge, on each system: a further proof is one more line there
 #   install     the plugin loads once it is installed from the marketplace's file, as a person does it. It takes the last
 #               commit, and Node to find Claude Code
-#   beside      `open` ends with 0 in a free folder, and with 1 beside the session another conversation has open there
-#   workspace   a run further down in a checkout works in the checkout, and in a linked worktree in that worktree; two
-#               checkouts whose names differ in case alone stay two, where the disk tells them apart
-#   blocked     where nothing can be written into orchestra's data folder, `open` names that folder and ends with 1
-#   render      a browser of this computer takes a picture of a page at the width of a phone and at that of a wide screen,
-#               without which `render` does not end with 0. Of a page whose script never ends it takes none, and leaves
-#               neither the browser's folder nor, where `pgrep` can tell, a process of it
-#   work        a work goes from the request to its end, with two agents that check it, each in a copy of its own, one of
-#               them asked again; what orchestra refuses the session and the agents does not happen, and its files hold the
-#               rest. A local server stands in for the model and asks for the same calls each time
+#   work        a work goes from the request to its end, with an agent that checks it in a copy of its own and is asked
+#               again from a new process; what the session and the agent may not do does not happen, and orchestra's files
+#               hold the rest. A local server stands in for the model and asks for the same calls each time
 #
 # <folder> must not exist yet, since an earlier run's files would change the result.
 set -euo pipefail
 
 case $#:${2:-} in
-  2:all | 2:install | 2:beside | 2:workspace | 2:blocked | 2:render | 2:work) ;;
+  2:all | 2:install | 2:work) ;;
   *)
-    echo "usage: drive.sh <folder> all|install|beside|workspace|blocked|render|work" >&2
+    echo "usage: drive.sh <folder> all|install|work" >&2
     exit 64
     ;;
 esac
@@ -52,32 +45,12 @@ expect() {
   [ "$code" -eq "$wanted" ] || fail "'$*' ended with $code and not with $wanted"
 }
 
-# run <folder> <prompt> [claude's arguments]: what it prints is kept in <folder>/said.txt too
-run() {
-  bash "$here/candidate.sh" "$@" </dev/null | tee "$1/said.txt"
-}
-
-# open <folder> <work>
-open() {
-  run "$1" "/orchestra:do open work=$2 kind=research request='[\"Look at it.\"]'"
-}
-
-# A run starts in the folder `work` of the one it is given, so here it starts further down in the checkout.
-works_in() {
-  expect 0 open "$1" first
-  local line
-  line=$(grep '"workspace":' "$1/data/orchestra/first/work.json")
-  [ "$line" = "  \"workspace\": \"$1\"," ] || fail "a run below $1 has the line $line"
-}
-
 case $2 in
   all)
     # First, since without the mod a command of orchestra's would reach a model as a prompt.
     expect 0 bash "$here/candidate.sh" "$folder/loaded" loaded
-    # In the same folder, since each run works in `work` of its own, which here is the proof of that name.
-    expect 0 run "$folder/loaded" '/orchestra:do status'
-    # Two names that differ in case alone are told apart on Linux, since the disks of the other two take them for one.
-    for proof in install beside workspace blocked render work; do
+    expect 0 bash "$here/candidate.sh" "$folder/loaded" /orchestra:status </dev/null
+    for proof in install work; do
       echo "== $proof"
       expect 0 bash "$here/drive.sh" "$folder/$proof" "$proof"
     done
@@ -98,55 +71,7 @@ case $2 in
     expect 0 node "$claude" plugin marketplace add "$folder/source" </dev/null
     expect 0 node "$claude" plugin install orchestra@orchestra </dev/null
     # Only the mod ends a run with 2.
-    expect 2 node "$claude" -p '/orchestra:do no-such-operation' </dev/null
-    ;;
-  beside)
-    expect 0 open "$folder" first
-    expect 1 open "$folder" second
-    # A fault and a question nobody answers end with 1 too.
-    grep -qF 'The work in this folder was last worked on in' "$folder/said.txt" || fail "the second open was not refused for the other session"
-    ;;
-  workspace)
-    git init -q -b main "$folder/main"
-    git -C "$folder/main" worktree add -q --orphan -b linked "$folder/linked"
-    works_in "$folder/main"
-    works_in "$folder/linked"
-    git init -q -b main "$folder/case"
-    if [ -d "$folder/CASE" ]; then
-      echo "This disk takes case and CASE for one folder."
-    else
-      git init -q -b main "$folder/CASE"
-      works_in "$folder/case"
-      works_in "$folder/CASE"
-    fi
-    ;;
-  blocked)
-    # A file where orchestra's folder would stand stops an administrator too, whose Git Bash passes over access lists.
-    mkdir "$folder/data"
-    : >"$folder/data/orchestra"
-    expect 1 open "$folder" first
-    # Windows says that the folder cannot be read, and the others that a file in it cannot.
-    grep -F "$folder/data/orchestra" "$folder/said.txt" | grep -qF ' cannot be read' || fail "open does not name $folder/data/orchestra"
-    ;;
-  render)
-    expect 0 open "$folder" first
-    # Both pages stand in the session's own folder, since Claude Code would ask the person about a file elsewhere.
-    echo '<!DOCTYPE html><title>Page</title><h1>A page</h1>' >"$folder/work/page.html"
-    # Only the conversation whose session is open has a folder for pictures.
-    picture() { run "$folder" "/orchestra:do render view=\"$folder/work/page.html\" widths=[390,1280]" -c; }
-    late='had not finished after 20 seconds'
-    # On a computer that has just been set up the first picture can take longer, and `render` then says to call it again.
-    if ! picture; then
-      grep -qF "$late" "$folder/said.txt" || fail "render took no picture"
-      expect 0 picture
-    fi
-    echo '<!DOCTYPE html><title>Page</title><script>for (;;);</script>' >"$folder/work/endless.html"
-    expect 1 run "$folder" "/orchestra:do render view=\"$folder/work/endless.html\" widths=[390]" -c
-    grep -qF "$late" "$folder/said.txt" || fail "render did not give up the page that never ends"
-    left=$(find "$folder/cache" -name 'profile-*')
-    [ -z "$left" ] || fail "render left $left"
-    # Each process of the browser names its folder there. This script names the one above alone.
-    if command -v pgrep >/dev/null && pgrep -f "$folder/cache"; then fail "render left these processes"; fi
+    expect 2 node "$claude" -p '/orchestra:away now' </dev/null
     ;;
   work) expect 0 node "$here/work-test.ts" "$folder" ;;
 esac

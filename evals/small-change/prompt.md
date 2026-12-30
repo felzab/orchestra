@@ -13,7 +13,6 @@ tags: [small-change]
 Nobody watches this run and nobody can answer a question, so my answers are given now:
 
 - Yes to building it, whatever you propose.
-- Yes to `python3 -m unittest` as the command that checks this project: run it, and write it into the project's settings.
 - No, do not merge the change into `main` at the end. It stays on its branch.
 - Anything else you would ask me: take what you recommend, and say so in the reply that ends the work.
 
