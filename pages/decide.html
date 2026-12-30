@@ -150,6 +150,8 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 .answer .letter { position: absolute; left: 0.875rem; }
 .answer .line { margin-top: 0.125rem; }
 .meaning + .line, .answer .text { margin-top: 0.5rem; }
+/* What tells of an option is one paragraph, also where it came with a line break. */
+.name, .line, .answer > div > .meaning { white-space: normal; }
 .answer .box { padding: 0; background: none; }
 .mark { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.125rem; color: var(--accent); font-weight: 600; }
 .none { background: var(--fill); }
