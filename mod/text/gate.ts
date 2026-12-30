@@ -71,7 +71,7 @@ export const gateTexts = {
   /** `before` is how long it took when it last passed, where it took much longer now. */
   ran: (command: string, exitCode: number, seconds: number, before: number | null): string =>
     `${named(command)} ${exitCode === 0 ? 'passed' : 'failed'} with exit code ${String(exitCode)} after ${String(seconds)} seconds` +
-    `${before === null ? '' : `, ${String(before)} when it last passed. Look for what makes it slower`}.`,
+    `${before === null ? '' : `, ${String(before)} when it last passed`}.`,
   at: (commit: string, isWithMore: boolean): string =>
     `It ran in the project's folder at the Git commit ${commit}${isWithMore ? ', together with the files that are in no commit' : ''}.`,
   output: (path: string): string => `All that it printed stands in ${path}.`,

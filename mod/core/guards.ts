@@ -1,10 +1,10 @@
 // What a shell command does that nobody sees in time: it throws work away in Git, prints the whole environment, runs a text
-// between backticks, has a browser compute on the graphics card, or on Windows waits for a keyboard for ever.
-import { gitCallOf, onlyReads, type Shell, startedBy } from './shell.ts'
+// between backticks, or on Windows waits for a keyboard for ever.
+import { gitCallOf, type Shell, startedBy } from './shell.ts'
 
 const losses = ['reset', 'restore', 'clean', 'push', 'stash'] as const
 export type Loss = (typeof losses)[number]
-export type Harm = Loss | 'environment' | 'python' | 'cat' | 'backtick' | 'card'
+export type Harm = Loss | 'environment' | 'python' | 'cat' | 'backtick'
 
 export const isLoss = (harm: Harm): harm is Loss => (losses as readonly Harm[]).includes(harm)
 
@@ -14,9 +14,8 @@ export interface Found {
   readonly folder: string | null
 }
 
-export function harmsIn(shell: Shell, isPowerShell: boolean, isWindows: boolean): readonly Found[] {
-  const { commands, variables } = shell
-  const harms = commands.flatMap((command): readonly Found[] => {
+export function harmsIn({ commands, variables }: Shell, isPowerShell: boolean, isWindows: boolean): readonly Found[] {
+  return commands.flatMap((command): readonly Found[] => {
     const { program, args } = startedBy(command.words)
     const found: Found[] = []
     const add = (harm: Harm, folder = command.folder): void => void found.push({ harm, folder })
@@ -33,25 +32,6 @@ export function harmsIn(shell: Shell, isPowerShell: boolean, isWindows: boolean)
     if ((input === undefined ? !command.isFed : isEmpty) && /^(?:python3?|py)$/.test(program) && readsProgram(args)) add('python')
     return found
   })
-  return usesCard(shell) ? [...harms, { harm: 'card', folder: null }] : harms
-}
-
-/** By Chromium's own names. `swiftshader` is its driver that draws by the processor (its `docs/gpu/swiftshader.md`). */
-const cardFlag =
-  /(?<![\w-])--(?:enable-gpu(?![\w-])|use-(?:angle|gl)=(?!["']?swiftshader)[^\s"'`,;)\]]*|enable-features=["']?[^\s"'`;)\]]*vulkan)/gi
-
-/**
- * Whether a flag has a browser compute on the graphics card. ANGLE takes its driver from `--use-angle`, so `--use-gl=angle`
- * beside `--use-angle=swiftshader` is none.
- */
-function usesCard({ commands, variables }: Shell): boolean {
-  // What only looks for a flag, or tells of one, starts no browser.
-  const starting = commands.filter((command) => !onlyReads(command) && !/^(?:git|gh)$/.test(startedBy(command.words).program))
-  if (starting.length === 0) return false
-  const text = [...starting.map(({ words }) => words), ...variables.values()].flat().join('\n')
-  const isByProcessor = /--use-angle=["']?swiftshader/i.test(text)
-  const flags = Array.from(text.matchAll(cardFlag), ([flag]) => flag.toLowerCase())
-  return flags.some((flag) => !(isByProcessor && flag === '--use-gl=angle'))
 }
 
 /** Whether Python with these words reads its program from its input (https://docs.python.org/3/using/cmdline.html). */

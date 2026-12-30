@@ -1,5 +1,5 @@
-// Which parts of a text have the shape of a key or a token, and how they are taken out. The shapes are a closed list: one
-// more is a change of the specification. A password has no shape, so none is looked for.
+// Which parts of a text have the shape of a key or a token, and how they are taken out. One more shape needs
+// the page where the service gives it, and a test. A password has none, so none is looked for.
 
 /** A part of a text, from `start` up to and without `end`. */
 export interface Span {
