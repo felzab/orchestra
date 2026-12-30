@@ -217,14 +217,16 @@ export const copyTexts = {
   broke: 'Orchestra could not make a copy of the project for this agent. Make the same call once more.',
   /**
    * `reason` is Claude Code's own. It refuses a command too whose `cd` it cannot follow, as into `[id]`, if a rule could then
-   * mean the file, and an agent that takes this for a rule against the file passes over an ordinary one.
+   * mean the file, and an agent that takes this for a rule against the file passes over an ordinary one. In the mode
+   * `bypassPermissions` it lets a path with `..` pass to a file that a rule means, so the way on is a path without.
    */
   denied: (reason = 'Claude Code gave no reason.'): string =>
     `A deny rule of the person's stopped this call, and such a rule holds in an agent's copy of the project too. ` +
     `Claude Code's words: ${JSON.stringify(reason)}\n` +
     'If the rule means this file or this command, name it in your answer as not looked at or not done, and reach it no other ' +
     'way. If those words say only that the place of a file cannot be told, as behind a `cd` into a folder with square brackets ' +
-    'in its name, then no rule is known to mean the file: make the call once more without the `cd`, with the whole path in quotes.',
+    'in its name, then no rule is known to mean the file: make the call once more without the `cd`, with the whole path in ' +
+    'quotes and no `..` or `*` in it.',
   runs: 'its agent is still at work',
   locked: 'somebody locked it with `git worktree lock`',
   unlisted: 'a folder in it could not be looked through for links, which Git would follow',
