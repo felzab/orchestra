@@ -54,16 +54,18 @@ export function leftBehind({ errand, looks }: Check, answer: string, isSecond: b
 }
 
 /**
- * The shares of a review that nobody has read, each once: whoever was sent for it has not answered, and nobody else who was sent
- * for the same one has, or is `atWork` on it.
+ * The shares of a review that nobody has read, each once: whoever was sent for it last has given no answer since the last wish,
+ * and nobody who was sent for the same one is `atWork` on it.
  */
-export function unreadShares({ kind, wishAt, checks }: Work, atWork: readonly Check[]): readonly string[] {
-  if (kind !== 'question') return []
-  const isRead = ({ looks }: Check): boolean => (looks.at(-1)?.answeredAt ?? null) !== null
-  const isOfWish = ({ looks }: Check): boolean => (looks.at(-1)?.askedAt ?? '') >= wishAt
-  const settled = [...checks.filter(isRead), ...atWork].map(({ share }) => share)
-  return [...new Set(checks.filter(isOfWish).map(({ share }) => share))].flatMap((share) =>
-    settled.includes(share) ? [] : [share ?? ''],
+export function unreadShares(work: Work, atWork: readonly Check[]): readonly string[] {
+  if (work.kind !== 'question') return []
+  // One that has answered and was cut off at a further message has still read its share.
+  const isRead = ({ looks }: Check): boolean => looks.some((look) => isAtWish(work, look))
+  const isOfWish = ({ looks }: Check): boolean => (looks.at(-1)?.askedAt ?? '') >= work.wishAt
+  // Whoever was asked last stands last among the checks.
+  const lastOf = new Map(work.checks.filter(isOfWish).map((check) => [check.share, check]))
+  return [...lastOf.values()].flatMap((check) =>
+    isRead(check) || atWork.some(({ share }) => share === check.share) ? [] : [check.share ?? ''],
   )
 }
 
@@ -90,6 +92,13 @@ interface Seen extends Look {
 export const isAnswered = ({ answeredAt }: Look): boolean => answeredAt !== null
 /** Whether a look says something of the last wish. What was asked for before it does not. */
 export const isAtWish = ({ wishAt }: Pick<Work, 'wishAt'>, look: Look): boolean => isAnswered(look) && look.askedAt >= wishAt
+
+/**
+ * Whether what a look found may still have to be corrected: one at the last wish, or the one behind which nobody has looked at
+ * what is built, since a wish on the way can come before its points are corrected.
+ */
+export const mayStand = (work: Pick<Work, 'kind' | 'wishAt' | 'from'>, look: Look): boolean =>
+  isAtWish(work, look) || (work.kind === 'build' && isAnswered(look) && look.commit !== null && look.commit === work.from)
 
 /** What the answered looks found, by the paths of their reports, of those alone that `isMeant` takes. */
 export const reportsOf = (folder: string, checks: readonly Check[], isMeant: (look: Look) => boolean = isAnswered): readonly string[] =>

@@ -8,6 +8,7 @@ import { findWaitingPage } from '../io/asked.ts'
 import { sayStanding } from '../io/branches.ts'
 import { judgeFolder, wordGitSetUp } from '../io/folder.ts'
 import { looseFiles } from '../io/git.ts'
+import { settleLooks } from '../io/looks.ts'
 import { readTier } from '../io/plan-tier.ts'
 import { findFolder } from '../io/scope.ts'
 import { readSettings } from '../io/settings.ts'
@@ -63,7 +64,7 @@ export async function begin($: EngineInterface, { work: name, new: isNew = false
     const chosen = waiting.filter((work) => name === undefined || work.name === name)
     const [one] = chosen
     if (chosen.length > 1) said.push(workTexts.severalWait(chosen.map((work) => work.name)))
-    else if (one !== undefined) said.push(await sayOther($, one, false), await sayWaiting($, one))
+    else if (one !== undefined) said.push(await sayOther($, one, false), await sayWaiting($, await settleLooks($, one)))
   }
   for (const stage of stages) {
     if (name === undefined || stage.name === name) said.push(workTexts.nextStage(stage, answersFile(await workFolder($, stage.name))))

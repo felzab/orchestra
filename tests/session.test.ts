@@ -106,8 +106,9 @@ test('with the time of the last call the branch is kept on which the work is bui
 })
 
 test('behind a compaction Claude is told where the words of the work stand, and which page waits for the person', async () => {
-  const compact = async (e: Partial<SessionCompactInput>, work: Partial<Work> = {}, files = {}) => {
-    const { $, appended } = makeCaller({ work, files })
+  const compact = async (e: Partial<SessionCompactInput>, work: Partial<Work> = {}, files = {}, ended: readonly string[] = []) => {
+    const { $, appended, agents } = makeCaller({ work, files })
+    agents.push(...ended.map((id) => ({ id, type: 'orchestra:check', status: 'completed' as const })))
     await nameFiles($, { trigger: 'auto', messages: [], ...e })
     return appended.map(({ text }) => text)
   }
@@ -122,6 +123,12 @@ test('behind a compaction Claude is told where the words of the work stand, and 
   expect(await compact({}, { checks })).toEqual([`${said}\n${workTexts.wasChecked(reports)}`])
   expect(await compact({}, { checks: [checkRecord({ errand: 'made', looks: [lookRecord()] })] })).toEqual([`${said}\n${workTexts.wasFound(reports)}`])
   expect(await compact({}, { checks, kind: 'question' })).toEqual([`${said}\n${workTexts.wasReviewed(reports)}`])
+  // One that answered within the turn that is compacted is named too.
+  expect(await compact({}, { checks }, {}, ['a2'])).toEqual([`${said}\n${workTexts.wasChecked([...reports, `${data}/works/shop/reports/a2.1.md`])}`])
+  // Behind a wish on the way the points may still wait, and once later commits were checked or built on they do not.
+  const before = { wishAt: new Date(now + 60_000).toISOString(), checks: [checkRecord({ looks: [lookRecord({ commit: 'c1' })] })] }
+  expect(await compact({}, { ...before, from: 'c1' })).toEqual([`${said}\n${workTexts.wasChecked(reports)}`])
+  expect(await compact({}, { ...before, from: 'c2' })).toEqual([said])
   // One that is only prepared, or an agent's own, changes nothing here.
   expect(await compact({ trigger: 'precompute' })).toEqual([])
   expect(await compact({ agentId: 'a1' })).toEqual([])
