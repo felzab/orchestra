@@ -90,8 +90,10 @@ async function sayWaiting($: EngineInterface, work: Work): Promise<string> {
 
 /** The question or the sentence on another conversation that worked on this work, or `null`. */
 async function sayOther($: EngineInterface, work: Work, isNew: boolean): Promise<string | null> {
-  if (holderOf(work) === (await $.session.id()) || wasClearedHere(work.name)) return null
-  const isAtWork = (await $.clock.now()) - Date.parse(work.workedAt) < isAtWorkFor
+  const { conversations, stoppedAt, workedAt } = work
+  if (conversations.at(-1) === (await $.session.id()) || wasClearedHere(work.name)) return null
+  const isHeld = holderOf(work) !== undefined && stoppedAt === null
+  const isAtWork = isHeld && (await $.clock.now()) - Date.parse(workedAt) < isAtWorkFor
   return isAtWork ? workTexts.atWork(work, isNew) : isNew ? null : workTexts.lastWorkedOn(work)
 }
 
@@ -104,7 +106,7 @@ async function sayBeforeNew(
   const own = await $.session.id()
   const isOpenHere = (work: Work): boolean => holderOf(work) === own
   const others = waiting.filter((work) => !isOpenHere(work))
-  const last = here.find(({ endedAt, isGivenUp }) => endedAt !== null && !isGivenUp)
+  const last = here.find(({ endedAt }) => endedAt !== null)
   const loose = await looseFiles($, folder)
   const { values, person, project } = await readSettings($, folder, null)
   const wrong = [...person.wrong, ...project.wrong]

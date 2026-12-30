@@ -6,7 +6,7 @@ import type { Answer, ToolForm } from '../core/types.ts'
 import type { Work } from '../core/work.ts'
 import { hasEnded } from '../io/agents.ts'
 import { findWaitingPage } from '../io/asked.ts'
-import { sayEnding } from '../io/branches.ts'
+import { sayEnding, sayReturn, seeBranch } from '../io/branches.ts'
 import { readUnchecked, type Unchecked } from '../io/changed-count.ts'
 import { callInPlace, callToCheck, isToBeReplaced, sayLook } from '../io/check-call.ts'
 import { commitAt, looseFiles } from '../io/git.ts'
@@ -62,15 +62,16 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
   if (ofStage !== undefined && endsWork !== undefined && ofStage !== held?.name) return dropStage($, ofStage)
   if (held === null) return refuse(endTexts.noWork)
   const work = await settleLooks($, held)
-  const isGivenUp = endsWork !== undefined
+  const isByTheirWords = endsWork !== undefined
   const isChecking = (await $.agent.list()).some(({ type, status }) => type === checkType && !hasEnded(status))
   if (isChecking) return refuse(endTexts.stillChecking)
   const unchecked = await readUnchecked($, work)
-  if (!isGivenUp && work.kind === 'build') {
+  if (!isByTheirWords && work.kind === 'build') {
     const bar =
-      unchecked.due === null
+      (await sayReturn($, work)) ??
+      (unchecked.due === null
         ? await whyUngated($, work, await commitAt($, work.folder, 'HEAD'))
-        : await sayDue($, work, unchecked.due, unchecked)
+        : await sayDue($, work, unchecked.due, unchecked))
     if (bar !== null) return refuse(bar)
   }
 
@@ -81,7 +82,7 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
     words === undefined ? null : (await maskWords($, words)).text
   const fields = {
     endedAt: await readTime($),
-    isGivenUp,
+    branch: await seeBranch($, work),
     nextStage: await kept(nextStage),
     leftToDo: await kept(leftToDo),
   }
@@ -99,7 +100,7 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
     // Below the share it began with stands another week.
     week.kind === 'read' && work.weekAt !== null && week.percent >= work.weekAt ? endTexts.ofWeek(week.percent - work.weekAt) : null,
     ...copies,
-    work.kind === 'build' ? await sayEnding($, work, isGivenUp) : null,
+    work.kind === 'build' ? await sayEnding($, work, isByTheirWords) : null,
     nextStage === undefined ? null : endTexts.stage(work.name),
   ]
   return { isDone: true, text: said.filter((one) => one !== null).join('\n') }

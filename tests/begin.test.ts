@@ -49,6 +49,11 @@ test('it asks where another conversation worked in the last five minutes, and sa
   const near = folder([{ ...other, workedAt: ago(4) }])
   expect(await near.say()).toContain(workTexts.atWork(workRecord(other), false))
   expect(await near.say({ new: true })).toContain(workTexts.atWork(workRecord(other), true))
+  // Nobody is at work on one that they stopped, or that gave way to another work.
+  for (const change of [{ stoppedAt: ago(1) }, { gaveWayTo: 'till' }]) {
+    const said = await folder([{ ...other, ...change, workedAt: ago(1) }]).say()
+    expect([said.includes('Ask before'), said.includes('was last worked on in')]).toEqual([false, true])
+  }
   const far = { ...other, workedAt: ago(6) }
   expect(await folder([far]).say()).toContain(workTexts.lastWorkedOn(workRecord(far)))
   const beside = await folder([far]).say({ new: true })
@@ -61,8 +66,11 @@ test('nothing is asked about the conversation that was cleared in this window', 
   expect(await say()).not.toContain('Ask before')
 })
 
-test('the work that is open in this conversation takes a new wish in', async () => {
+test('the work that is open in this conversation takes a new wish in, and one that gave way only waits', async () => {
   expect(await folder([{ conversations: ['another', me] }]).say({ new: true })).toContain(workTexts.isOpenHere('shop'))
+  const said = await folder([{ gaveWayTo: 'till' }]).say({ new: true })
+  expect([said.includes(workTexts.isOpenHere('shop')), said.includes(workTexts.goesOnWaiting(['shop']))]).toEqual([false, true])
+  expect(said).not.toContain('worked on in')
 })
 
 test('what an ended work left for the person is said once, whichever conversation asks', async () => {

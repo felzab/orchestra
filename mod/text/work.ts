@@ -117,11 +117,18 @@ export const workTexts = {
   goesOnShown: 'Your stop is over: orchestra goes on with the work.',
 }
 
+/** Behind the sentence on why this conversation stops. `count` is how many agents were at work from it. */
+const agentsStopped = (count: number): string =>
+  count === 0
+    ? ''
+    : ` It stopped ${count === 1 ? 'the agent that was' : `the ${String(count)} agents that were`} at work from here. Nothing they wrote is deleted.`
+
 export const sessionTexts = {
-  /** `stopped` is how many agents were at work from this conversation. */
   wentOn: (name: string, title: string | null, stopped: number): string =>
-    `The work "${name}" went on in ${inConversation(title)}, so orchestra writes nothing from here any more. Type /orchestra:start to go on here.` +
-    (stopped === 0 ? '' : ` It stopped ${stopped === 1 ? 'the agent that was' : `the ${String(stopped)} agents that were`} at work from here. Nothing they wrote is deleted.`),
+    `The work "${name}" went on in ${inConversation(title)}, so orchestra writes nothing from here any more. Type /orchestra:start to go on here.${agentsStopped(stopped)}`,
+  /** `other` is the work that another conversation began in this folder. */
+  gaveWay: (name: string, other: string, stopped: number): string =>
+    `The work "${name}" stopped here, since another conversation began the work "${other}" in the same folder. Nothing it saved is lost. Type /orchestra:start to go on with it here.${agentsStopped(stopped)}`,
   wentOnForModel: (sentence: string): string =>
     `The person was just shown this: "${sentence}" Until they type /orchestra:start here, do not go on with that work: change no file for it and start no agent. If they ask for it, tell them the same. Answer everything else as in any other chat.`,
   compacted: (name: string, page: string, answers: string): string =>

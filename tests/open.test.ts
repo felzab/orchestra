@@ -65,6 +65,18 @@ test('while an agent checks all of the work, a wish sends nobody else out', asyn
   expect(await wish('harm')).toEqual([false, true])
 })
 
+test('whoever opens a work takes the folder from every other conversation, and gives none of its own away', async () => {
+  const other = (name: string, change: Partial<Work>) => ({ [`${data}/works/${name}/work.json`]: JSON.stringify(workRecord({ name, ...change })) })
+  const theirs = { conversations: ['another'] }
+  const files = { ...other('till', theirs), ...other('old', { ...theirs, endedAt: later }), ...other('mine', {}), ...other('far', { ...theirs, folder: '/far' }) }
+  const { $, record } = inProject(makeCaller({ files }))
+  await open($, { work: 'shop' })
+  expect(['till', 'old', 'mine', 'far', 'shop'].map((name) => record(name).gaveWayTo)).toEqual(['shop', null, null, null, null])
+  await open($, { work: 'till' })
+  expect([record('till').gaveWayTo, record('till').conversations]).toEqual([null, ['another', me]])
+})
+
+
 test('going on after a break changes no more than whose work it is', async () => {
   const gone = await reopen({ conversations: [me, 'another'], level: 'thorough' })
   expect(gone).toMatchObject({ isDone: true, isMoved: false, from: 'c1', level: 'thorough', conversations: ['another', me] })

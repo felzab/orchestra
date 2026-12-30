@@ -6,6 +6,7 @@ import { errandLines, placeLine, uncheckedFrom } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import { changeLastLooks, type Check, type Look, messageFile, reportFile, type Work } from '../core/work.ts'
 import { findAgent } from '../io/agents.ts'
+import { sayReturn } from '../io/branches.ts'
 import { callInPlace, isToBeReplaced, orderOf } from '../io/check-call.ts'
 import { commitAt } from '../io/git.ts'
 import { noteAnswer, settleLooks } from '../io/looks.ts'
@@ -29,6 +30,8 @@ export async function refuseCall($: EngineInterface, e: ToolCallInput): Promise<
   if (work === null || head === null) return null
   const from = uncheckedFrom(work)
   const isAsGiven = typeof prompt === 'string' && prompt.trim() === (await orderOf($, work, from))
+  const left = await sayReturn($, work)
+  if (left !== null) return left
   if (work.kind === 'build' && head === from && isAsGiven) return checkTexts.nothingToCheck
   if (isolation === 'worktree') return null
   return checkTexts.needsCopy(JSON.stringify({ subagent_type: type, description, prompt, isolation: 'worktree', model }, null, 2))
@@ -57,6 +60,8 @@ export async function sendAgent(
 
   let commit: string | null = null
   if (again !== undefined) {
+    const left = await sayReturn($, work)
+    if (left !== null) return { deny: left }
     // The answer to a message puts a new look behind the last one, which has to be told as answered before.
     const { checks } = await settleLooks($, work)
     const asked = checks.find(({ agentId }) => agentId === again)

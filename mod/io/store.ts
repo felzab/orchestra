@@ -3,7 +3,7 @@
 // in what stands there then. No file that cannot be read is written over.
 import type { EngineInterface } from 'claude-code'
 import type { Read } from '../core/types.ts'
-import { holderOf, workIn, type Work } from '../core/work.ts'
+import { holderOf, workIn, type Work, worksIn } from '../core/work.ts'
 import { storeTexts } from '../text/store.ts'
 import { inTime } from './scope.ts'
 
@@ -213,12 +213,26 @@ export async function takeWork($: EngineInterface, name: string, make: (old: Wor
   const own = await $.session.id()
   const work = await changeRecord($, name, (old) => {
     const made = make(old)
-    return { ...made, conversations: [...made.conversations.filter((id) => id !== own), own] }
+    return { ...made, gaveWayTo: null, conversations: [...made.conversations.filter((id) => id !== own), own] }
   })
   // It comes back with the transcript, also in a branch, which holds nothing: another conversation is the last in the record.
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, name, { lasts: 'transcript' })
   await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, false)
   return work
+}
+
+/**
+ * Has the unfinished works of a folder that other conversations hold give way to the one that this conversation opened there: two
+ * that build in one folder put their commits on each other's branch. `beginTurn` tells each of the others.
+ */
+export async function takeFolder($: EngineInterface, folder: string, name: string): Promise<void> {
+  const own = await $.session.id()
+  for (const one of worksIn((await readWorks($)).works, folder)) {
+    await changeRecord($, one.name, (old) => {
+      const holder = old === null || old.endedAt !== null ? own : (holderOf(old) ?? own)
+      return old === null || holder === own ? null : { ...old, gaveWayTo: name }
+    })
+  }
 }
 
 async function changeRecord<T extends Work | null>(

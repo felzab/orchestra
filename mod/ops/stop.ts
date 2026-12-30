@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { checkType } from '../core/names.ts'
 import type { Answer } from '../core/types.ts'
-import { type Work, worksIn } from '../core/work.ts'
+import { holderOf, type Work, worksIn } from '../core/work.ts'
 import { hasEnded, stopOne } from '../io/agents.ts'
 import { findFolder, readTime } from '../io/scope.ts'
 import { changeWork, findOwnWork, readWorks, takeWork, wasClearedHere } from '../io/store.ts'
@@ -14,7 +14,7 @@ export async function stop($: EngineInterface, isFinishing: boolean): Promise<An
   const work = own ?? (await findHere($))
   if (work === null) return { isDone: false, text: stopTexts.noWork }
   // The agents of a conversation that was cleared here run on in this one.
-  if (own === null && !wasClearedHere(work.name)) return { isDone: false, text: stopTexts.elsewhere(work.name, work.title) }
+  if (own === null && holderOf(work) !== undefined && !wasClearedHere(work.name)) return { isDone: false, text: stopTexts.elsewhere(work.name, work.title) }
   if (own === null) await takeWork($, work.name, (was) => was ?? work)
   const stoppedAt = await readTime($)
   await changeWork($, work.name, () => ({ stoppedAt }))

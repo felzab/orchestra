@@ -35,8 +35,10 @@ export interface Work {
   readonly folder: string
   /** `question` is a review or an answer, which changes nothing: it needs no Git, no `gate` and no check at its end. */
   readonly kind: 'build' | 'question'
-  /** The conversations that have worked on it, each once. The last one holds it: `holderOf`. */
+  /** The conversations that have worked on it, each once. The last one holds it, unless it gave way: `holderOf`. */
   readonly conversations: readonly string[]
+  /** The work that another conversation opened in the folder since. Nobody holds this one then until it is opened again. */
+  readonly gaveWayTo: string | null
   readonly title: string | null
   readonly level: Level
   readonly beganAt: string
@@ -48,6 +50,8 @@ export interface Work {
   readonly from: string | null
   /** The branch the folder stood on as the work began, or `null` without Git and on none. */
   readonly stoodOn: string | null
+  /** The branch on which it was last seen to be built, or `null` as long as that is the one of its name. */
+  readonly branch: string | null
   readonly checks: readonly Check[]
   /** The commit at which the project's own check last passed. */
   readonly gateAt: string | null
@@ -65,7 +69,6 @@ export interface Work {
   /** The share of the week, in percent, as it began. */
   readonly weekAt: number | null
   readonly endedAt: string | null
-  readonly isGivenUp: boolean
   /** What the next stage builds, in a sentence. */
   readonly nextStage: string | null
   /** What the person still has to do once it has ended, in a sentence. The next `begin` in the folder says it once. */
@@ -84,8 +87,9 @@ export const changeLastLooks = (
     return { ...check, looks: [...check.looks.slice(0, -1), { ...last, ...change }] }
   })
 
-/** The conversation that holds a work. */
-export const holderOf = ({ conversations }: Work): string | undefined => conversations.at(-1)
+/** The conversation that holds a work, or `undefined` once that one gave way to another work. */
+export const holderOf = ({ conversations, gaveWayTo }: Work): string | undefined =>
+  gaveWayTo == null ? conversations.at(-1) : undefined
 
 /** The works of a folder, the one that was worked on last first. */
 export const worksIn = (works: readonly Work[], folder: string): readonly Work[] =>

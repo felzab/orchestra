@@ -80,7 +80,7 @@ function openWork(template: string): Engine {
     format: 2, name: 'website', folder: '/shop', kind: 'build', conversations: ['mine'], title: null, level: 'simple',
     beganAt: at, wishAt: at, workedAt: at, from: null, stoodOn: null, checks: [], gateAt: null, gateSeconds: null,
     settings: {}, mayUseCredits: null, awaySince: null, told: [], stoppedAt: null, weekAt: null,
-    endedAt: null, isGivenUp: false, nextStage: null, leftToDo: null,
+    endedAt: null, nextStage: null, leftToDo: null,
   }
   const data = '/home/ada/.local/share/orchestra'
   const files = {

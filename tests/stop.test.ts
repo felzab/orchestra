@@ -53,6 +53,8 @@ test('beside the conversation that holds the work a stop changes nothing and nam
   const theirs = atWork({ conversations: [me, 'another'], title: 'the till' })
   expect(await stop(theirs.$, false)).toEqual({ isDone: false, text: stopTexts.elsewhere('shop', 'the till') })
   expect([theirs.statuses()[0], theirs.record().stoppedAt]).toEqual(['waiting', null])
+  // Nobody holds one that gave way, so it is stopped here.
+  expect((await stop(atWork({ conversations: ['another'], gaveWayTo: 'till' }).$, false)).isDone).toBe(true)
   noteCleared('shop')
   expect(await stop(theirs.$, false)).toEqual({ isDone: true, text: stopTexts.stopped(1, []) })
   expect(theirs.record().conversations).toEqual(['another', me])

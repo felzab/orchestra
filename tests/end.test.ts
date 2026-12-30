@@ -2,6 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Check, Work } from '../mod/core/work.ts'
 import { end } from '../mod/ops/end.ts'
+import { branchTexts } from '../mod/text/branches.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { endTexts } from '../mod/text/end.ts'
 import { checkRecord, data, inProject, lookRecord, makeCaller, me, pageThatWaits, workRecord } from './caller.ts'
@@ -84,6 +85,16 @@ test('whoever knows the work gets one message, and somebody fresh goes in the pl
   }
 })
 
+test('a work ends only on its own branch, or by their word', async () => {
+  const { $, made, record } = built([3], ([, one]) => ({ checks: [check('a1', {}, one)] }))
+  made.run('/shop', ['switch', 'main'])
+  const { isDone, text } = await end($, {})
+  expect([isDone, text, record().endedAt]).toEqual([false, `${branchTexts.returns('shop', 'main')} ${branchTexts.andBringOver}`, null])
+  made.run('/shop', ['switch', 'shop'])
+  made.run('/shop', ['switch', '-c', 'feature/till'])
+  expect([(await end($, {})).isDone, record().branch]).toEqual([true, 'feature/till'])
+})
+
 test('while an agent still checks, or waits for a command of its own, nothing ends, not even at their word', async () => {
   const { $, agents, record } = built([3])
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'waiting' })
@@ -110,13 +121,13 @@ test('a checked work ends with who checked it, what they found and what nobody h
     expect(text).toContain(part)
   }
   expect([isDone, record().endedAt === null]).toEqual([true, false])
-  expect(record()).toMatchObject({ isGivenUp: false, nextStage: 'The letters.', leftToDo: 'Print the list.' })
+  expect(record()).toMatchObject({ nextStage: 'The letters.', leftToDo: 'Print the list.' })
 })
 
 test('what the person ends without a check is told as unchecked, and one whose check stands on the last commit as whole', async () => {
   const given = built([3])
   const { text } = await end(given.$, { endsWork: 'Enough.' })
-  expect([text.includes(endTexts.notChecked), given.record().isGivenUp]).toEqual([true, true])
+  expect([text.includes(endTexts.notChecked), given.record().endedAt === null]).toEqual([true, false])
   const whole = built([3], ([, one]) => ({ checks: [check('a1', {}, one)] }))
   expect((await end(whole.$, {})).text).toContain(endTexts.nothingSince)
 })

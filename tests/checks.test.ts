@@ -8,6 +8,7 @@ import { answerIsolate } from '../mod/events/isolate.ts'
 import { placeWork } from '../mod/io/branches.ts'
 import { settleLooks } from '../mod/io/looks.ts'
 import { end } from '../mod/ops/end.ts'
+import { branchTexts } from '../mod/text/branches.ts'
 import { checkTexts } from '../mod/text/check.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { checkRecord, data, inProject, lookRecord, makeCaller } from './caller.ts'
@@ -265,7 +266,7 @@ test('a check without a copy of the project gets the right call, and one with no
   files.set('/shop/hers.ts', 'one')
   made.run('/shop', ['add', '-A'])
   made.run('/shop', ['commit', '-m', 'hers'])
-  const { said, from: start } = await placeWork($, { folder: '/shop', name: 'shop', stoodOn: 'hers' }, 'new')
+  const { said, from: start } = await placeWork($, { folder: '/shop', name: 'shop', stoodOn: 'hers', branch: null }, 'new')
   const line = /"(Nobody has checked[^"]+)"/.exec(said ?? '')?.[1] ?? ''
   expect(line).toContain(from)
   files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), from: start }))
@@ -276,6 +277,36 @@ test('a check without a copy of the project gets the right call, and one with no
   expect(record().checks[0]).toMatchObject({ errand: 'all', inPlaceOf: null })
   expect(await refuseCall(makeCaller({ work: {} }).$, given as unknown as ToolCallInput)).toBe(null)
 })
+
+/** A work on a branch of its own, with one new file of so many lines. `call` gives why a check of it does not go out, or `null`. */
+function built(lines: number, change: Partial<Work> = {}) {
+  const engine = checked()
+  const { $, files, made } = engine
+  const from = made.commitOf('main')
+  const add = (name: string, count: number) => {
+    files.set(`/shop/${name}.ts`, 'a line\n'.repeat(count))
+    made.run('/shop', ['add', '-A'])
+    made.run('/shop', ['commit', '-m', name])
+  }
+  made.run('/shop', ['switch', '-c', 'shop'])
+  add('till', lines)
+  files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...engine.record(), from, stoodOn: 'main', ...change }))
+  const order = checkTexts.order(`${data}/works/shop/answers.jsonl`, from)
+  const call = (prompt = order) =>
+    refuseCall($, { tool: 'Agent', subagent_type: 'orchestra:check', prompt, isolation: 'worktree' } as unknown as ToolCallInput)
+  return { ...engine, add, call, order }
+}
+
+test('nobody checks a folder that has left the branch of the work: it is brought back first', async () => {
+  const { $, made, call, record, files, looks } = built(3)
+  files.set(`${data}/works/shop/work.json`, JSON.stringify({ ...record(), checks: [checkRecord()] }))
+  made.run('/shop', ['switch', 'main'])
+  const left = `${branchTexts.returns('shop', 'main')} ${branchTexts.andBringOver}`
+  expect([await call(), await sendAgent($, messaged, started), looks().length]).toEqual([left, { deny: left }, 1])
+  made.run('/shop', ['switch', 'shop'])
+  expect(await call()).toBe(null)
+})
+
 
 test('neither an answer nor a message that is kept holds a key', async () => {
   const key = `ghp_${'a1B2'.repeat(9)}`

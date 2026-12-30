@@ -74,7 +74,7 @@ async function readBranches(
   stoodOn: string | null,
   isFetched = false,
 ): Promise<Branches | null> {
-  const here = line(await ask($, folder, ['branch', '--show-current']))
+  const here = await checkedOut($, folder)
   const remote = await findRemote($, folder)
   const ofRemote =
     remote === null ? null : line(await ask($, folder, ['symbolic-ref', '--quiet', '--short', `refs/remotes/${remote}/HEAD`]))
@@ -99,6 +99,40 @@ async function readBranches(
   }
 }
 
+/** The branch of a work, by the last look at the folder, or else of its name. */
+const branchOf = ({ branch, name }: Pick<Work, 'branch' | 'name'>): string => branch ?? name
+
+/** The branch that is checked out, or `null` where none is. */
+async function checkedOut($: EngineInterface, folder: string): Promise<string | null> {
+  return line(await ask($, folder, ['branch', '--show-current']))
+}
+
+/** Whether the folder stands elsewhere than on the branch of a work, at a commit that does not hold all of that. */
+async function isLeft($: EngineInterface, work: Work, here: string | null): Promise<boolean> {
+  const own = `refs/heads/${branchOf(work)}`
+  return here !== branchOf(work) && (await isThere($, work.folder, own)) && !(await isWithin($, work.folder, own, 'HEAD'))
+}
+
+/**
+ * The branch to keep in the record of a work: the one checked out, where the work was begun on another one and has not left its
+ * own. A project may name its branches its own way, and nothing else tells later on which one the work stands.
+ */
+export async function seeBranch($: EngineInterface, work: Work): Promise<string | null> {
+  const { folder, stoodOn, branch } = work
+  const here = await checkedOut($, folder)
+  if (here === null || here === branchOf(work) || here === stoodOn || (await isLeft($, work, here))) return branch
+  return here === (await readBranches($, folder, stoodOn))?.main.name ? branch : here
+}
+
+/** What brings the folder back to the branch of a work, where something of the work would be missing here, or `null`. */
+export async function sayReturn($: EngineInterface, work: Work): Promise<string | null> {
+  const here = await checkedOut($, work.folder)
+  if (work.kind === 'question' || !(await isLeft($, work, here))) return null
+  const branches = await readBranches($, work.folder, work.stoodOn)
+  const isIn = branches === null || (await isMerged($, work.folder, branchOf(work), branches))
+  return isIn ? null : `${branchTexts.returns(branchOf(work), here)} ${branchTexts.andBringOver}`
+}
+
 /** The work of this folder whose name a branch bears, as `open` has it named, or `null`. */
 async function workOf($: EngineInterface, folder: string, branch: string): Promise<Work | null> {
   if (refuseName(branch) !== null) return null
@@ -112,10 +146,19 @@ async function countOwn($: EngineInterface, folder: string, { main }: Branches, 
   return (await countBeyond($, folder, `refs/heads/${branch}`, main.ref)) ?? 0
 }
 
-/** The branch that a work goes back into: the person's own that it began on, where that holds more than the main version. */
-async function baseOf($: EngineInterface, { folder, stoodOn: own }: Pick<Work, 'folder' | 'stoodOn'>, branches: Branches): Promise<Branch> {
-  const isOwn = own !== branches.here && (await countOwn($, folder, branches, own)) > 0
-  return own !== null && isOwn && (await isWithin($, folder, `refs/heads/${own}`, 'HEAD')) ? { name: own, ref: own } : branches.main
+/**
+ * The branch that a work goes back into: the person's own that it began on, where that holds more than the main version. `built`
+ * is the branch the work stands on, or `null` for none.
+ */
+async function baseOf(
+  $: EngineInterface,
+  { folder, stoodOn: own }: Pick<Work, 'folder' | 'stoodOn'>,
+  branches: Branches,
+  built: string | null,
+): Promise<Branch> {
+  const isOwn = own !== built && (await countOwn($, folder, branches, own)) > 0
+  const tip = built === null ? 'HEAD' : `refs/heads/${built}`
+  return own !== null && isOwn && (await isWithin($, folder, `refs/heads/${own}`, tip)) ? { name: own, ref: own } : branches.main
 }
 
 async function isPushed($: EngineInterface, folder: string, remote: string | null, branch: string): Promise<boolean> {
@@ -134,7 +177,8 @@ export async function isBranch($: EngineInterface, folder: string, name: string)
 async function isMerged($: EngineInterface, folder: string, branch: string, { main, remote }: Branches): Promise<boolean> {
   const tip = await commitAt($, folder, `refs/heads/${branch}`)
   if (tip === null || (await isWithin($, folder, tip, main.ref))) return true
-  if (!(await isPushed($, folder, remote, branch))) return false
+  // It is asked wherever there is a remote: the server drops a merged branch, and Git then forgets that it was pushed.
+  if (remote === null) return false
   const argv = ['gh', 'pr', 'view', branch, '--json', 'state,headRefOid,commits']
   // It asks for no sign-in then: `gh help environment`.
   const init = { cwd: folder, env: { GH_PROMPT_DISABLED: '1' }, timeoutMs: 5000 }
@@ -153,6 +197,8 @@ async function isMerged($: EngineInterface, folder: string, branch: string, { ma
 export interface Place {
   /** The commit at which its branch begins, or `null` where it goes on and where Git has no commit. */
   readonly from: string | null
+  /** The branch it goes on with, where that has another name than the work, or `null`. */
+  readonly branch: string | null
   /** What `open` says of the branch. */
   readonly said: string | null
 }
@@ -163,30 +209,33 @@ export interface Place {
  */
 export async function placeWork(
   $: EngineInterface,
-  work: Pick<Work, 'folder' | 'name' | 'stoodOn'>,
+  work: Pick<Work, 'folder' | 'name' | 'stoodOn' | 'branch'>,
   begins: 'new' | 'again' | 'no',
 ): Promise<Place> {
   const { folder, name, stoodOn } = work
   const branches = await readBranches($, folder, stoodOn, begins !== 'no')
-  if (branches === null) return { from: null, said: null }
+  if (branches === null) return { from: null, branch: null, said: null }
   const { here, main, isLinked } = branches
-  const hasBranch = await isThere($, folder, `refs/heads/${name}`)
-  let base = await baseOf($, work, branches)
+  const known = branchOf(work)
+  const hasBranch = await isThere($, folder, `refs/heads/${known}`)
+  let isAnew = false
+  let base = await baseOf($, work, branches, here)
   /** The ref at which the work begins. */
   let start = 'HEAD'
   let said: string | null = null
   if (isLinked && here !== null) {
     if (begins !== 'no') said = branchTexts.staysOn(here)
   } else if (begins === 'no' && hasBranch) {
-    if (here !== name) said = branchTexts.returns(name, here)
+    if (here !== known) said = branchTexts.returns(known, here)
   } else if (begins !== 'no' || here === stoodOn) {
-    if (hasBranch && !(await isMerged($, folder, name, branches))) {
-      start = `refs/heads/${name}`
-      said = branchTexts.buildsOn(name, here === name, main.name)
+    if (hasBranch && !(await isMerged($, folder, known, branches))) {
+      start = `refs/heads/${known}`
+      said = branchTexts.buildsOn(known, here === known, main.name)
     } else {
+      isAnew = true
       const own = (await countOwn($, folder, branches, here)) > 0 ? here : null
       if (own === null && here !== null) start = main.ref
-      said = branchTexts.begins(name, start === 'HEAD' ? null : start, hasBranch)
+      said = branchTexts.begins(name, start === 'HEAD' ? null : start, hasBranch && known === name)
       if (own !== null) {
         base = { name: own, ref: own }
         said += ` ${branchTexts.goesBack(own)}`
@@ -199,7 +248,7 @@ export async function placeWork(
     if (before !== null && before !== from) said = `${said ?? ''} ${branchTexts.beginsBehind(main.name, before)}`
   }
   const bringsIn = branchTexts.bringsIn(base.ref, base.ref === base.name ? null : branches.remote)
-  return { from, said: said === null ? bringsIn : `${said}\n${bringsIn}` }
+  return { from, branch: isAnew ? null : work.branch, said: said === null ? bringsIn : `${said}\n${bringsIn}` }
 }
 
 /** What `begin` says before a new work: of the last work's branch that is not merged, or of the person's own that is checked out. */
@@ -207,26 +256,42 @@ export async function sayStanding($: EngineInterface, folder: string, last: Work
   const branches = await readBranches($, folder, last?.stoodOn ?? null)
   if (branches === null || branches.isLinked) return null
   const { here, main, elsewhere } = branches
-  if (last !== null && !(await isMerged($, folder, last.name, branches))) {
-    return branchTexts.notMerged(last.name, main.name, elsewhere.has(main.name))
+  if (last !== null && !(await isMerged($, folder, branchOf(last), branches))) {
+    return branchTexts.notMerged(branchOf(last), main.name, elsewhere.has(main.name))
   }
   const count = await countOwn($, folder, branches, here)
   return count === 0 || here === null ? null : branchTexts.ownBranch(here, count, main.name)
 }
 
-/** What `end` says of the branch: how it is brought in and goes, or how the folder is put back. */
-export async function sayEnding($: EngineInterface, work: Work, isGivenUp: boolean): Promise<string | null> {
+/**
+ * What `end` says of the branch: how it is brought in and goes. Where the person's own words end the work, they may give it up or
+ * call it good enough, so it says how the folder is put back too.
+ */
+export async function sayEnding($: EngineInterface, work: Work, isByTheirWords: boolean): Promise<string | null> {
   const { folder, stoodOn } = work
   const branches = await readBranches($, folder, stoodOn)
   if (branches === null) return null
-  const { here, remote, isLinked, elsewhere } = branches
-  const base = await baseOf($, work, branches)
-  if (isGivenUp) return branchTexts.givesUp(here, stoodOn === here ? null : (stoodOn ?? base.name))
-  if (here === null || here === base.name || (await isWithin($, folder, 'HEAD', base.ref))) return null
+  // By their words it ends also where the folder has left its branch.
+  const built = (await isLeft($, work, branches.here)) ? branchOf(work) : branches.here
+  const base = await baseOf($, work, branches, built)
+  const brings = await sayBringing($, folder, built, base, branches)
+  if (!isByTheirWords) return brings
+  const givesUp = branchTexts.givesUp(built, stoodOn === built ? null : (stoodOn ?? base.name))
+  return brings === null ? givesUp : `${givesUp}\n${branchTexts.goodEnough(brings)}`
+}
+
+async function sayBringing(
+  $: EngineInterface,
+  folder: string,
+  built: string | null,
+  base: Branch,
+  { remote, isLinked, elsewhere }: Branches,
+): Promise<string | null> {
+  if (built === null || built === base.name || (await isWithin($, folder, `refs/heads/${built}`, base.ref))) return null
   const path = elsewhere.get(base.name)
   const brings =
     path === undefined
-      ? branchTexts.merges(here, base.name, remote, await isPushed($, folder, remote, here), isLinked)
-      : branchTexts.mergesElsewhere(here, base.name, path)
-  return remote === null ? brings : `${brings}\n${branchTexts.byPull(here, base.name, remote, isLinked)}`
+      ? branchTexts.merges(built, base.name, remote, await isPushed($, folder, remote, built), isLinked)
+      : branchTexts.mergesElsewhere(built, base.name, path)
+  return remote === null ? brings : `${brings}\n${branchTexts.byPull(built, base.name, remote, isLinked)}`
 }

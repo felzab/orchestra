@@ -18,7 +18,7 @@ import { settleLooks } from '../io/looks.ts'
 import { writeSaidBefore } from '../io/said.ts'
 import { findFolder, readTime } from '../io/scope.ts'
 import { readSettings } from '../io/settings.ts'
-import { addLines, FileTrouble, findLastWork, readWork, takeWork, workFolder } from '../io/store.ts'
+import { addLines, FileTrouble, findLastWork, readWork, takeFolder, takeWork, workFolder } from '../io/store.ts'
 import { readWeek } from '../io/usage.ts'
 import { maskWords } from '../io/words.ts'
 import { awayTexts } from '../text/away.ts'
@@ -109,10 +109,10 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
   const isWish = isOpen && (input.wish === true || isFirstBuilt)
   const isBegun = !isOpen || isFirstBuilt
   // The branch of the work itself, on which a later wish finds the folder, is none that it goes back to.
-  const stoodOn = old !== null && (!isBegun || here === name) ? old.stoodOn : here === '' ? null : here
+  const stoodOn = old !== null && (!isBegun || here === (old.branch ?? name)) ? old.stoodOn : here === '' ? null : here
   const begins = isFirstBuilt ? 'new' : isBegun ? 'again' : 'no'
-  const place = kind === 'build' ? await placeWork($, { folder, name, stoodOn }, begins) : null
-  const start = { from: place?.from ?? (await commitAt($, folder, 'HEAD')), stoodOn }
+  const place = kind === 'build' ? await placeWork($, { folder, name, stoodOn, branch: old?.branch ?? null }, begins) : null
+  const start = { from: place?.from ?? (await commitAt($, folder, 'HEAD')), stoodOn, branch: place?.branch ?? null }
   const work = await takeWork($, name, (was) => {
     const taken = { kind, workedAt: now, stoppedAt: null, ...(was !== null && holderOf(was) === own ? {} : { title: null }) }
     if (was?.endedAt === null)
@@ -129,14 +129,14 @@ export async function open($: EngineInterface, input: OpenInput): Promise<Answer
       mayUseCredits: null,
       weekAt: week.kind === 'read' ? week.percent : null,
       endedAt: null,
-      isGivenUp: false,
       nextStage: null,
       leftToDo: null,
     }
     if (was !== null) return { ...was, ...begun }
     const unlooked = { checks: [], gateAt: null, gateSeconds: null }
-    return { format: 2, name, folder, conversations: [], title: null, beganAt: now, ...unlooked, ...begun }
+    return { format: 2, name, folder, conversations: [], gaveWayTo: null, title: null, beganAt: now, ...unlooked, ...begun }
   })
+  await takeFolder($, folder, name)
   await writeSaidBefore($, name)
   const path = answersFile(await workFolder($, name))
   if (input.agreed !== undefined) {
