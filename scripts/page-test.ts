@@ -363,6 +363,16 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   server.close()
   check('a page in a file reaches no address, neither by a request nor by WebRTC', reached, [null, null])
 
+  const grounds: unknown[] = []
+  for (const [device, chosen] of [['light', ''], ['dark', ''], ['light', 'dark'], ['dark', 'light']]) {
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: device }] })
+    grounds.push(await evaluate(`document.documentElement.dataset.theme = '${String(chosen)}'; getComputedStyle(document.body).backgroundColor`))
+  }
+  await evaluate('delete document.documentElement.dataset.theme')
+  await send('Emulation.setEmulatedMedia', { features: [] })
+  const [light, dark] = ['rgb(226, 226, 226)', 'rgb(12, 12, 12)']
+  check('the page is light or dark as the device is, unless the person chose the other on claude.ai', grounds, [light, dark, dark, light])
+
   const { nodes } = (await send('Accessibility.getFullAXTree')) as { readonly nodes: readonly { readonly role?: { readonly value: string }; readonly name?: { readonly value: string } }[] }
   const spoken = nodes.filter(({ role }) => role?.value === 'radio').map(({ name }) => name?.value)
   check("a screen reader gets an answer's letter and its name once, as two words", [spoken.slice(0, 5), spoken.includes('A Per Formular')], [['A The view', 'B The rooms', 'C Nothing', 'D The dates', '~none~'], true])
