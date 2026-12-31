@@ -93,7 +93,7 @@ export const workTexts = {
 
   // What `open` answers
   opened: (name: string, level: Level): string =>
-    `The work "${name}" is open${level === 'unchecked' ? ', and nobody checks it, so say that in the closing message' : `, at the level ${level}`}.`,
+    `The work "${name}" is open${level === 'unchecked' ? ', and nobody checks it, so say that in the closing message' : `, at the level ${level}, so ${level === 'thorough' ? 'at least two agents check' : 'an agent checks'} it`}.`,
   nameTaken: (given: string, name: string): string => `The name "${given}" was taken, so this work is named "${name}" from now on.`,
   goesOn: (name: string): string => `The work "${name}" goes on in this conversation.`,
   /** `level` is that of the check that covers the wish. */
