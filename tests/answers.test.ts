@@ -13,7 +13,7 @@ import { type AskedPage, changePage, findPage, findWaitingPage } from '../mod/io
 import { answers, type AnswersInput, closeTaken } from '../mod/ops/answers.ts'
 import { answersTexts as texts } from '../mod/text/pages.ts'
 import { opening } from '../mod/text/week.ts'
-import { answerFrom, data, faultsIn, makeCaller } from './caller.ts'
+import { answerFrom, data, faultsIn, makeCaller, workRecord } from './caller.ts'
 import { loadLimit, now, settle, standIn } from './engine.ts'
 
 const link = 'https://claude.ai/artifact/k3f2'
@@ -466,6 +466,15 @@ test('the page of a work that has ended still arrives', async () => {
   expect(one.words()).toEqual(both)
 })
 
+test('answers to the page of an earlier work arrive while the next one is open', async () => {
+  const one = await desk({ work: { endedAt: at } })
+  one.files.set(`${data}/works/till/work.json`, JSON.stringify(workRecord({ name: 'till' })))
+  one.state.set('heldWork', 'till')
+  one.press('1 B\n2 as recommended')
+  expect(await one.hear(noticeOf(), 'task-notification')).toContain(texts.endingOver)
+  expect(one.words()).toEqual(both)
+})
+
 test('what they say in the conversation instead takes the page off the list of what waits', async () => {
   const one = await desk()
   expect(await one.answer({ inConversation: true })).toBe(texts.settled)
@@ -477,7 +486,7 @@ test('what they say in the conversation instead takes the page off the list of w
 })
 
 test('a conversation without the work records nothing, and the answers stand behind the text', async () => {
-  const one = await desk()
+  const one = await desk({ work: { conversations: ['another'] } })
   one.state.delete('heldWork')
   const block = 'orchestra answers k3f2 round 1\n1 B'
   expect(await one.hear(block)).toBe(`${texts.elsewhere}\n\n${texts.asSent(block)}`)

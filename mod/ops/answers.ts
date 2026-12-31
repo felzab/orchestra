@@ -4,12 +4,12 @@ import type { EngineInterface } from 'claude-code'
 import type { Said } from '../../types/index.d.ts'
 import { type AskedItem, type Block, decisionOn, findBlock, type Given, judgeBlock, recommendedFor } from '../core/block.ts'
 import type { Answer, JsonObject, ToolForm } from '../core/types.ts'
-import { answersFile, type Work } from '../core/work.ts'
+import { answersFile, holderOf, type Work } from '../core/work.ts'
 import { type AskedPage, changePage, findPage, type Round, waitingOn } from '../io/asked.ts'
 import { closeThread, readDrafts, readSent, ruleOn, sentCall } from '../io/publish.ts'
 import { orFault } from '../io/fault.ts'
 import { inTime, readTime } from '../io/scope.ts'
-import { addLines, findLastWork, findOwnWork, workFolder } from '../io/store.ts'
+import { addLines, findLastWork, findOwnWork, readWorks, workFolder } from '../io/store.ts'
 import { maskValue } from '../io/words.ts'
 import { answersTexts } from '../text/pages.ts'
 import { secretStrings } from '../text/secrets.ts'
@@ -60,14 +60,30 @@ function changeRound($: EngineInterface, work: Work, asked: AskedPage, round: nu
 }
 
 /**
+ * The page of this conversation's last work, or the one named, which can be that of an earlier work: a page goes on waiting
+ * once its work has ended and the next one is open.
+ */
+async function findAsked($: EngineInterface, page: string | null): Promise<{ readonly work: Work; readonly asked: AskedPage } | null> {
+  const last = await findLastWork($)
+  const lastAsked = last === null ? null : await findPage($, last.name)
+  if (last !== null && lastAsked !== null && (page === null || lastAsked.page === page)) return { work: last, asked: lastAsked }
+  if (page === null) return null
+  const own = await $.session.id()
+  for (const work of (await readWorks($)).works) {
+    const asked = holderOf(work) === own ? await findPage($, work.name) : null
+    if (asked?.page === page) return { work, asked }
+  }
+  return null
+}
+
+/**
  * Records a block, or with `null` what was sent from this work's page, and says what became of each item, or why nothing was
  * recorded. The work may have ended meanwhile.
  */
 export async function takeAnswers($: EngineInterface, block: Block | null): Promise<Answer> {
-  const work = await findLastWork($)
-  const asked = work === null ? null : await findPage($, work.name)
-  if (work === null || asked === null) return refuse(block === null ? answersTexts.noPage : answersTexts.elsewhere)
-  if (block !== null && block.page !== asked.page) return refuse(answersTexts.elsewhere)
+  const found = await findAsked($, block?.page ?? null)
+  if (found === null) return refuse(block === null ? answersTexts.noPage : answersTexts.elsewhere)
+  const { work, asked } = found
   const own = block === null ? asked.rounds.at(-1) : asked.rounds.find(({ round }) => round === block.round)
   if (own === undefined) return refuse(answersTexts.noRound(asked.page, block?.round ?? 1))
 
