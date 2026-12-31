@@ -238,6 +238,8 @@ function addParts(page: string, { parts, state }: Opening): string {
   const size = [innerWidth, innerHeight]
   addEventListener('error', ({ message }) => misses.push({ name: 'no script of the page fails', seen: message, wanted: '' }))
   addEventListener('unhandledrejection', ({ reason }) => misses.push({ name: 'no script of the page fails', seen: String(reason), wanted: '' }))
+  // Nobody taps before the page is drawn, and it cuts its long pictures behind the first frame.
+  await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
   try {
     for (const part of [${parts.join(', ')}]) await part(check, JSON.parse(document.getElementById('data').textContent))
   } catch (error) {
