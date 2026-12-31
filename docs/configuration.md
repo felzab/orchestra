@@ -84,3 +84,14 @@ copy.
 The copy holds what Git keeps. If the check needs a file that Git ignores, name it in a file `.worktreeinclude` in the
 project's top folder. [Claude Code's page](https://code.claude.com/docs/en/worktrees#copy-gitignored-files-into-worktrees)
 has an example.
+
+## The virus scanner of Windows
+
+The scanner looks at files as they are written and at programs as they start. So several agents at once, each with its own
+copy of the project and its packages, give it much to do, and everything gets slower. Orchestra takes the copies of its
+checks away once a work ends, and never changes a setting of the scanner.
+
+What helps is to keep your projects and the caches of your package managers on a **Dev Drive**. There Microsoft Defender
+scans a file only after it was opened, which Microsoft calls a secure alternative to leaving folders out of the scan. It needs
+Windows 11, at least 50 GB of free space and an administrator, and the drive `C:` cannot become one.
+[Microsoft's page](https://learn.microsoft.com/en-us/windows/dev-drive/) shows how to make one.
