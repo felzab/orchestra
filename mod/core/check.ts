@@ -36,12 +36,18 @@ export const olderIn = (prompt: string): string | null => new RegExp(olderLine('
 /** What the last line of every answer opens with, but that of who was sent for one harm alone. */
 export const notOpenedLine = 'Not opened:'
 
-/** The files behind that line, an empty text where the answer has no such line, or `null` for none. */
+/** The page shows that line between quotation marks, and an agent may keep them, make a heading of it or put a remark in it. */
+const lineOfFiles = new RegExp(`^[ \\t*_>#"'\`-]*${notOpenedLine.replace(':', '(?: \\([^)]*\\))?:')}[ \\t*_]*(.*?)[\\s*_.]*$`, 'i')
+
+/** The files behind that line, or in the list below it, an empty text where the answer has no such line, or `null` for none. */
 function notOpenedIn(answer: string): string | null {
-  // The page shows the line between quotation marks, and an agent may keep them or make a heading of it. A `.git` in its copy
-  // is Git's own, with nothing of the project's in it. A remark behind "none" that a file was read as its changes leaves it
-  // at none, and any other may name one that was not read.
-  const said = [...answer.matchAll(new RegExp(`^[ \\t*_>#"'\`-]*${notOpenedLine}[ \\t*_]*(.*?)[\\s*_.]*$`, 'gim'))].at(-1)?.[1] ?? ''
+  const lines = answer.split('\n')
+  const at = lines.findLastIndex((line) => lineOfFiles.test(line))
+  if (at < 0) return ''
+  const list = lines.slice(at + 1).map((line) => line.trim().replace(/^[-*] /, '')).filter((line) => line !== '')
+  const said = lineOfFiles.exec(lines[at] ?? '')?.[1] || list.join(', ')
+  // A `.git` in its copy is Git's own, with nothing of the project's in it. A remark behind "none" that a file was read as its
+  // changes leaves it at none, and any other may name one that was not read.
   return /^["'`]*(?:(?:none|nothing)["'`]*(?: \([^)]*\bread as (?:its|their)\b[^)]*\))?|\.git["'`]*(?: \([^)]*\))?)["'`.]*$/i.test(said) ? null : said
 }
 

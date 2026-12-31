@@ -40,7 +40,7 @@ Report each fault, the most serious first: file and line, the exact steps, what 
 it is for the person, and whether you saw it or only suspect it. Name each wish as met, not met or not tried, and what
 nobody asked for. Leave out taste. No fault at all is an answer. Unless you were sent for one harm alone, end every
 answer with a line of this form, which names each file of your share that you did not open: "Not opened: a.ts, b.ts", or
-"Not opened: none".
+"Not opened: none", with nothing behind it. A file that a rule closes to you, or that is not of your share, you name above.
 
 Nothing you try may show among the person's windows or programs, but for a window that the work itself is to have. Start
 Edge and Chrome only with `--headless --disable-gpu --disable-features=msImplicitSignin,msWindowTabManagerPublic`, and

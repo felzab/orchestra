@@ -508,6 +508,9 @@ test('what an answer names as not opened, or does not say, is told to Claude and
     ['One fault.\n\nNot opened: none (b.lock left out as generated)', 'none (b.lock left out as generated)'],
     ['One fault.\n\nNot opened: .gitignore', '.gitignore'],
     ['One fault.', ''],
+    ['One fault.\n\n**Not opened:**\n\n- b.ts\n- docs/c.md\n\n- d.md', 'b.ts, docs/c.md, d.md'],
+    ['One fault.\n\nNot opened (too many to read): b.ts', 'b.ts'],
+    ['One fault.\n\nNot opened (of the share):\n- c.ts', 'c.ts'],
   ] as const) {
     const text = checkTexts.notOpened('a1', files)
     const { told: said, first, second } = await told([answer])
