@@ -1,7 +1,7 @@
 // What keeps a work open at its end, what the end does in its order, and the facts it gives the closing message.
 import { expect, test } from 'claude-code/testing'
 import { placeLine } from '../mod/core/check.ts'
-import type { Check, Work } from '../mod/core/work.ts'
+import type { Check, Look, Work } from '../mod/core/work.ts'
 import { end } from '../mod/ops/end.ts'
 import { branchTexts } from '../mod/text/branches.ts'
 import { checkTexts } from '../mod/text/check.ts'
@@ -74,7 +74,7 @@ test('whoever knows the work gets one message, and somebody fresh goes in the pl
     const { $, commits } = sentBy('another')
     const fresh = (await end($, {})).text
     expect(callIn(fresh).prompt.split('\n').at(-1)).toBe(
-      checkTexts.inPlace('a1', [`${data}/works/shop/reports/a1.1.md`], null),
+      checkTexts.inPlace('a1', [`${data}/works/shop/reports/a1.1.md`], null, null),
     )
     expect(callIn(fresh).prompt).toContain(`commit ${commits[1] ?? ''}.`)
     const { text } = await end(sentBy(me).$, {})
@@ -96,6 +96,26 @@ test('where a further look was cut off, somebody fresh goes in the place of an a
   expect((await end(cutOff(me).$, {})).text).toBe(checkTexts.correctionNotSeen('a1', 80))
   // Of one that never answered nobody takes the place: all of it is still to be checked.
   expect((await end(cutOff('another', true).$, {})).text.startsWith(checkTexts.notChecked(''))).toBe(true)
+})
+
+test('what an agent left unopened goes to whoever takes its place, and holds the end no longer once that one has answered', async () => {
+  const first = (commit: string | undefined, notOpened: string) =>
+    checkRecord({ startedIn: 'another', looks: [lookRecord({ askedAt: at(0), commit: commit ?? '', notOpened })] })
+  const { text } = await end(built([3, 60], ([, one]) => ({ checks: [first(one, 'b.ts')] })).$, {})
+  expect(callIn(text).prompt.split('\n').at(-1)).toBe(checkTexts.inPlace('a1', [`${data}/works/shop/reports/a1.1.md`], null, 'b.ts'))
+
+  const behind = async (notOpened: string, second: Partial<Look>) => {
+    const { $ } = built([3, 60], ([, one, two]) => {
+      const look = lookRecord({ askedAt: at(1), commit: two ?? '', ...second })
+      return { checks: [first(one, notOpened), checkRecord({ agentId: 'a2', inPlaceOf: 'a1', looks: [look] })] }
+    })
+    const answer = await end($, {})
+    return answer.isDone ? null : answer.text
+  }
+  expect(await behind('b.ts', {})).toBe(null)
+  expect(await behind('b.ts', { notOpened: 'c.ts' })).toBe(checkTexts.leftUnread([checkTexts.notOpened('a2', 'c.ts')]))
+  // Nobody could hand on what the first one did not say.
+  expect(await behind('', {})).toBe(checkTexts.leftUnread([checkTexts.notOpened('a1', '')]))
 })
 
 test('a work ends only on its own branch, or by their word', async () => {

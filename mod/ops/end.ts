@@ -84,7 +84,9 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
   const unread = unreadShares(work, [])
   const left = work.checks.flatMap(({ agentId, looks }) => {
     const files = looks.findLast(isAnswered)?.notOpened ?? null
-    return files === null ? [] : [checkTexts.notOpened(agentId, files)]
+    // Whoever took its place was told to read them, and names in its own answer what is left.
+    const isHandedOn = Boolean(files) && work.checks.some((later) => later.inPlaceOf === agentId && later.looks.some(isAnswered))
+    return files === null || isHandedOn ? [] : [checkTexts.notOpened(agentId, files)]
   })
   if (unread.length > 0) left.push(checkTexts.unreadShares(unread), checkTexts.giveAgain(await callToCheck($, work, undefined)))
   if (!isByTheirWords && left.length > 0 && named.get(work.name) !== left.join('\n')) {
