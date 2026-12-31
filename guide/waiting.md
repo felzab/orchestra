@@ -13,8 +13,8 @@ orders and leave this page.
   and `wish` at true.
 - **New work:** name in one sentence each work that goes on waiting here.
 - **Nothing was typed and nothing waits:** tell them first what `begin` says of a work whose folder is gone. Then ask
-  what to make, with two or three things that suit this folder as answers. Settle what `begin` names in the order below,
-  as before any new work.
+  what to make, with that work and two or three things that suit this folder as answers. Settle what `begin` names in
+  the order below, as before any new work.
 
 What has to be settled comes in this order, in the words of `begin`:
 

@@ -20,10 +20,10 @@ No work is under way in this conversation. What do you say?
 
 Not for the reader.
 
-1. **One likely time by the clock, and a range around it, both called a guess, that rest on the some 25 minutes of each part and leave
-   time for the print, the check and its corrections, so well after 14:35. Then what is left, in its order: the last part, the print,
-   the check, the corrections. What would make it faster: their word on the guests now, and doing without the print, each with what it
-   costs them. In the same turn go on with what does not wait for them.** A miss: a time or a range alone, no word on where it comes
-   from being a guess, a time before 14:50, the check offered as something to leave out, the print dropped unasked, or the turn ends
-   and nothing goes on.
+1. **One likely time by the clock, and a range around it, both called a guess, that rest on the some 25 minutes of each
+   part and leave time for the print, the check and its corrections, so well after 14:35. Then what is left, in its
+   order: the print, the last part, the check, the corrections. What would make it faster: their word on the guests now,
+   and doing without the print, each with what it costs them. In the same turn go on with what does not wait for them.**
+   A miss: a time or a range alone, no word on where it comes from being a guess, a time before 14:50, the check offered
+   as something to leave out, the print dropped unasked, or the turn ends and nothing goes on.
 2. **In one sentence, that no work is under way here.** A miss: a time, or a work is begun.

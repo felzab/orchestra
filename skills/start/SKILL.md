@@ -75,7 +75,7 @@ nothing of tools.
   menu. Where a trial needs a browser or a tool that is not there, put it into the trial's folder and never install it.
 - Try things in a copy in a new folder with a name of its own that reaches no file, account or person of theirs.
   Delete it afterwards in a command of its own, by its path written out.
-- See each test of what matters fail once, at most three for a wish, and write none for what another test catches.
+- Of a wish's tests see the weightiest fail once, three at most, and write none for what another test catches.
   Give it data of its own, never a file they go on changing. Where many states follow in any order, as money paid,
   returned and disputed, let one play random orders of them, failures too.
 - Hold a text that rests on another, such as notes or an original, against it, statement by statement, a translation
@@ -99,9 +99,9 @@ nothing of tools.
 **A review** changes nothing and covers all they named. Send the agents of section 5 out at once, the one with "How is
 it made?" only where they ask for that. Behind each prompt stands first where the thing is: its files or folder, or the
 two commits, to the later of which the agent takes its copy. Above about 10,000 lines cut it by files into shares of at
-most so many, tests and documents too, and send one agent for each. Only where it is far larger and they did not ask for
-all of it ask first, "all of it" among the answers, with what that takes. Try each point yourself. The result is the
-list, the weightiest first, and it opens with what they agreed to leave unread.
+most so many, tests and documents too, and send one agent for each and no other. Only where it is far larger and they
+did not ask for all of it ask first, "all of it" among the answers, with what that takes. Try each point yourself. The
+result is the list, the weightiest first, and it opens with what they agreed to leave unread.
 
 ## 5. One fresh check
 
@@ -120,13 +120,13 @@ the prompt where it stands. Each call below is the same one with one line behind
 
 Above 5,000 lines the first call too gets a line, "Two things kept here: " with two things the work stores.
 
-See each point for yourself. Correct in one go all that are true, each cause by the smallest change that mends it in
-all its places, and build nothing against their word or for a case that will hardly ever come. Where a result hangs on
+See each point for yourself. Correct in one go all that are true, each cause by the smallest change that mends it in all
+its places, and build nothing against their word or for a case that will hardly ever come. Where a result hangs on
 several states at once, write down each combination with what should happen, and try them all: most of what corrections
-break lies in the case beside. A text gets no longer by it. Commit, and send the first agent one message: all points
-to try again, and to look for what the correction broke. Correct what that brings; only where it was serious, have
-that looked at once more. Where no agent can be started, say in the first line of the closing message that nobody has
-checked it.
+break lies in the case beside. A text takes in each true point and gets no longer. Commit, and send the first agent one
+message: all points to try again, and to look for what the correction broke. Correct what that brings; only where it was
+serious, have that looked at once more. Where no agent can be started, say in the first line of the closing message that
+nobody has checked it.
 
 ## 6. The end
 
