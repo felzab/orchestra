@@ -826,7 +826,8 @@ What stands behind the flags with which the page's test starts the browser, seen
 hosted Linux and macOS:
 
 - **`--screen-info` with `--start-fullscreen`** gives the page exactly the width asked for, in 30 of 30 pictures from
-  320 to 1,280 pixels. With `--window-size` a page below about 500 is laid out at 492.
+  320 to 1,280 pixels. With `--window-size` a page below about 500 is laid out at
+  492, and its picture is cut off at the width asked for, with exit code 0.
 - **`--disable-features=msImplicitSignin`:** without it Edge signs a new profile in to the person's Windows account by
   itself.
 - **`--disable-features=msWindowTabManagerPublic`:** Edge names each tab to Windows, which shows it in Alt-Tab, a headless

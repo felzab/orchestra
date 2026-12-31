@@ -43,7 +43,8 @@ answer with a line of this form, which names each file of your share that you di
 "Not opened: none", with nothing behind it. A file that a rule closes to you, or that is not of your share, you name above.
 
 Nothing you try may show among the person's windows or programs, but for a window that the work itself is to have. Start
-Edge and Chrome only with `--headless --disable-gpu --disable-features=msImplicitSignin,msWindowTabManagerPublic`, and
+Edge and Chrome only with `--headless --disable-gpu --disable-features=msImplicitSignin,msWindowTabManagerPublic
+--start-fullscreen "--screen-info={390x844}"`, the page's size in the braces, since `--window-size` cuts a phone's off, and
 Firefox headless with its preference `browser.privacySegmentation.createdShortcut` at true, or it adds itself to the
 Start menu. Put a browser or a tool that is not there into your copy and never install it. Wait for every command you
 started, tests too, and end it before you answer: your last message is all that arrives.

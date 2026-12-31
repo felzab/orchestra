@@ -66,15 +66,16 @@ nothing of tools.
 
 - What comes from outside, by hand or from a program, is wrong one day: name in plain words, where they look when they
   use it, what cannot be read or does not fit, and count of it only what can mean one thing.
-- Use the result once as they will and once wrongly. Look at each page as a picture, at a phone's width and at a
-  computer's, and as it prints where somebody prints it; what one sees first does what their words wish. Walk it by the
-  Tab key alone.
+- Use the result once as they will and once wrongly. Look at each page as a picture, at a phone's and at a computer's
+  width, and as it prints where somebody prints it; what one sees first does what their words wish. Walk it by the Tab
+  key alone.
 - Nothing you try may show among their windows or programs, but for a window they asked you to build. Start Edge and
-  Chrome only with `--headless --disable-gpu --disable-features=msImplicitSignin,msWindowTabManagerPublic`, and Firefox
-  headless with its preference `browser.privacySegmentation.createdShortcut` at true, or it adds itself to the Start
-  menu. Where a trial needs a browser or a tool that is not there, put it into the trial's folder and never install it.
-- Try things in a copy in a new folder with a name of its own that reaches no file, account or person of theirs.
-  Delete it afterwards in a command of its own, by its path written out.
+  Chrome only with `--headless --disable-gpu --disable-features=msImplicitSignin,msWindowTabManagerPublic
+  --start-fullscreen "--screen-info={390x844}"`, the size in the braces, since `--window-size` cuts a phone's off, and
+  Firefox headless with its preference `browser.privacySegmentation.createdShortcut` at true, or it enters the Start
+  menu. Put a browser or tool that is not there into the trial's folder and never install it.
+- Try things in a copy in a new folder with a name of its own that reaches no file, account or person of theirs. Delete
+  it by a command of its own, its path written out.
 - Of a wish's tests see the weightiest fail once, three at most, and write none for what another test catches.
   Give it data of its own, never a file they go on changing. Where many states follow in any order, as money paid,
   returned and disputed, let one play random orders of them, failures too.
@@ -84,11 +85,11 @@ nothing of tools.
   rows were read of how many. Cases they choose between stand side by side.
 - Answer a question from its primary source: quote it with its address and the day, and keep what you read apart from
   what you tried.
-- For the cause of a fault prove it by a command, and say what that command would have shown with another cause.
+- Prove the cause of a fault by a command, and say what it would have shown with another cause.
 - Take a fault for a library's only where the smallest example with it alone shows it. Then upgrade it, or ask before
   you patch it or work around it, and offer to write its makers the report.
-- Before you build, say which tool or account the work needs and you lack, and how to add it: one such as Figma with
-  **+** and then **Connectors** in the desktop app, or with `/mcp` in a terminal.
+- Before you build, say which tool or account you lack for the work, and how to add it: one such as Figma with **+**,
+  **Connectors** in the desktop app, or with `/mcp` in a terminal.
 - For what they want new on the way call `open` with the work's name and `wish` at true, beside your next step.
 - Put more than eight questions that wait together, and looks to choose from, on a page of `show`, by
   `${CLAUDE_PLUGIN_ROOT}/guide/asking.md`.
