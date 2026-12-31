@@ -9,7 +9,7 @@
 // The parts run in a copy of the page, and no test code stands in the page itself. What claude.ai gives a published page, its
 // database and its comments, is made up there.
 
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -247,23 +247,26 @@ function addParts(page: string, { parts, state }: Opening): string {
 }, { once: true })</script>`
 }
 
-/** What the parts found at one width. The exit code of the browser says nothing of it, so a missing result is a miss. */
-function open(browser: string, folder: string, file: string, { width, state }: Opening): readonly Finding[] {
+/** What the parts found at one width. A missing result is a miss. */
+async function open(browser: string, folder: string, file: string, { width, state }: Opening): Promise<readonly Finding[]> {
   const height = 900
-  const flags = [
-    ...browserFlags(join(folder, `profile-${String(width)}`), width, height),
-    // Without a budget the page is printed before anything that is written later than at once.
-    '--virtual-time-budget=30000',
-    '--dump-dom',
-  ]
-  const { stdout } = spawnSync(browser, [...flags, pathToFileURL(file).href], {
-    encoding: 'utf8',
-    killSignal: 'SIGKILL',
-    maxBuffer: 2 ** 28,
-    timeout: 30_000,
-  })
-  const found = /data-found="([^"]+)"/.exec(stdout)?.[1]
-  if (found === undefined) return [{ name: 'the page gives a result within 30 seconds', seen: 'none', wanted: 'one' }]
+  const { call, close } = connect(browser, join(folder, `profile-${String(width)}`), width, height, 30)
+  let found: unknown
+  try {
+    const { send, evaluate } = await openTab(call)
+    // The page's clock runs ahead wherever nothing is left to do, so no part waits. The flag `--virtual-time-budget` does the
+    // same, but with it Chrome on a slow Mac now and then waits for good.
+    await send('Emulation.setVirtualTimePolicy', { policy: 'advance' })
+    await send('Page.navigate', { url: pathToFileURL(file).href })
+    while (typeof found !== 'string') {
+      await wait(100)
+      found = await evaluate('document.body?.dataset.found')
+    }
+  } catch (error) {
+    return [{ name: 'the page gives a result within 30 seconds', seen: String(error), wanted: 'one' }]
+  } finally {
+    await close()
+  }
   const result = JSON.parse(decodeURIComponent(found)) as { size: readonly number[]; count: number; misses: readonly Finding[]; words: readonly string[]; documents: typeof documents }
   documents = result.documents
   for (const word of result.words) shownWords.add(word)
@@ -272,9 +275,12 @@ function open(browser: string, folder: string, file: string, { width, state }: O
   return seen === wanted ? result.misses : [{ name: 'the page has the size asked for', seen, wanted }, ...result.misses]
 }
 
-/** Speaks to the browser over its pipe (https://chromedevtools.github.io/devtools-protocol/), without a port. */
-function connect(browser: string, folder: string) {
-  const flags = [...browserFlags(join(folder, 'profile-touch'), 390, 844), '--remote-debugging-pipe', 'about:blank']
+/**
+ * Speaks to the browser over its pipe (https://chromedevtools.github.io/devtools-protocol/), without a port. One that has not
+ * ended after so many seconds is ended, and each call that still waits then fails.
+ */
+function connect(browser: string, profile: string, width: number, height: number, seconds: number) {
+  const flags = [...browserFlags(profile, width, height), '--remote-debugging-pipe', 'about:blank']
   const child = spawn(browser, flags, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
   const [, , , commands, answers] = child.stdio as unknown as readonly [null, null, null, Writable, Readable]
   const waiting = new Map<number, (answer: Answer) => void>()
@@ -284,6 +290,18 @@ function connect(browser: string, folder: string) {
     text = messages.pop() ?? ''
     for (const message of messages.map((one) => JSON.parse(one) as Answer)) waiting.get(message.id ?? 0)?.(message)
   })
+  // A command that a browser at its end no longer reads.
+  commands.on('error', () => {})
+  const late = setTimeout(() => child.kill('SIGKILL'), seconds * 1000)
+  let hasEnded = false
+  const ended = new Promise<void>((resolve) => {
+    child.once('exit', () => {
+      hasEnded = true
+      clearTimeout(late)
+      for (const fail of waiting.values()) fail({ error: { message: 'the browser has ended' } })
+      resolve()
+    })
+  })
   let last = 0
   const call = (method: string, params: object = {}, sessionId?: string): Promise<Record<string, unknown>> =>
     new Promise((resolve, reject) => {
@@ -292,10 +310,12 @@ function connect(browser: string, folder: string) {
         if (error === undefined) resolve(result)
         else reject(new Error(`${method}: ${error.message}`))
       })
-      commands.write(`${JSON.stringify({ id: last, method, params, sessionId })}\0`)
+      if (hasEnded) waiting.get(last)?.({ error: { message: 'the browser has ended' } })
+      else commands.write(`${JSON.stringify({ id: last, method, params, sessionId })}\0`)
     })
-  const ended = new Promise((resolve) => child.once('exit', resolve))
-  return { call, close: () => Promise.all([call('Browser.close'), ended]) }
+  // It may end before it answers this one.
+  const close = () => Promise.all([call('Browser.close').catch(() => null), ended])
+  return { call, close }
 }
 
 interface Answer {
@@ -304,11 +324,22 @@ interface Answer {
   readonly error?: { readonly message: string }
 }
 
-/** What only a finger, a mouse and the keys can show, on the page as a phone, a tablet and a computer have it. */
-async function drive(call: ReturnType<typeof connect>['call'], file: string): Promise<readonly Finding[]> {
+/** A new tab, and what speaks to it. */
+async function openTab(call: ReturnType<typeof connect>['call']) {
   const { targetId } = await call('Target.createTarget', { url: 'about:blank' })
   const { sessionId } = (await call('Target.attachToTarget', { targetId, flatten: true })) as { readonly sessionId: string }
   const send = (method: string, params?: object) => call(method, params, sessionId)
+  const evaluate = async (expression: string): Promise<unknown> => {
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    if (exceptionDetails !== undefined) throw new Error(JSON.stringify(exceptionDetails))
+    return (result as { readonly value?: unknown }).value
+  }
+  return { send, evaluate }
+}
+
+/** What only a finger, a mouse and the keys can show, on the page as a phone, a tablet and a computer have it. */
+async function drive(call: ReturnType<typeof connect>['call'], file: string): Promise<readonly Finding[]> {
+  const { send, evaluate } = await openTab(call)
   const turn = async (width: number, height: number) => {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true })
     await wait(400)
@@ -318,11 +349,6 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await send('Page.enable')
   await send('Page.navigate', { url: pathToFileURL(file).href })
 
-  const evaluate = async (expression: string): Promise<unknown> => {
-    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
-    if (exceptionDetails !== undefined) throw new Error(JSON.stringify(exceptionDetails))
-    return (result as { readonly value?: unknown }).value
-  }
   // A busy computer takes longer than a second for it. The blank page before it counts as loaded too.
   const isLoaded = "location.protocol === 'file:' && document.readyState === 'complete'"
   for (let tries = 0; tries < 200 && (await evaluate(isLoaded)) !== true; tries += 1) await wait(100)
@@ -566,7 +592,7 @@ try {
     const { state = '' } = opening
     const opened = state.startsWith('the next round of') ? further : / with answers$|^a published page/.test(state) ? answers : page
     writeFileSync(file, addParts(opened, opening))
-    for (const { name, seen, wanted } of open(browser, folder, file, opening)) {
+    for (const { name, seen, wanted } of await open(browser, folder, file, opening)) {
       missed += 1
       console.error(`${String(opening.width)} pixels: ${name}\n  seen:   ${seen}\n  wanted: ${wanted}`)
     }
@@ -576,7 +602,7 @@ try {
     console.error(`the word "${word}" shows nowhere`)
   }
   writeFileSync(file, page)
-  const { call, close } = connect(browser, folder)
+  const { call, close } = connect(browser, join(folder, 'profile-touch'), 390, 844, 300)
   try {
     for (const { name, seen, wanted } of await drive(call, file)) {
       missed += 1
