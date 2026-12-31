@@ -42,6 +42,8 @@ what the check tried, and what nobody checked.
 Take Claude Code without orchestra for one small thing that you can check at a glance, such as one figure in a table.
 Do the same for one mechanical change in many files, and for many small tasks that have nothing to do with each other.
 
+For a very large work nobody has shown yet that orchestra gives a better result than Claude Code with one check at the end.
+
 ## Your very first start
 
 Claude asks up to three short questions about orchestra, all in one dialog, such as how far your weekly limit may be used

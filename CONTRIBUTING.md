@@ -240,7 +240,9 @@ repair of it before the next release. So release soon after a merge that changes
    case that fails holds the release.
 4. **Set the version** in `version` of `.claude-plugin/plugin.json`, and give `CHANGELOG.md` a section with
    it and the date. Move "Known limits" into that section, without those that have ended. With the old version
-   nobody gets the release.
+   nobody gets the release. A work can be open while orchestra is updated: where the record of a work changes so
+   that the last release could not read it, or lacks what this one needs, raise `format` in `mod/core/work.ts`
+   and read the old form too.
 5. **Raise the range under `engines`** in the same manifest, and the figure in `README.md`, only where the
    plugin uses something that Claude Code has had since a later release. Take a release that the desktop app
    brings too: in a shell that Claude started in the app, `"$CLAUDE_CODE_EXECPATH" --version` prints the app's.

@@ -82,8 +82,9 @@ orchestra" in the desktop app. The new version runs from your next conversation 
 - **Your files:** Claude changes files in the folder you open. If the folder has no Git yet, your yes to the work
   also sets that up, so that earlier versions can come back. What Claude reads goes to Anthropic: keep out what it
   should not see.
-- **What it uses:** the second Claude counts towards your Claude limit too. Once a share of your weekly limit is
-  used, which you can set, orchestra begins no new work.
+- **What it uses:** the second Claude counts towards your Claude limit too. In our own few trials a task used about
+  three times what Claude Code alone uses, and about one and a half times what it uses with one check at the end. Once
+  a share of your weekly limit is used, which you can set, orchestra begins no new work.
 - **Its limits:** orchestra guards against mistakes, not against people who mean harm.
   [What it guards](docs/safety.md#what-orchestra-guards-and-what-it-does-not)
 - **Removing it:** type `/orchestra:remove`. [What else to do, and what stays](docs/safety.md#remove-orchestra)
