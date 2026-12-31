@@ -9,6 +9,12 @@ const commands = (some: readonly string[]): string => some.map((one) => `\`${one
 /** A command that brings the newest state of the server, or none where there is no server. */
 const fetched = (remote: string | null): readonly string[] => (remote === null ? [] : [`git fetch ${remote}`])
 
+/** To the main version, which may lack here what the server merged. */
+const leaving = (main: string, remote: string | null): readonly string[] => [
+  `${switchTo} ${main}`,
+  ...(remote === null ? [] : [`git pull --ff-only ${remote} ${main}`]),
+]
+
 export const branchTexts = {
   // What `open` says
   /** `start` is the ref it begins at, or `null` for the commit the folder stands on. `isAnew` is whether a merged branch of the name is there. */
@@ -42,6 +48,18 @@ export const branchTexts = {
       ? ''
       : `To merge it first, before open: ${commands([`${switchTo} ${base}`, `git merge ${branch}`, `git branch -d ${branch}`])}. `) +
     `To build on it, before open: ${commands([`${switchTo} --detach ${branch}`])}.`,
+  /** `leaveFor` is the main version where the folder still stands on the branch. */
+  isIn: (branch: string, leaveFor: string | null, remote: string | null): string =>
+    `The Git branch "${branch}" of the last work is merged, so take it away before open: ${commands([
+      ...(leaveFor === null ? [] : leaving(leaveFor, remote)),
+      `git branch -D ${branch}`,
+    ])}. Where Git refuses one, leave the rest.`,
+  /** Behind it. Somebody may have added to the branch there since. */
+  goesThere: (branch: string, tip: string, remote: string): string =>
+    `Where \`git ls-remote ${remote} refs/heads/${branch}\` prints ${tip}, take it away there too: \`git push ${remote} --delete ${branch}\`.`,
+  /** For a branch that the project names its own way and that may have been there before the work. */
+  leaves: (branch: string, main: string, remote: string | null): string =>
+    `The Git branch "${branch}" of the last work is merged, so leave it before open: ${commands(leaving(main, remote))}.`,
   ownBranch: (own: string, count: number, main: string): string =>
     `This folder stands on the Git branch "${own}", which holds ${counted(count, 'commit')} that "${main}" lacks. ` +
     'A work begins with them and goes back into that branch: say so in "Shall I build this?", and that it can begin at ' +

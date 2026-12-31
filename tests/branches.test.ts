@@ -138,11 +138,12 @@ test('a branch that GitHub merged as one commit is merged only where that pull r
   }
   const oid = (one: string) => ({ oid: one })
   for (const [pull, isIn] of [
-    [{ state: 'MERGED', headRefOid: tip, commits: [oid(tip)] }, true],
+    [{ state: 'MERGED', baseRefName: 'main', headRefOid: tip, commits: [oid(tip)] }, true],
     // GitHub has brought the branch up to date before it merged.
-    [{ state: 'MERGED', headRefOid: 'later', commits: [oid(tip), oid('later')] }, true],
-    [{ state: 'MERGED', headRefOid: 'earlier', commits: [oid('earlier')] }, false],
-    [{ state: 'OPEN', headRefOid: tip, commits: [oid(tip)] }, false],
+    [{ state: 'MERGED', baseRefName: 'main', headRefOid: 'later', commits: [oid(tip), oid('later')] }, true],
+    [{ state: 'MERGED', baseRefName: 'main', headRefOid: 'earlier', commits: [oid('earlier')] }, false],
+    [{ state: 'MERGED', baseRefName: 'layout', headRefOid: tip, commits: [oid(tip)] }, false],
+    [{ state: 'OPEN', baseRefName: 'main', headRefOid: tip, commits: [oid(tip)] }, false],
     [null, false],
   ] as const) {
     const engine = answered(pull)
@@ -152,7 +153,10 @@ test('a branch that GitHub merged as one commit is merged only where that pull r
       isIn ? 'git switch --no-track -C shop origin/main' : 'git fetch origin',
       made.commitOf(isIn ? 'origin/main' : 'shop'),
     ])
-    expect([pull, await sayStanding(engine, '/shop', work)]).toEqual([pull, isIn ? null : expect.stringContaining('"shop"')])
+    const standing = await sayStanding(engine, '/shop', work)
+    const goes = ['git switch main', 'git pull --ff-only origin main', 'git branch -D shop', 'git ls-remote origin refs/heads/shop']
+    if (isIn) expect(commandsIn(standing)).toEqual([...goes, 'git push origin --delete shop'])
+    else expect([pull, standing]).toEqual([pull, expect.stringContaining('not merged')])
   }
   // It is asked too once Git has forgotten that the server had the branch, and not of one that is in already or without a server.
   const asksGh = async (calls: readonly string[]) => {
@@ -195,6 +199,44 @@ test('a new work hears of its own branch that holds more than the main version, 
   expect(await sayStanding(project(['switch -c hers', '+hers.ts']).$, '/shop', null)).toContain('"hers", which holds 1 commit')
   expect(await sayStanding(project(['switch -c hers']).$, '/shop', null)).toBe(null)
   expect(await sayStanding(project([]).$, '/shop', workRecord({ name: 'till' }))).toBe(null)
+})
+
+test('a pull request brings a work into the main version, or into the branch of theirs on which it began', async () => {
+  const answering = (calls: readonly string[], branch: string, baseRefName: string, change: Partial<Work> = {}) => {
+    const { $, work, made } = project(calls, { work: change })
+    const pull = { state: 'MERGED', baseRefName, headRefOid: made.commitOf(branch), commits: [] }
+    const answer = { exitCode: 0, stdout: JSON.stringify(pull), stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+    const run: typeof $.process.run = (argv, init) => (argv[0] === 'gh' ? Promise.resolve(answer) : $.process.run(argv, init))
+    return { engine: standIn($, { process: { run } }), work }
+  }
+  const onHers = [...server, 'switch -c hers', '+hers.ts', 'switch -c shop', '+till.ts', 'switch hers', '+squashed.ts']
+  const hers = answering(onHers, 'shop', 'hers', { stoodOn: 'hers' })
+  expect((await placeWork(hers.engine, hers.work, 'again')).said).toContain('goes back into "hers"')
+  expect(await sayReturn(hers.engine, hers.work)).toBe(null)
+  expect(await sayStanding(hers.engine, '/shop', hers.work)).toContain('This folder stands on the Git branch "hers"')
+  // A name that the project gives its branches.
+  const named = answering([...server, 'switch -c feature/till', '+till.ts'], 'feature/till', 'main', { branch: 'feature/till' })
+  expect(commandsIn(await sayStanding(named.engine, '/shop', named.work))).toEqual(['git switch main', 'git pull --ff-only origin main'])
+})
+
+test('the merged branch of the last work goes, and no branch that others may need', async () => {
+  const said = async (calls: readonly string[], change: Partial<Work> = {}) =>
+    sayStanding(project(calls).$, '/shop', workRecord({ stoodOn: 'main', ...change }))
+  const built = ['switch -c shop', '+till.ts']
+  const merged = ['switch main', 'merge --no-ff shop']
+  expect(commandsIn(await said([...built, ...merged]))).toEqual(['git branch -D shop'])
+  // As long as the merge is not pushed, the server has the work on that branch alone.
+  const pushed = [...server, ...built, 'push -u origin shop', ...merged]
+  expect(commandsIn(await said(pushed))).toEqual(['git branch -D shop'])
+  expect(commandsIn(await said([...pushed, 'push origin main']))).toContain('git push origin --delete shop')
+  // At GitHub the first branch of an empty repository becomes its main version.
+  expect(await said([...built, 'remote add origin https://example.org/shop.git', 'push -u origin shop', 'remote set-head origin shop', 'switch main'])).toBe(null)
+  // One that the work went over to may have been there before it.
+  expect(await said(['switch -c develop', '+till.ts', 'switch main', 'merge --no-ff develop'], { branch: 'develop' })).toBe(null)
+  // The branch of the person's own is named beside it.
+  const both = await said([...built, ...merged, 'switch -c hers', '+hers.ts'])
+  expect(commandsIn(both)[0]).toBe('git branch -D shop')
+  expect(both).toContain('"hers", which holds 1 commit')
 })
 
 test('a later wish builds on what is not merged, and begins anew behind what is', async () => {

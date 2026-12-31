@@ -128,7 +128,7 @@ export async function sayReturn($: EngineInterface, work: Work): Promise<string 
   const here = await checkedOut($, work.folder)
   if (work.kind === 'question' || !(await isLeft($, work, here))) return null
   const branches = await readBranches($, work.folder, work.stoodOn)
-  const isIn = branches === null || (await isMerged($, work.folder, branchOf(work), branches))
+  const isIn = branches === null || (await mergedInto($, work.folder, branchOf(work), work.stoodOn, branches)) !== null
   return isIn ? null : `${branchTexts.returns(branchOf(work), here)} ${branchTexts.andBringOver}`
 }
 
@@ -170,26 +170,30 @@ export async function isBranch($: EngineInterface, folder: string, name: string)
 }
 
 /**
- * Whether the main version holds all of a branch. Git does not see that GitHub merged one as a single commit, so `gh` is asked.
+ * The main version where that holds all of a branch, or `own`, the branch of the person's own on which the work began, where a pull
+ * request brought all of it in there, or else `null`. Git does not see that GitHub merged one as a single commit, so `gh` is asked.
  * It names an earlier pull request of the branch too, and only one that holds the last commit here brought all of it in.
  */
-async function isMerged($: EngineInterface, folder: string, branch: string, { main, remote }: Branches): Promise<boolean> {
+async function mergedInto($: EngineInterface, folder: string, branch: string, own: string | null, { main, remote }: Branches): Promise<string | null> {
   const tip = await commitAt($, folder, `refs/heads/${branch}`)
-  if (tip === null || (await isWithin($, folder, tip, main.ref))) return true
+  if (tip === null || (await isWithin($, folder, tip, main.ref))) return main.name
   // It is asked wherever there is a remote: the server drops a merged branch, and Git then forgets that it was pushed.
-  if (remote === null) return false
-  const argv = ['gh', 'pr', 'view', branch, '--json', 'state,headRefOid,commits']
+  if (remote === null) return null
+  const argv = ['gh', 'pr', 'view', branch, '--json', 'state,baseRefName,headRefOid,commits']
   // It asks for no sign-in then: `gh help environment`.
   const init = { cwd: folder, env: { GH_PROMPT_DISABLED: '1' }, timeoutMs: 5000 }
   const answer = await $.process.run(argv, init).catch(() => null)
-  if (answer?.exitCode !== 0) return false
-  const { state, headRefOid, commits } = JSON.parse(answer.stdout) as {
+  if (answer?.exitCode !== 0) return null
+  const { state, baseRefName, headRefOid, commits } = JSON.parse(answer.stdout) as {
     readonly state: string
+    /** One that builds on another went into that one's branch, and the main version lacks it. */
+    readonly baseRefName: string
     readonly headRefOid: string
     /** The first hundred. */
     readonly commits: readonly { readonly oid: string }[]
   }
-  return state === 'MERGED' && [headRefOid, ...commits.map(({ oid }) => oid)].includes(tip)
+  const isWhole = state === 'MERGED' && [headRefOid, ...commits.map(({ oid }) => oid)].includes(tip)
+  return isWhole && (baseRefName === main.name || baseRefName === own) ? baseRefName : null
 }
 
 /** Where a work begins, or goes on. */
@@ -227,7 +231,7 @@ export async function placeWork(
   } else if (begins === 'no' && hasBranch) {
     if (here !== known) said = branchTexts.returns(known, here)
   } else if (begins !== 'no' || here === stoodOn) {
-    if (hasBranch && !(await isMerged($, folder, known, branches))) {
+    if (hasBranch && (await mergedInto($, folder, known, stoodOn, branches)) === null) {
       start = `refs/heads/${known}`
       said = branchTexts.buildsOn(known, here === known, main.name)
     } else {
@@ -256,16 +260,35 @@ export async function sayOlder($: EngineInterface, work: Work): Promise<string |
   return before === null || before === from ? null : branchTexts.beginsBehind(branches.main.name, before)
 }
 
-/** What `begin` says before a new work: of the last work's branch that is not merged, or of the person's own that is checked out. */
+/** What `begin` says before a new work: of the last work's branch, unless that is gone, or of the person's own that is checked out. */
 export async function sayStanding($: EngineInterface, folder: string, last: Work | null): Promise<string | null> {
   const branches = await readBranches($, folder, last?.stoodOn ?? null)
   if (branches === null || branches.isLinked) return null
   const { here, main, elsewhere } = branches
-  if (last !== null && !(await isMerged($, folder, branchOf(last), branches))) {
-    return branchTexts.notMerged(branchOf(last), main.name, elsewhere.has(main.name))
-  }
+  const old = last === null ? null : branchOf(last)
+  const into = last === null ? null : await mergedInto($, folder, branchOf(last), last.stoodOn, branches)
+  if (old !== null && into === null) return branchTexts.notMerged(old, main.name, elsewhere.has(main.name))
+  const isIn = last?.kind === 'build' && old !== main.name && into === main.name
   const count = await countOwn($, folder, branches, here)
-  return count === 0 || here === null ? null : branchTexts.ownBranch(here, count, main.name)
+  const said = []
+  // Only a branch of the work's own name was surely made for it.
+  if (isIn && old === last.name) said.push(await sayMerged($, folder, old, branches))
+  if (count > 0 && here !== null) {
+    said.push(isIn && here === old ? branchTexts.leaves(here, main.name, branches.remote) : branchTexts.ownBranch(here, count, main.name))
+  }
+  return said.filter((one) => one !== null).join('\n') || null
+}
+
+/** What takes a merged branch away, since a pull request is mostly merged once its conversation is closed, or `null`. */
+async function sayMerged($: EngineInterface, folder: string, branch: string, branches: Branches): Promise<string | null> {
+  const { here, main, remote, elsewhere } = branches
+  const tip = await commitAt($, folder, `refs/heads/${branch}`)
+  if (tip === null || elsewhere.has(branch) || (here === branch && elsewhere.has(main.name))) return null
+  const gone = branchTexts.isIn(branch, here === branch ? main.name : null, remote)
+  if (remote === null || !(await isPushed($, folder, remote, branch))) return gone
+  // Merged here alone, it is all that the server has of the work.
+  const isHereAlone = (await isWithin($, folder, tip, main.ref)) && !(await isWithin($, folder, tip, `refs/remotes/${remote}/${main.name}`))
+  return isHereAlone ? gone : `${gone} ${branchTexts.goesThere(branch, tip, remote)}`
 }
 
 /**
