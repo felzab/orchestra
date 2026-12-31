@@ -9,7 +9,8 @@ The tasks in `evals/pages/` are no evaluation. [`CONTRIBUTING.md`](../CONTRIBUTI
 
 A change to what a start says, on `skills/start/SKILL.md` or `guide/waiting.md`, is evaluated by the four cases in
 `evals/start-shapes/`. Run them from the root of your tree, with the effort named, since the tool may choose a lower one by
-itself, and with a folder for temporary files outside `/tmp`, where the evaluation's sandbox lets a run write nothing:
+itself, and with a folder for temporary files outside `/tmp`, since the evaluation's sandbox lets a run write nothing in
+`/tmp`:
 
 ```sh
 mkdir -p ~/start-shapes

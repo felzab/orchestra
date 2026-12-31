@@ -87,11 +87,12 @@ has an example.
 
 ## The virus scanner of Windows
 
-The scanner looks at files as they are written and at programs as they start. So several agents at once, each with its own
-copy of the project and its packages, give it much to do, and everything gets slower. Orchestra takes the copies of its
-checks away once a work ends, and never changes a setting of the scanner.
+The scanner looks at files as they are written and opened, and at programs as they start. So several agents at once, each
+with its own copy of the project and its packages, give it much to do, and everything gets slower. Orchestra takes the
+copies of its checks away once a work ends, and never changes a setting of the scanner.
 
 What helps is to keep your projects and the caches of your package managers on a **Dev Drive**. There Microsoft Defender
-scans a file only after it was opened, which Microsoft calls a secure alternative to leaving folders out of the scan. It needs
-Windows 11, at least 50 GB of free space and an administrator, and the drive `C:` cannot become one.
+lets a file open at once and scans it afterwards. By Microsoft's word that is faster and protects less than the usual scan,
+but far better than leaving folders out of it. A Dev Drive needs Windows 11, at least 50 GB of free space and an
+administrator, and the drive `C:` cannot become one.
 [Microsoft's page](https://learn.microsoft.com/en-us/windows/dev-drive/) shows how to make one.
