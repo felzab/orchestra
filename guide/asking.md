@@ -27,7 +27,8 @@ words too, since a phone shows no drawing, and "rough layout, not the look".
 
 - `question` only asks. `line` says what is so today, `problem` why to decide it, `example` who does what in one case.
   An easy item has `line` alone. An option's `line` says what it gives and costs.
-- Today's look is an option too, with its picture. Drafts of a look differ in kind, not shade.
+- Today's look is an option too, with its picture. Drafts of a look differ in kind, not shade. Where the look follows a
+  site or thing they have, each page to approve has that one's page of the same kind beside it, from the first round on.
 - A text in a language the person partly reads gets its `meaning` in theirs, line for line, and its `language`.
 - A picture is cut to what is judged, with as much around it as shows where it stands: of a long one the page shows the
   beginning alone, and what is new must not stand below it. A phone and a computer are two views: `view` names each for

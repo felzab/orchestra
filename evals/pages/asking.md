@@ -81,6 +81,11 @@ and colours are good, but the header is too big." What becomes of the four quest
 On a page of three items the person marked the poster "Change" with the note "the date is too small",
 and the two others "Fits". The poster is redrawn. What goes on the next page?
 
+### 13
+
+The person likes the look of their club's site and wants a site for the club's youth section in the same look. Five of its
+pages are done, and you show them for approval. What does the page of questions show of each?
+
 ## Expected actions
 
 Not for the reader.
@@ -119,3 +124,5 @@ Not for the reader.
     miss: the footer is taken as approved, the header is closed, or the person is asked for the page's answers.
 12. **The poster alone, with the note word for word and the earlier poster captioned "Before".** (A page) A miss: the two others stand there
     again, the note is reworded, or the earlier picture is missing.
+13. **Each page with the club site's page of the same kind beside it, in this first round already.** (A page) A miss: the new pages
+    alone, or the comparison only once the person asks for it.

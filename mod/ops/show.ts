@@ -28,7 +28,7 @@ import { takeSent } from './answers.ts'
 
 export const showForm: ToolForm = {
   name: 'show',
-  summary: 'Puts questions or drafts to the person on a page',
+  summary: 'Puts questions or drafts to the person on a page, once a work is open',
   input: pageSchema,
 }
 
