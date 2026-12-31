@@ -219,6 +219,28 @@ test('a pull request brings a work into the main version, or into the branch of 
   expect(commandsIn(await sayStanding(named.engine, '/shop', named.work))).toEqual(['git switch main', 'git pull --ff-only origin main'])
 })
 
+test("a work that began on a branch of the person's own is merged into that one, also once theirs has gone on", async () => {
+  const given = { work: { stoodOn: 'hers' } }
+  const standing = async (calls: readonly string[]) => {
+    const { $, work } = project(calls, given)
+    return sayStanding($, '/shop', work)
+  }
+  const built = ['switch -c hers', '+hers.ts', 'switch -c shop', '+till.ts']
+  const wentOn = [...built, 'switch hers', '+more.ts']
+  const merges = ['git switch hers', 'git merge shop', 'git branch -d shop', 'git switch --detach shop']
+  expect(commandsIn(await standing(built))).toEqual(merges)
+  expect(commandsIn(await standing(wentOn))).toEqual(merges)
+  expect(commandsIn(await standing(['switch --detach main', '+hers.ts', 'worktree add -b hers /side HEAD', 'switch -c shop', '+till.ts']))).toEqual(['git switch --detach shop'])
+  // Merged there, it is in no main version yet, and nobody is to merge it again.
+  const merged = await standing([...wentOn, 'merge --no-ff shop'])
+  expect([commandsIn(merged), merged?.includes('This folder stands on the Git branch "hers"')]).toEqual([['git switch main'], true])
+  const ending = project([...wentOn, 'switch shop'], given)
+  expect(commandsIn(await sayEnding(ending.$, ending.work, false)).slice(0, 2)).toEqual(['git switch hers', 'git merge shop'])
+  // A wish can find the folder on a branch of theirs, while the work itself began at the main version.
+  const ofMain = ['switch -c shop', '+till.ts', 'switch main', 'switch -c hers', '+hers.ts']
+  expect(commandsIn(await standing(ofMain))[0]).toBe('git switch main')
+})
+
 test('the merged branch of the last work goes, and no branch that others may need', async () => {
   const said = async (calls: readonly string[], change: Partial<Work> = {}) =>
     sayStanding(project(calls).$, '/shop', workRecord({ stoodOn: 'main', ...change }))

@@ -155,9 +155,11 @@ async function baseOf(
   branches: Branches,
   built: string | null,
 ): Promise<Branch> {
-  const isOwn = own !== built && (await countOwn($, folder, branches, own)) > 0
+  if (own === null || own === built || (await countOwn($, folder, branches, own)) === 0) return branches.main
   const tip = built === null ? 'HEAD' : `refs/heads/${built}`
-  return own !== null && isOwn && (await isWithin($, folder, `refs/heads/${own}`, tip)) ? { name: own, ref: own } : branches.main
+  // Theirs may have gone on since. What the work holds of it and the main version lacks tells that it began there.
+  const parted = line(await ask($, folder, ['merge-base', `refs/heads/${own}`, tip]))
+  return parted === null || (await isWithin($, folder, parted, branches.main.ref)) ? branches.main : { name: own, ref: own }
 }
 
 async function isPushed($: EngineInterface, folder: string, remote: string | null, branch: string): Promise<boolean> {
@@ -170,13 +172,14 @@ export async function isBranch($: EngineInterface, folder: string, name: string)
 }
 
 /**
- * The main version where that holds all of a branch, or `own`, the branch of the person's own on which the work began, where a pull
- * request brought all of it in there, or else `null`. Git does not see that GitHub merged one as a single commit, so `gh` is asked.
+ * The main version where that holds all of a branch, or `own`, the branch of the person's own on which the work began, where that
+ * one does, or else `null`. Git does not see that GitHub merged one as a single commit, so `gh` is asked.
  * It names an earlier pull request of the branch too, and only one that holds the last commit here brought all of it in.
  */
 async function mergedInto($: EngineInterface, folder: string, branch: string, own: string | null, { main, remote }: Branches): Promise<string | null> {
   const tip = await commitAt($, folder, `refs/heads/${branch}`)
   if (tip === null || (await isWithin($, folder, tip, main.ref))) return main.name
+  if (own !== null && own !== branch && (await isWithin($, folder, tip, `refs/heads/${own}`))) return own
   // It is asked wherever there is a remote: the server drops a merged branch, and Git then forgets that it was pushed.
   if (remote === null) return null
   const argv = ['gh', 'pr', 'view', branch, '--json', 'state,baseRefName,headRefOid,commits']
@@ -267,7 +270,10 @@ export async function sayStanding($: EngineInterface, folder: string, last: Work
   const { here, main, elsewhere } = branches
   const old = last === null ? null : branchOf(last)
   const into = last === null ? null : await mergedInto($, folder, branchOf(last), last.stoodOn, branches)
-  if (old !== null && into === null) return branchTexts.notMerged(old, main.name, elsewhere.has(main.name))
+  if (last !== null && old !== null && into === null) {
+    const { name } = await baseOf($, last, branches, old)
+    return branchTexts.notMerged(old, name, elsewhere.has(name))
+  }
   const isIn = last?.kind === 'build' && old !== main.name && into === main.name
   const count = await countOwn($, folder, branches, here)
   const said = []
