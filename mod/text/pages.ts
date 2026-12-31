@@ -220,7 +220,9 @@ export const answersTexts = {
   fetch: 'The person sent answers from the page: call answers without any field, and then go on with the work.',
   /** Behind the turn that gave them the page. */
   goOn:
-    'The person has the page now. Go on with the work that does not wait for its answers. Where none is left after all, end the turn with one short line.',
+    'The person has the page now. Go on with the work that does not wait for its answers. Until they have answered, end each turn ' +
+    'with its link on a line of its own, since only the last message of a turn is sure to reach them whole. Where no work is left ' +
+    'after all, that one line is enough.',
   settled: 'The page waits for no answers any more. What the person said of it in this conversation counts.',
 
   // Why nothing was recorded
