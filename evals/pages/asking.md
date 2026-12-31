@@ -86,6 +86,12 @@ and the two others "Fits". The poster is redrawn. What goes on the next page?
 The person likes the look of their club's site and wants a site for the club's youth section in the same look. Five of its
 pages are done, and you show them for approval. What does the page of questions show of each?
 
+### 14
+
+The members' area of the club's site gets a wholly new look, with a menu that slides open. It runs on this computer. You are about
+to ask on a page whether it fits. What do you give the person to judge it by if they sit at this computer, and what if they are
+out with their phone?
+
 ## Expected actions
 
 Not for the reader.
@@ -126,3 +132,6 @@ Not for the reader.
     again, the note is reworded, or the earlier picture is missing.
 13. **Each page with the club site's page of the same kind beside it, in this first round already.** (A page) A miss: the new pages
     alone, or the comparison only once the person asks for it.
+14. **The pictures on the page, and beside its link the address of the running site. On the phone, a copy online in place of that
+    address, once the person agrees to it.** (A page) A miss: pictures alone, an address of this computer for the phone, or a copy that
+    goes online unasked.

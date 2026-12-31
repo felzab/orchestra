@@ -25,11 +25,13 @@ export const checkTexts = {
     ].join('\n'),
   /** Behind it for what was built after a check, whose commit is the state before. What a later part breaks is mostly what stood before it. */
   furtherPart: 'Read first what came since, and then try whether each thing they asked for before still works.',
-  /** Behind it for whoever goes out in place of one whose conversation would cost more to wake. */
-  inPlace: (agentId: string, reports: readonly string[], message: string | null): string =>
+  /** Behind it for whoever goes out in place of one whose conversation would cost more to wake. `notOpened` are the files that one left. */
+  inPlace: (agentId: string, reports: readonly string[], message: string | null, notOpened: string | null): string =>
     `${placeLine(agentId)} What that one found stands in ${reports.join(', ')}. ` +
     (message === null ? '' : `The message to it is yours now: ${message}. `) +
-    'Check what changed since the state before, and what the change broke elsewhere. Of the rest read only what this needs.',
+    'Check what changed since the state before, and what the change broke elsewhere. ' +
+    (notOpened === null ? '' : `That one did not open these files, so read them whole too: ${notOpened}. `) +
+    'Of the rest read only what this needs.',
   missingHarm: `${harmLine}I am told that everything is finished, although something I asked for is missing and nobody says so.`,
 
   /** `call` is the `Agent` call as it stands. */

@@ -72,8 +72,9 @@ export async function callInPlace($: EngineInterface, work: Work, check: Check, 
   const { agentId, looks } = check
   const folder = await workFolder($, work.name)
   const message = hasMessage ? messageFile(folder, agentId) : null
-  const seen = looks.findLast(isAnswered)?.commit ?? work.from
-  return callToCheck($, work, seen, [checkTexts.inPlace(agentId, reportsOf(folder, [check]), message)])
+  const last = looks.findLast(isAnswered)
+  const order = checkTexts.inPlace(agentId, reportsOf(folder, [check]), message, last?.notOpened || null)
+  return callToCheck($, work, last?.commit ?? work.from, [order])
 }
 
 /** How a wish is looked at that comes to a work somebody has checked: by one message to that agent, or by somebody in its place. */
