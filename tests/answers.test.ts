@@ -145,7 +145,7 @@ test('a press is taken in from the page, and Claude hears at once that all of it
   one.press('1 B\n2 as recommended')
   const text = await one.hear(noticeOf(), 'task-notification')
   expect(text.split('\n')[0]).toBe(texts.opening('k3f2', 1, said, true))
-  expect(text).toContain('1. "Which corner?": "Square", marked.\n2. "Which colour?": "Round", left as recommended.')
+  expect(text).toContain('1. "Which corner?": "Square".\n2. "Which colour?": "Round", left as recommended.')
   // Claude Code's order to answer in the thread is gone.
   expect(text).not.toContain('task-notification')
   expect(one.lines()).toMatchObject([{ by: 'page', question: 'Which corner?', words: 'Square' }, { words: 'Round (left as recommended)' }])
@@ -442,7 +442,7 @@ test('an older round is recorded but for what a later one asks anew, of which Cl
   const one = await desk({ rounds: [[choose('Which corner?'), choose('Which colour?')], [choose('Which corner?')]] })
   const text = await one.hear('orchestra answers k3f2 round 1\n1 B\n2 B')
   expect(text).toContain(texts.opening('k3f2', 1, said, false))
-  expect(text).toContain(`1. "Which corner?": ${texts.anew('"Square", marked', 2)}.`)
+  expect(text).toContain(`1. "Which corner?": ${texts.anew('"Square"', 2)}.`)
   expect(text).toContain(texts.builtAfter(2))
   expect([one.words(), await one.waiting()]).toEqual([[['Which colour?', 'Square']], 1])
   // Of what stands as recommended nothing is said where only what is asked anew was left so.

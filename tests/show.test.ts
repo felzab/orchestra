@@ -340,7 +340,7 @@ test('what they sent is taken in before a further round, which then asks nothing
   one.documents['sent/2'] = { block: `orchestra answers ${page} round 2\n1 B\n2 A`, at: 5 }
   const pages = one.pages()
   const { isDone, text } = await one.ask({ ...choose, question: 'Which door?' })
-  expect([isDone, text.includes('"Which door?": "Square", marked'), text.endsWith(answersTexts.endingUnbuilt)]).toEqual([false, true, true])
+  expect([isDone, text.includes('"Which door?": "Square".'), text.endsWith(answersTexts.endingUnbuilt)]).toEqual([false, true, true])
   expect(one.pages()).toEqual(pages)
   expect((await one.ask({ ...choose, question: 'Which door?' })).isDone).toBe(true)
   expect(one.onPage().items[0]?.was).toEqual([])

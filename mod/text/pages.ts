@@ -183,7 +183,7 @@ export const answersTexts = {
     (isMasked ? ' Part of this looked like a secret and was not kept.' : ''),
   /** How an item stands. A note alone beside a recommendation can be a yes to it, a change of it or a question back. */
   stands: (decision: Decision | null, recommended: string | null, note: string | null): string => {
-    if (decision !== null) return `${JSON.stringify(decision.answer)}, ${decision.isMarked ? 'marked' : 'left as recommended'}`
+    if (decision !== null) return `${JSON.stringify(decision.answer)}${decision.isMarked ? '' : ', left as recommended'}`
     if (note === null || recommended === null) return 'not decided, so the question stays open'
     return (
       `they tapped nothing and wrote the note, so judge by it whether ${JSON.stringify(recommended)}, which was recommended, holds, ` +
