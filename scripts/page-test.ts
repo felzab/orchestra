@@ -19,6 +19,7 @@ import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 import { crc32, deflateSync } from 'node:zlib'
 import type { PageItem } from '../mod/core/page-input.ts'
 import { fixedWords } from '../mod/text/pages.ts'
@@ -485,14 +486,18 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
     })()`)) as readonly [boolean, number, number]
     return { isWriting, isBelow: below >= 0 && below < 40, isAtEdge: toEdge === 0 }
   }
+  /** Checks where the bar stands, once that is as `wanted` or five seconds have gone, since a slow computer draws it later. */
+  const checkBar = async (name: string, wanted: Awaited<ReturnType<typeof barStands>>) => {
+    for (let tries = 0; tries < 50 && !isDeepStrictEqual(await barStands(), wanted); tries += 1) await wait(100)
+    check(name, await barStands(), wanted)
+  }
   const add = `${cards}[0].querySelector('.add')`
   await evaluate(`${add}.scrollIntoView({ block: 'center' })`)
   await wait(100)
   await touch(add)
-  check('while a note is written the bar waits right below the last card', await barStands(), { isWriting: true, isBelow: true, isAtEdge: false })
+  await checkBar('while a note is written the bar waits right below the last card', { isWriting: true, isBelow: true, isAtEdge: false })
   await evaluate('document.activeElement.blur()')
-  await wait(400)
-  check('after it the bar is back at the lower edge', await barStands(), { isWriting: false, isBelow: false, isAtEdge: true })
+  await checkBar('after it the bar is back at the lower edge', { isWriting: false, isBelow: false, isAtEdge: true })
 
   // As a tablet does where it is turned: wide the list stands beside the questions, and narrow in the overview.
   const row = (at: string) => `document.querySelectorAll('.rows button')[${at}]`
