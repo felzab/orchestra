@@ -64,7 +64,8 @@ const exhibits: Schema = {
         type: 'string',
         pattern: '^(?:[A-Za-z]:[\\\\/]|/).',
         description:
-          'The absolute path of a PNG, JPEG or WebP file that you may read without a question, as in the project or your scratchpad. Cut it to what is judged, with as much around it as shows where it stands: of a long one the page shows the beginning alone, until the person opens it.',
+          'The absolute path of a PNG, JPEG or WebP file that you may read without a question, as in the project or your scratchpad. Cut it to what is judged, with as much around it as shows where it stands: of a long one the page shows the beginning alone, until the person opens it. ' +
+          'One screen to a picture, never several joined. Where colours, lines or spacing are judged, give that part a picture of its own, wider than high and at most 480 pixels wide on the screen: the page shows a larger one smaller, and thin lines and pale greys fade in it.',
       },
       text: { ...text, description: 'What the picture shows, in words, or the draft itself.' },
       caption: { ...text, description: 'A few words above the picture, such as "Before", where neither the question nor its name says them.' },
