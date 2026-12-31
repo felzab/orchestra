@@ -112,10 +112,12 @@ async function isLeft($: EngineInterface, work: Work, here: string | null): Prom
 
 /**
  * The branch to keep in the record of a work: the one checked out, where the work was begun on another one and has not left its
- * own. A project may name its branches its own way, and nothing else tells later on which one the work stands.
+ * own. A project may name its branches its own way, and nothing else tells later on which one the work stands. A question or a
+ * review has none, and beside it another work may have the folder on its own.
  */
 export async function seeBranch($: EngineInterface, work: Work): Promise<string | null> {
-  const { folder, stoodOn, branch } = work
+  const { kind, folder, stoodOn, branch } = work
+  if (kind !== 'build') return branch
   const here = await checkedOut($, folder)
   if (here === null || here === branchOf(work) || here === stoodOn || (await isLeft($, work, here))) return branch
   return here === (await readBranches($, folder, stoodOn))?.main.name ? branch : here

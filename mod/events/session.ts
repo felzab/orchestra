@@ -76,7 +76,7 @@ export async function noteWorking($: EngineInterface): Promise<void> {
   if (work === null) return
   const now = await $.clock.now()
   if (now - Date.parse(work.workedAt) < minute) return
-  const branch = work.kind === 'build' ? await seeBranch($, work) : work.branch
+  const branch = await seeBranch($, work)
   await changeWork($, work.name, () => ({ workedAt: new Date(now).toISOString(), branch }))
 }
 

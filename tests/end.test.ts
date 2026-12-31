@@ -108,6 +108,12 @@ test('a work ends only on its own branch, or by their word', async () => {
   expect([(await end($, {})).isDone, record().branch]).toEqual([true, 'feature/till'])
 })
 
+test('a question takes on no branch that another work gave the folder meanwhile', async () => {
+  const { $, made, record } = built([], () => ({ kind: 'question', branch: null }))
+  made.run('/shop', ['switch', '-c', 'till'])
+  expect([(await end($, {})).isDone, record().branch]).toEqual([true, null])
+})
+
 test('while an agent still checks, or waits for a command of its own, nothing ends, not even at their word', async () => {
   const { $, agents, record } = built([3])
   agents.push({ id: 'a1', type: 'orchestra:check', status: 'waiting' })
