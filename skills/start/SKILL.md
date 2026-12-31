@@ -102,21 +102,22 @@ it made?" only where they ask for that. Behind each prompt stands first where th
 two commits, to the later of which the agent takes its copy. Above about 10,000 lines cut it by files into shares of at
 most so many, tests and documents too, and send one agent for each and no other. Only where it is far larger and they
 did not ask for all of it ask first, "all of it" among the answers, with what that takes. Try each point yourself. The
-result is the list, the weightiest first, and it opens with what they agreed to leave unread.
+result is the list, weightiest first, opening with what they agreed to leave unread.
 
 ## 5. One fresh check
 
 Commit, bring what is new in the main version into your branch as `open` said, and run all again. Then make the call
-that `open` gave, with those below at once beside it, and wait for all. Where the result is in no commit, write behind
-the prompt where it stands. Each call below is the same one with one line behind its prompt:
+that `open` gave, with those below at once beside it, and wait for all. Where some of the result is in another
+repository or no commit, write behind the prompt where it stands. Each call below is the same with one line behind its
+prompt:
 
 - At `thorough`, and at either level above about 5,000 changed lines: "Make this happen: " with the one harm that
   would be worst.
 - From about 20,000 lines on in place of that one, and at `thorough` above 5,000 beside it: "Make this happen: I am
   told that everything is finished, although something I asked for is missing and nobody says so." Of a stage say
   before it what a later one brings.
-- Above 5,000 lines, and where they ask for the best code, alone and before all others: "How is it made?" Correct what
-  it brings first, each point in all its places: whoever uses the result notices no difference, what is stored is still
+- Above 5,000 lines, and where they ask for the best code, alone and first: "How is it made?" Correct what
+  it brings first, each point in all its places: whoever uses the result notices nothing, what is stored is still
   read, and nothing gets slower with more data. Compare once with the state before, and commit.
 
 Above 5,000 lines the first call too gets a line, "Two things kept here: " with two things the work stores.
