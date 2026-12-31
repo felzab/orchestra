@@ -33,6 +33,8 @@ words too, since a phone shows no drawing, and "rough layout, not the look".
 - A picture is cut to what is judged, with as much around it as shows where it stands: of a long one the page shows the
   beginning alone, and what is new must not stand below it. A phone and a computer are two views: `view` names each for
   pictures to approve, and `caption` for those of options.
+- Where a whole look or how a thing behaves is judged, let them open the thing itself too: the running page where they
+  sit at this computer, else, once they agree to it, a copy online. Its address stands beside the link of the page.
 - Before it goes out, open each picture on it, and read its texts once against the project as it is.
 - While a page waits, build no other unasked.
 - After its answers, first answer each note that asks, then list what was decided, and in one line what was left as
