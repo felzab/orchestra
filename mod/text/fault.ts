@@ -4,7 +4,7 @@
 const broke = (tool: string | null): string =>
   tool === null
     ? 'Orchestra had a fault of its own and left one step out; your work goes on.'
-    : `Orchestra had a fault of its own in "${tool}". Your project is not the cause, and you need do nothing unless Claude asks you.`
+    : `Orchestra had a fault of its own in "${tool}". Your project is not the cause, and you do not need to do anything unless Claude asks you.`
 
 export const faultTexts = {
   recorded: (tool: string | null, signature: string, mayOffer: boolean): string =>

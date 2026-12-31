@@ -23,7 +23,8 @@ export const endTexts = {
     `What they found stands in ${paths.join(', ')}. Read each that you have not read before you ` +
     (isBuilt
       ? 'bring the work in: where a fault in it still stands that the person does not know of, open the work again and correct that first.'
-      : 'give the answer.'),
+      : 'give the answer.') +
+    ' Hold the closing message against all of them: it names each point that you neither corrected nor told the person of.',
   nothingSince: 'No commit changed anything since.',
   /** `count` is `null` where Git counts no lines in a file that changed. */
   since: (count: number | null, files: number, isChecked: boolean): string =>

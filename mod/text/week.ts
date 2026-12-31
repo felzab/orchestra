@@ -11,10 +11,10 @@ export function momentOf(moment: string, between = ' '): string {
 }
 
 /** In front of each prompt the program submits, which the person sees in the conversation. */
-export const opening = 'Orchestra wrote this for Claude, not the person, who need do nothing.'
+export const opening = 'Orchestra wrote this for Claude, not the person, who does not need to do anything.'
 
 const onceAnew = (resetsAt: string | null): string =>
-  `once the week has begun anew${resetsAt === null ? '' : `, on ${momentOf(resetsAt, ' at ')}`}`
+  `once the weekly limit has reset${resetsAt === null ? '' : `, on ${momentOf(resetsAt, ' at ')}`}`
 
 /** For Claude, wherever the person is offered to run to the limit. */
 export const onToLimit =
@@ -46,7 +46,7 @@ export const weekTexts = {
    */
   stopBuilding: (work: string, hold: WeekHold): string =>
     [
-      `Unless the person has just said "run to the limit" or the week has begun anew since, commit what stands, end this turn, and tell them, in these words: ${message(work, hold)}`,
+      `Unless the person has just said "run to the limit" or the weekly limit has reset since, commit what stands, end this turn, and tell them, in these words: ${message(work, hold)}`,
       ...checkFirst(hold),
     ].join(' '),
   /** The refusal of an agent, for a conversation that had no message on the stop yet. */

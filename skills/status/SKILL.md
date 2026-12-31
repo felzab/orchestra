@@ -1,6 +1,6 @@
 ---
 name: status
-description: Shows what waits on you, who checked the work, how much of your week is used and what is broken. While Claude is working it answers only after that turn; to know sooner, just ask.
+description: Shows what waits for you, who checked the work, how much of your week is used and what is broken. While Claude is working it answers only after that turn; to know sooner, just ask.
 disable-model-invocation: true
 ---
 
