@@ -41,6 +41,14 @@ const opening = /^orchestra answers ([a-z0-9]{4}) round ([1-9]\d*)$/
 /** Claude Code puts a paste of four lines or more into this frame, and a long one: docs/platform.md, D29. */
 const paste = /^<pasted_content id="([^"\n]*)">\n(.*?)\n<\/pasted_content id="\1">$/gms
 
+/** A start that was pasted at the head of a message, without the frame, in which Claude Code runs no command, or `null`. */
+export function pastedStart(message: string): string | null {
+  const text = message.replace(/\r\n?/g, '\n').trim()
+  const [first] = text.matchAll(paste)
+  const [whole = '', , content = ''] = first ?? []
+  return first?.index === 0 && /^\s*\/orchestra:start\s/.test(content) ? content + text.slice(whole.length) : null
+}
+
 /**
  * The block in a message: in the first paste that is one, or in the message itself. `null` where there is none. It is asked
  * of every prompt, so it looks at the text alone.

@@ -18,15 +18,19 @@ export interface Ended {
 /** Whether the program answers a command itself, so that nothing stands beneath the hook. */
 export const isAnswered = (command: string): boolean => /^orchestra:(?:status|stop|away|back)$/.test(command)
 
+/** What a start changes in its conversation, before Claude reads it. */
+export async function noteStart($: EngineInterface, { kind }: CommandRunInput['origin']): Promise<void> {
+  await setOffered($, true)
+  await $.state.set({ plugin: 'orchestra', key: 'isScripted' }, kind !== 'composer' && kind !== 'bridge')
+  // `begin` says by itself which other conversation goes on with the work.
+  await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
+}
+
 /** The program's answer, or `null` for a page that goes on to Claude, which then finds orchestra's tools. */
 export async function answerCommand($: EngineInterface, { command, args, origin }: CommandRunInput): Promise<Ended | null> {
   if (!isAnswered(command)) {
-    if (/^orchestra:(?:start|setup|issue)$/.test(command)) await setOffered($, true)
-    if (command === 'orchestra:start') {
-      await $.state.set({ plugin: 'orchestra', key: 'isScripted' }, origin.kind !== 'composer' && origin.kind !== 'bridge')
-      // `begin` says by itself which other conversation goes on with the work.
-      await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
-    }
+    if (command === 'orchestra:start') await noteStart($, origin)
+    else if (/^orchestra:(?:setup|issue)$/.test(command)) await setOffered($, true)
     return null
   }
   const word = args.trim()

@@ -544,8 +544,8 @@ Seen with 2.1.347 and 2.1.352 on Windows and in WSL. Used in: `mod/io/scope.ts`,
   extension, and what comes from the phone `bridge`. A headless run's is `sdk` and a notice's `task-notification`
   (2.1.352 on Windows).
 - **A paste** of four lines or more, and a long one, stands between `<pasted_content id="...">` and
-  `</pasted_content id="...">`, with the typed words outside. Tried in a terminal alone (2.1.354 on Windows, 2.1.352 in
-  WSL).
+  `</pasted_content id="...">`, with the typed words outside. Tried in a terminal (2.1.354 on Windows, 2.1.352 in
+  WSL) and seen in the desktop app (2.1.358 on Windows). A command at the head of a paste is not run.
 - **A prompt that a handler of `prompt.submit` replaces** stands nowhere: the request, the transcript, the screen and
   the history hold the mod's text (not tried in the desktop app).
 

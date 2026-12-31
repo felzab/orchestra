@@ -10,6 +10,9 @@ const weeksOnUltra: Readonly<Record<string, number>> = { max_20x: 1, max_5x: 2, 
 const savesFirst =
   'One of theirs that this work has to change goes first into a commit of its own, once open has said on which branch: that file alone, by its path and as it stands, unless it may hold a secret.'
 
+const byPage = (page: string): string =>
+  `Where the page of /orchestra:start stands whole above, go on by it; where it is missing or cut short, read ${page}.`
+
 export const workTexts = {
   // How it was started
   nobodyThere:
@@ -134,5 +137,7 @@ export const sessionTexts = {
     `The person was just shown this: "${sentence}" Until they type /orchestra:start here, do not go on with that work: change no file for it and start no agent. If they ask for it, tell them the same. Answer everything else as in any other chat.`,
   compacted: (name: string, page: string, answers: string): string =>
     `This conversation was compacted. The work "${name}" goes on: read again first what the person asked for, answered and agreed to, in ${answers}. ` +
-    `Where the page of /orchestra:start stands whole above, go on by it; where it is missing or cut short, read ${page}.`,
+    byPage(page),
+  startWasPasted: (page: string): string =>
+    `The person pasted /orchestra:start with their request, and Claude Code runs no command in a paste. It counts as typed. ${byPage(page)}`,
 }

@@ -80,6 +80,9 @@ export async function noteWorking($: EngineInterface): Promise<void> {
   await changeWork($, work.name, () => ({ workedAt: new Date(now).toISOString(), branch }))
 }
 
+/** Where Claude finds the page of `/orchestra:start`, by the folder of the plugin. */
+export const startPage = (root: string): string => `${root.replaceAll('\\', '/')}/skills/start/SKILL.md`
+
 /**
  * Run behind a compaction: names the files of the work to Claude, with what its agents found, and the page that waits for the
  * person. One that is only prepared, or an agent's, changes nothing here.
@@ -90,9 +93,8 @@ export async function nameFiles($: EngineInterface, { trigger, agentId }: Sessio
   if (held === null) return
   // An agent may have answered within this turn.
   const work = await settleLooks($, held)
-  const start = `${$.plugin.root.replaceAll('\\', '/')}/skills/start/SKILL.md`
   const folder = await workFolder($, work.name)
-  const said = [sessionTexts.compacted(work.name, start, answersFile(folder))]
+  const said = [sessionTexts.compacted(work.name, startPage($.plugin.root), answersFile(folder))]
   const isMeant = (look: Look): boolean => mayStand(work, look)
   const reports = reportsOf(folder, work.checks, isMeant)
   const found = wholeLooks(work).some(isMeant) ? workTexts.wasChecked : workTexts.wasFound
