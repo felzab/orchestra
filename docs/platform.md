@@ -229,10 +229,10 @@ An agent works on a copy of the person's files. 18 forms of a deny rule were tri
   `cd "app/[id]"; cat page.tsx`, since it cannot follow a `cd` into a folder with square brackets in its name. The check
   names the rule all the same, and only its `reason` tells the two apart. By its whole path in quotes the file is read
   (2.1.358 on Windows).
-- **A long command is refused for a word in it.** From about 10,000 characters on Claude Code does not parse a command and
-  looks for a `Bash` rule's words anywhere in its text: with `Bash(set)` in force five commands of 11,018 to 17,693
-  characters were refused, which only held that word in a sentence. The `reason` repeats the whole command (2.1.358 on
-  Windows).
+- **A long command can be refused for a word in it.** With `Bash(set)` in force five commands of 11,018 to 17,693
+  characters were refused, which only held that word in a sentence (2.1.358 on Windows), and later seven of 4,399 to 29,853
+  for "set" or "env" in a text or a program. Whether the length alone brings it about is not known. The `reason` repeats the
+  whole command.
 - **`$.state.get({ plugin: 'engine', key: 'rules' })`** gives every rule in force.
 - **`$.tool.check` is rejected** for a tool the session lacks, as under `--tools` (2.1.358 on Windows).
 
