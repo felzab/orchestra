@@ -3,6 +3,7 @@
 // cases go red where mod/index.ts does not pass an event on as it came, runs what lies beneath twice, or records a failure that
 // is Claude Code's own.
 import { type Engine, expect, type MockClock, test } from 'claude-code/testing'
+import type { Said } from '../types/index.d.ts'
 import type { Work } from '../mod/core/work.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { faultTexts } from '../mod/text/fault.ts'
@@ -262,6 +263,60 @@ for (const { event, work = {}, seen, wanted } of events) {
     expect(await seen($, engine, clock)).toEqual(wanted)
   })
 }
+
+test(
+  'of dialogs that overlap, and of prompts typed while `open` runs, every word stands in the work',
+  { timeoutMs: loadLimit },
+  async ($, on) => {
+    const engine = inProject(makeCaller())
+    // One is typed as `open` writes down what waited.
+    let within: Promise<unknown> | undefined
+    const write = async (path: string, text: string) => {
+      if (within === undefined && path.includes('answers.jsonl')) await (within = typed('And in red'))
+      return engine.$.fs.write(path, text)
+    }
+    answerFrom({ ...engine, $: standIn(engine.$, { fs: { write } }) }, on)
+    /** What a handler that stands open waits for. */
+    const held: (() => void)[] = []
+    const hold = () => new Promise<void>((resolve) => void held.push(resolve))
+    const reach = async (count: number) => {
+      while (held.length < count) await Promise.resolve()
+    }
+    let isSlow = false
+    on('session.messages', async () => {
+      if (isSlow) await hold()
+      return { value: [] }
+    })
+    on('tool.call', { tool: 'AskUserQuestion' }, async (_$, e) => {
+      const [{ question: asked }] = (e as unknown as typeof question).questions
+      await hold()
+      return { result: { answers: { [asked]: `The answer to ${asked}` } } }
+    })
+    const typed = (text: string) => $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } })
+    const ask = (words: string) => $.tool.call({ ...question, questions: [{ ...question.questions[0], question: words }] } as unknown as Call)
+
+    await typed('/orchestra:start Build a till')
+    const dialogs = [ask('Which door?'), ask('Which lamp?')]
+    await reach(2)
+    for (const [index, dialog] of dialogs.entries()) {
+      held[index]?.()
+      await dialog
+    }
+    isSlow = true
+    const before = typed('With a bell')
+    await reach(3)
+    isSlow = false
+    await $.tool.call({ tool: 'mcp__orchestra__open', work: 'shop' } as unknown as Call)
+    held[2]?.()
+    await before
+    await typed('By Friday')
+
+    const lines = (engine.files.get(`${data}/works/shop/answers.jsonl`) ?? '').split('\n').filter((line) => line !== '')
+    const said = ['Build a till', 'The answer to Which door?', 'The answer to Which lamp?', 'And in red', 'With a bell', 'By Friday']
+    expect(lines.map((line) => (JSON.parse(line) as Said).words)).toEqual(said)
+    expect(faultsIn(engine)).toEqual([])
+  },
+)
 
 test(
   'a work goes from its opening over a check in a copy of its own, and a second look at a new commit, to its end',

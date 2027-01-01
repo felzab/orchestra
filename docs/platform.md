@@ -517,6 +517,8 @@ given up can run on, so code looks at `next.signal` before it writes. Used in: `
   without one. A rewind behind the point where it was written empties it and raises no `state.set`. What the mod writes
   after `next(e)` of `session.load` stays, and is kept.
 - **A `$.state.get` after `next(e)` of `session.load`** still reads what stood there before the swap.
+- **Every `$.state.get` of one event's handlers** reads what stood as the event began, also behind a dialog that stood open
+  meanwhile, until a `$.state.set` with `ifVersion` misses: from then on each reads what stands (2.1.358 on Windows).
 - **`classic.SessionStart`** is raised before the value is back, and with the old id after `/resume` and `/branch`.
 - **A variable of the module** outlasts a `/clear` and is lost at a reload.
 - **`session.start`** is raised for a new process, `--resume` among them, and at a reload, and not by `/clear`,
@@ -525,7 +527,7 @@ given up can run on, so code looks at `next.signal` before it writes. Used in: `
 - **An agent** runs on after `/clear`, `/resume` and `/branch`, and reports to whichever conversation is open then.
 
 Seen with 2.1.358 in WSL. Used in: `types/index.d.ts`, `mod/index.ts`, `mod/events/session.ts`,
-`mod/io/offered.ts`, `mod/io/store.ts`.
+`mod/io/offered.ts`, `mod/io/said.ts`, `mod/io/store.ts`.
 
 ### What a mod learns of its session
 
