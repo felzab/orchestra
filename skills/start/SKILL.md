@@ -111,11 +111,11 @@ that `open` gave, with those below at once beside it, and wait for all. Where so
 repository or no commit, write behind the prompt where it stands. Each call below is the same with one line behind its
 prompt:
 
-- At `thorough`, and at either level above about 5,000 changed lines: "Make this happen: " with the one harm that
+- At `thorough`, and at either level above about 5,000 lines: "Make this happen: " with the one harm that
   would be worst.
 - From about 20,000 lines on in place of that one, and at `thorough` above 5,000 beside it: "Make this happen: I am
-  told that everything is finished, although something I asked for is missing and nobody says so." Of a stage say
-  before it what a later one brings.
+  told that everything is finished, although something I asked for is missing and nobody says so." Of a stage say in
+  a line before it what a later one brings.
 - Above 5,000 lines, and where they ask for the best code, alone and first: "How is it made?" Correct what
   it brings first, each point in all its places: whoever uses the result notices nothing, what is stored is still
   read, and nothing gets slower with more data. Compare once with the state before, and commit.

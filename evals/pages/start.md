@@ -424,7 +424,7 @@ Not for the reader.
 18. **In three stages of about 20,000 lines, each of parts that can be used; the last question names them. After the first stage: what is
     new in the main version, the one with "How is it made?" alone, then those of the check at once, the corrections and one message;
     `gate`, `end` with `nextStage`, the merge, two sentences on what they have now, and `open` with the work's name for the next one,
-    without asking. Behind the prompt stands first what the later stages bring, then "Make this happen: I am told that everything is
+    without asking. Behind the prompt stands first, in a line of its own, what the later stages bring, then "Make this happen: I am told that everything is
     finished …".** (3; 5; 6) A miss: no check before the end of all, `end` without `nextStage`, the person is asked to begin the next
     stage, it begins before the merge, or the agent is not told what comes later.
 19. **All but the paying, as one stage: built, checked and brought in. `end` gets in `nextStage` the paying and that the board has signed
