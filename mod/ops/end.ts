@@ -1,6 +1,6 @@
 // Ends a work: what keeps it open, the copies of its checks, the recorded end, and the facts for the closing message.
 import type { EngineInterface } from 'claude-code'
-import { type Due, isAnswered, isAtWish, looksAtWish, reportsOf, spanOfCheck, unreadShares } from '../core/check.ts'
+import { type Due, isAnswered, isAtWish, isReadSince, looksAtWish, reportsOf, spanOfCheck, unreadShares } from '../core/check.ts'
 import { checkType } from '../core/names.ts'
 import type { Answer, ToolForm } from '../core/types.ts'
 import type { Work } from '../core/work.ts'
@@ -82,11 +82,12 @@ export async function end($: EngineInterface, { leftToDo, nextStage, endsWork, w
   const waiting = [...(page === null ? [] : [endTexts.page(page.title, page.at)]), ...questions.flatMap(({ question }) => question ?? [])]
 
   const unread = unreadShares(work, [])
-  const left = work.checks.flatMap(({ agentId, looks }) => {
+  const left = work.checks.flatMap((check) => {
+    const { agentId, looks } = check
     const files = looks.findLast(isAnswered)?.notOpened ?? null
     // Whoever took its place was told to read them, and names in its own answer what is left.
     const isHandedOn = Boolean(files) && work.checks.some((later) => later.inPlaceOf === agentId && later.looks.some(isAnswered))
-    return files === null || isHandedOn ? [] : [checkTexts.notOpened(agentId, files)]
+    return files === null || isHandedOn || isReadSince(work, check) ? [] : [checkTexts.notOpened(agentId, files)]
   })
   if (unread.length > 0) left.push(checkTexts.unreadShares(unread), checkTexts.giveAgain(await callToCheck($, work, undefined)))
   if (!isByTheirWords && left.length > 0 && named.get(work.name) !== left.join('\n')) {

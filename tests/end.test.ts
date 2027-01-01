@@ -118,6 +118,35 @@ test('what an agent left unopened goes to whoever takes its place, and holds the
   expect(await behind('', {})).toBe(checkTexts.leftUnread([checkTexts.notOpened('a1', '')]))
 })
 
+test('what a reader of how it is made left unopened holds the end until a check of all of it has read that', async () => {
+  const look = (minute: number, commit: string | undefined, notOpened: string | null = null) =>
+    lookRecord({ askedAt: at(minute), commit: commit ?? '', answeredAt: at(minute), notOpened })
+  /** `reader` went out in minute 1. */
+  type Case = readonly [what: string, isRead: boolean, checks: (reader: Check, zero?: string, one?: string, two?: string) => readonly Check[], change?: Partial<Work>]
+  const all = (...looks: readonly Look[]) => checkRecord({ looks })
+  const cases: readonly Case[] = [
+    ['behind it', true, (reader, _zero, one) => [reader, all(look(2, one))]],
+    ['behind it, and what that one left was read since', true, (reader, _zero, one) => [reader, all(look(2, one, 'c.ts'), look(3, one))]],
+    ['behind it, and something is left', false, (reader, _zero, one) => [reader, all(look(2, one, 'c.ts'))]],
+    ['before it, and once more behind it', false, (reader, _zero, one) => [reader, all(look(0, one), look(2, one))]],
+    ['before it, and somebody else of what came since', false, (reader, _zero, one, two) => [all(look(0, one)), reader, { ...all(look(2, two)), agentId: 'a2' }]],
+    ['of a later wish', false, (reader, _zero, one) => [reader, all(look(3, one))], { wishAt: at(2) }],
+    ['of an earlier wish, and once more behind it', false, (reader, _zero, one, two) => [all(look(0, one), look(2, two)), { ...reader, looks: [look(1, two, 'b.ts')] }], { wishAt: at(1) }],
+    ['behind it, which read for a review', false, (reader, _zero, one) => [{ ...reader, share: 'all' }, all(look(2, one))]],
+    ['from a later state on', false, (reader, zero, one) => [{ ...reader, olderFrom: zero ?? '' }, all(look(2, one))]],
+    ['for one harm alone', false, (reader, _zero, one) => [all(look(0, one)), reader, checkRecord({ agentId: 'h1', errand: 'harm', looks: [look(2, one)] })]],
+  ]
+  for (const [index, [what, isRead, checks, change]] of cases.entries()) {
+    // The same call again ends a work, so each reader has a name of its own.
+    const agentId = `r${String(index)}`
+    const { $ } = built([3, 4], ([zero, one, two]) => {
+      return { checks: checks(checkRecord({ agentId, errand: 'made', looks: [look(1, one, 'b.ts')] }), zero, one, two), ...change }
+    })
+    const { isDone, text } = await end($, {})
+    expect([what, isDone, text.includes(checkTexts.notOpened(agentId, 'b.ts'))]).toEqual([what, isRead, !isRead])
+  }
+})
+
 test('a work ends only on its own branch, or by their word', async () => {
   const { $, made, record } = built([3], ([, one]) => ({ checks: [check('a1', {}, one)] }))
   made.run('/shop', ['switch', 'main'])

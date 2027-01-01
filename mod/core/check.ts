@@ -142,6 +142,22 @@ export const isSeen = ({ checks }: Pick<Work, 'checks'>): boolean =>
 export const looksAtWish = (work: Pick<Work, 'checks' | 'wishAt'>): readonly Seen[] =>
   wholeLooks(work).filter((look) => isAtWish(work, look))
 
+/**
+ * Whether the files were read since that an agent left unopened, such as who read how the work is made: the first check of all of
+ * it, for the same wish, went out behind that one and has left none. A later check, or one in somebody's place, reads only what
+ * came since.
+ */
+export function isReadSince({ checks, wishAt }: Work, { share, olderFrom, looks }: Check): boolean {
+  const last = looks.findLast(isAnswered)
+  if (share !== null || last === undefined) return false
+  const isBehindWish = (looks[0] ?? last).askedAt >= wishAt
+  const wholes = wholeLooks({ checks: checks.filter((one) => one.share === null) }).filter(({ askedAt }) => askedAt >= wishAt === isBehindWish)
+  const [next] = wholes
+  if (next === undefined || next.isAgain || next.askedAt <= last.askedAt) return false
+  if (olderFrom !== null && olderFrom !== next.olderFrom) return false
+  return wholes.findLast(({ agentId }) => agentId === next.agentId)?.notOpened === null
+}
+
 /** The commit since which nobody has looked at all of it, or `null` without Git. */
 export const uncheckedFrom = (work: Work): string | null => {
   const last = looksAtWish(work).at(-1)
