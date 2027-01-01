@@ -195,8 +195,8 @@ A change to `skills/start/SKILL.md`, to `guide/waiting.md`, or to how a work is 
 runs a real model. [`evals/README.md`](evals/README.md) says which and how. If you cannot run it, say so in the pull request.
 
 Claude works by the words of its pages, so a small change of wording can change what it does, and no check sees that. A
-change to a page in `guide/`, or to one in `skills/` that has tasks in `evals/pages/`, is therefore merged only after the
-two-reader test, which is no evaluation. A mended spelling mistake needs none.
+change to a page in `guide/`, or to one in `skills/` or `agents/` that has tasks in `evals/pages/`, is therefore merged only
+after the two-reader test, which is no evaluation. A mended spelling mistake needs none.
 
 1. The page's tasks stand in `evals/pages/<page>.md`, those of a page in `skills/` under its folder's name, such as
    `start.md`: first the situations, then what is expected in each, with the page's section in brackets. Take those of the

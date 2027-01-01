@@ -38,8 +38,8 @@ Run `pnpm install --frozen-lockfile` first, and again after a merge that changes
 - `node scripts/page-test.ts` after a change in `pages/`, `scripts/page/` or that file.
 - `scripts/drive.sh <folder> all` after a change in `.claude-plugin/`, `hooks/` or a script that runs Claude Code. CI runs
   it too. Both need Claude Code, Edge or Chrome, and on Windows Git Bash.
-- The two-reader test in `CONTRIBUTING.md` after a change to a page in `guide/`, or to one in `skills/` that has tasks in
-  `evals/pages/`: Claude works by the words of these pages, and no check sees what a small change of wording does.
+- The two-reader test in `CONTRIBUTING.md` after a change to a page in `guide/`, or to one in `skills/` or `agents/` that has
+  tasks in `evals/pages/`: Claude works by the words of these pages, and no check sees what a small change of wording does.
 
 Give each command with its exit code, and name what you did not check. Behind a pipe the code is the last command's.
 
