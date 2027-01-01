@@ -24,9 +24,9 @@ or has to be settled first, but for a next stage alone with nothing typed, go by
 ## 2. Ask once, before you build
 
 Ask what they would notice in the result and nothing here tells you: what a word of theirs counts, such as "too late";
-what your reading would leave out; whom a text or a look is for and what it shall bring about; a fact that stands
-nowhere, such as whom to call or where a thing lies; whether something private may stand where others see it, such as
-a name or a lock's number; which of two notes holds.
+what your reading would leave out, or by what measure one of many drops out; whom a text or a look is for and what it
+shall bring about; a fact that stands nowhere, such as whom to call or where a thing lies; whether something private
+may stand where others see it, such as a name or a lock's number; which of two notes holds.
 
 One dialog, at most four questions, each on one thing with an example and your recommendation first. The last one is
 always "Shall I build this?", in five lines at most: what they get, what you took for granted, who checks it and what
@@ -88,7 +88,7 @@ nothing of tools.
 - Prove the cause of a fault by a command, and say what it would have shown with another cause.
 - Take a fault for a library's only where the smallest example with it alone shows it. Then upgrade it, or ask before
   you patch it or work around it, and offer to write its makers the report.
-- Before you build, say which tool or account you lack for the work, and how to add it: one such as Figma with **+**,
+- Before you build, say which tool or account you lack, and how to add it: one such as Figma with **+**,
   **Connectors** in the desktop app, or with `/mcp` in a terminal.
 - For what they want new on the way call `open` with the work's name and `wish` at true, beside your next step.
 - Put more than eight questions that wait together, and looks to choose from, on a page of `show`, by
@@ -111,11 +111,11 @@ that `open` gave, with those below at once beside it, and wait for all. Where so
 repository or no commit, write behind the prompt where it stands. Each call below is the same with one line behind its
 prompt:
 
-- At `thorough`, and at either level above about 5,000 changed lines: "Make this happen: " with the one harm that
+- At `thorough`, and at either level above about 5,000 lines: "Make this happen: " with the one harm that
   would be worst.
 - From about 20,000 lines on in place of that one, and at `thorough` above 5,000 beside it: "Make this happen: I am
-  told that everything is finished, although something I asked for is missing and nobody says so." Of a stage say
-  before it what a later one brings.
+  told that everything is finished, although something I asked for is missing and nobody says so." Of a stage say in
+  a line before it what a later one brings.
 - Above 5,000 lines, and where they ask for the best code, alone and first: "How is it made?" Correct what
   it brings first, each point in all its places: whoever uses the result notices nothing, what is stored is still
   read, and nothing gets slower with more data. Compare once with the state before, and commit.
@@ -153,8 +153,6 @@ through all that the remote lacks, older commits too, and ask about what is secr
 
 Where they are about to go, ask at once in one dialog for all that the work will still need from them, and tell them
 to press "I'm leaving, keep working without me" above the message box or to type `/orchestra:away`. Then go on.
-
-What they typed, or nothing:
 
 <typed>
 $ARGUMENTS

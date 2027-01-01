@@ -202,6 +202,8 @@ export const answersTexts = {
   /** `said` is one of the clauses above. */
   anew: (said: string, later: number): string => `${said}, but not recorded, since round ${String(later)} asks it anew`,
   unmarked: 'What they left as recommended is answered too, unless they said something else of it in this conversation.',
+  /** Where nothing on the page is open any more, which ends what `goOn` has Claude do. */
+  waitsNoMore: 'The page waits for nothing more, so give its link no longer.',
   builtAfter: (later: number): string =>
     `Round ${String(later)} was built since, so look whether something there rests on an earlier answer.`,
   unsent: (count: number): string =>

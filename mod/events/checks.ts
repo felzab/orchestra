@@ -147,11 +147,14 @@ async function startCheck(
   return started
 }
 
-/** What the lines behind the order of a new agent send it out for. */
+/**
+ * What the lines behind the order of a new agent send it out for. The fixed sentence of one harm counts wherever it stands, as
+ * behind a remark on a later stage.
+ */
 function errandIn(prompt: string, checks: readonly Check[]): Pick<Check, 'errand' | 'olderFrom' | 'inPlaceOf'> {
   const lines = prompt.split('\n')
   const holds = (opening: string): boolean => lines.some((line) => line.startsWith(opening))
-  const errand = holds(errandLines.made) ? 'made' : holds(errandLines.harm) ? 'harm' : 'all'
+  const errand = holds(errandLines.made) ? 'made' : holds(errandLines.harm) || prompt.includes(checkTexts.missingHarm) ? 'harm' : 'all'
   return { errand, olderFrom: olderIn(prompt), inPlaceOf: checks.find(({ agentId }) => holds(placeLine(agentId)))?.agentId ?? null }
 }
 

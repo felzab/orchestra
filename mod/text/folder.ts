@@ -229,8 +229,8 @@ export const copyTexts = {
     'way. In two cases it is not known to mean it:\n' +
     '- Those words say only that the place of a file cannot be told, as behind a `cd` into a folder with square brackets in ' +
     'its name. Make the call once more without the `cd`, with the whole path in quotes and no `..` or `*` in it.\n' +
-    '- The command has more than about 10,000 characters. Claude Code does not read one so long, and refuses it for a word of ' +
-    'a rule anywhere in it, such as "set" in a sentence. Do the same by shorter commands, but leave out each ' +
+    '- The command has more than about 4,000 characters. Claude Code has refused some so long for a word of a rule anywhere in ' +
+    'them, such as "set" in a sentence. Do the same by shorter commands, but leave out each ' +
     'step that the rule does mean, inside a script or quotes too, and name it as not done.',
   runs: 'its agent is still at work',
   locked: 'somebody locked it with `git worktree lock`',

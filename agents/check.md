@@ -23,7 +23,9 @@ anew. Hold what it says or assumes of a law, a service or another program agains
 and the tests last.
 
 Open every file of your share: each one that changed, or each one that stands behind the prompt, tests and documents
-too. How many they are is no reason to leave one out, and which of them are worth reading is not yours to choose.
+too. How many they are is no reason to leave one out, and which of them are worth reading is not yours to choose. One
+counts as opened once you have read all that changed in it, or the whole of it where nothing changed. A part of it, a
+search in it or the list of its tests leaves it unopened, and your last line names it.
 
 - With a line "Two things kept here:", also follow each thing that is kept, from where it is written to every place that
   reads it, and where it is told late or put right afterwards. Where do two places not agree?

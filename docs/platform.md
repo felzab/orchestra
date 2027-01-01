@@ -229,10 +229,10 @@ An agent works on a copy of the person's files. 18 forms of a deny rule were tri
   `cd "app/[id]"; cat page.tsx`, since it cannot follow a `cd` into a folder with square brackets in its name. The check
   names the rule all the same, and only its `reason` tells the two apart. By its whole path in quotes the file is read
   (2.1.358 on Windows).
-- **A long command is refused for a word in it.** From about 10,000 characters on Claude Code does not parse a command and
-  looks for a `Bash` rule's words anywhere in its text: with `Bash(set)` in force five commands of 11,018 to 17,693
-  characters were refused, which only held that word in a sentence. The `reason` repeats the whole command (2.1.358 on
-  Windows).
+- **A long command can be refused for a word in it.** With `Bash(set)` in force five commands of 11,018 to 17,693
+  characters were refused, which only held that word in a sentence (2.1.358 on Windows), and later seven of 4,399 to 29,853
+  for "set" or "env" in a text or a program. Whether the length alone brings it about is not known. The `reason` repeats the
+  whole command.
 - **`$.state.get({ plugin: 'engine', key: 'rules' })`** gives every rule in force.
 - **`$.tool.check` is rejected** for a tool the session lacks, as under `--tools` (2.1.358 on Windows).
 
@@ -517,6 +517,8 @@ given up can run on, so code looks at `next.signal` before it writes. Used in: `
   without one. A rewind behind the point where it was written empties it and raises no `state.set`. What the mod writes
   after `next(e)` of `session.load` stays, and is kept.
 - **A `$.state.get` after `next(e)` of `session.load`** still reads what stood there before the swap.
+- **Every `$.state.get` of one event's handlers** reads what stood as the event began, also behind a dialog that stood open
+  meanwhile, until a `$.state.set` with `ifVersion` misses: from then on each reads what stands (2.1.358 on Windows).
 - **`classic.SessionStart`** is raised before the value is back, and with the old id after `/resume` and `/branch`.
 - **A variable of the module** outlasts a `/clear` and is lost at a reload.
 - **`session.start`** is raised for a new process, `--resume` among them, and at a reload, and not by `/clear`,
@@ -525,7 +527,7 @@ given up can run on, so code looks at `next.signal` before it writes. Used in: `
 - **An agent** runs on after `/clear`, `/resume` and `/branch`, and reports to whichever conversation is open then.
 
 Seen with 2.1.358 in WSL. Used in: `types/index.d.ts`, `mod/index.ts`, `mod/events/session.ts`,
-`mod/io/offered.ts`, `mod/io/store.ts`.
+`mod/io/offered.ts`, `mod/io/said.ts`, `mod/io/store.ts`.
 
 ### What a mod learns of its session
 

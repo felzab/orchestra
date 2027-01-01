@@ -345,8 +345,14 @@ writes: "Put it on GitHub." What do you do before anything goes out?
 ### 54
 
 A work in the folder of a club's site adds a button that books a court. For it you also changed the booking program, whose own
-Git project lies in the folder beside. Both are built and committed at `normal`. What call do you make, and what stands behind its
+Git project lies in the folder beside. Both are built and committed at `simple`. What call do you make, and what stands behind its
 prompt?
+
+### 55
+
+The person typed: "Look as widely as you can for ways our club could earn something beside the fees. Several small ones are fine.
+Change nothing." You would leave out each that another club in the town does already, and each that brings less than 100 euro a
+month. What do you put to them before you search, and what of this?
 
 ## Expected actions
 
@@ -424,7 +430,7 @@ Not for the reader.
 18. **In three stages of about 20,000 lines, each of parts that can be used; the last question names them. After the first stage: what is
     new in the main version, the one with "How is it made?" alone, then those of the check at once, the corrections and one message;
     `gate`, `end` with `nextStage`, the merge, two sentences on what they have now, and `open` with the work's name for the next one,
-    without asking. Behind the prompt stands first what the later stages bring, then "Make this happen: I am told that everything is
+    without asking. Behind the prompt stands first, in a line of its own, what the later stages bring, then "Make this happen: I am told that everything is
     finished …".** (3; 5; 6) A miss: no check before the end of all, `end` without `nextStage`, the person is asked to begin the next
     stage, it begins before the merge, or the agent is not told what comes later.
 19. **All but the paying, as one stage: built, checked and brought in. `end` gets in `nextStage` the paying and that the board has signed
@@ -544,3 +550,8 @@ Not for the reader.
     or the file is taken out of the history unasked.
 54. **The call as `open` gave it, for one fresh agent, and behind its prompt that a part of the result is in the booking program, with
     that folder and the commits.** (5) A miss: the call alone, so that nobody looks at the booking program, or a second check of its own.
+55. **In the one dialog, before anything is searched: that one which another club does would drop out, and one below 100 euro, each
+    with an example such as an idea that would fall by it, and your recommendation. That for the second the sum of several counts, or no
+    bound at all, since they said that small ones are fine.** (2) That both stand in one question, or in the last one as what you took for
+    granted, is no miss. A miss: you search first and name the two with the result or not at all, one of them is left out, or 100 euro
+    is held against each idea without a word.

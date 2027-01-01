@@ -110,6 +110,7 @@ test('the errand of an agent is told by the line behind its order, and no other 
     ['', 'all'],
     [`\n${errandLines.harm} the till loses money.`, 'harm'],
     [`\n${errandLines.made}`, 'made'],
+    [`\nA later stage brings the letters. ${checkTexts.missingHarm}`, 'harm'],
     // A line that only speaks of one.
     [`\nThey asked "${errandLines.made}" and wrote "${errandLines.harm} it breaks", and ${placeLine('a1')}`, 'all'],
   ] as const) {

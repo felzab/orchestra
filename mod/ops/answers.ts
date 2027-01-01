@@ -53,10 +53,13 @@ async function settlePage($: EngineInterface): Promise<Answer> {
   return { isDone: true, text: answersTexts.settled }
 }
 
+const withRound = (page: AskedPage, round: number, change: Partial<Round>): AskedPage => ({
+  ...page,
+  rounds: page.rounds.map((one) => (one.round === round ? { ...one, ...change } : one)),
+})
+
 function changeRound($: EngineInterface, work: Work, asked: AskedPage, round: number, change: Partial<Round>): Promise<void> {
-  return changePage($, work.name, asked, ({ rounds }) => ({
-    rounds: rounds.map((one) => (one.round === round ? { ...one, ...change } : one)),
-  }))
+  return changePage($, work.name, asked, (page) => withRound(page, round, change))
 }
 
 /**
@@ -235,13 +238,14 @@ async function record(
   const standing = news.filter(({ later }) => later === undefined)
 
   const at = await readTime($)
+  const written: Partial<Round> = { answers: kept, takenAt: at, isSettled: false }
   const lines = standing.flatMap(({ item, note, decision, recommended }): readonly Said[] => {
     const words = answersTexts.recorded(decision, recommended, note)
     return words === null ? [] : [{ at, by: 'page', key: keyOf(asked.page, own.items, item), question: item.question, words }]
   })
   const path = answersFile(await workFolder($, work.name))
   await addLines($, path, lines)
-  await changeRound($, work, asked, own.round, { answers: kept, takenAt: at, isSettled: false })
+  await changeRound($, work, asked, own.round, written)
   if (asked.link !== null && sent !== null) {
     if (sent.thread === null) taken = { link: asked.link, round: own.round, at: sent.at }
     else await inTime($, orFault($, { event: 'tool.call' }, () => closeThread($, asked.link ?? '', sent.thread ?? '')), lookLimit, null)
@@ -259,6 +263,7 @@ async function record(
     rows.join('\n'),
     isUnmarked ? answersTexts.unmarked : null,
     last > own.round ? answersTexts.builtAfter(last) : null,
+    waitingOn(withRound(asked, own.round, written)) === null ? answersTexts.waitsNoMore : null,
     fields.length === 0 ? null : secretStrings.notKept,
     ending,
   ])
