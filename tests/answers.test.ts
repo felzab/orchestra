@@ -146,6 +146,7 @@ test('a press is taken in from the page, and Claude hears at once that all of it
   const text = await one.hear(noticeOf(), 'task-notification')
   expect(text.split('\n')[0]).toBe(texts.opening('k3f2', 1, said, true))
   expect(text).toContain('1. "Which corner?": "Square".\n2. "Which colour?": "Round", left as recommended.')
+  expect(text).toContain(texts.waitsNoMore)
   // Claude Code's order to answer in the thread is gone.
   expect(text).not.toContain('task-notification')
   expect(one.lines()).toMatchObject([{ by: 'page', question: 'Which corner?', words: 'Square' }, { words: 'Round (left as recommended)' }])
@@ -426,9 +427,9 @@ test('a note alone is no answer, and Claude judges by it what was recommended, w
     ['Which corner?', 'Not decided. Note: does this take longer?'],
     ['Which colour?', 'Nothing tapped, and Round was recommended. Note: yes, but darker'],
   ])
-  expect(await one.waiting()).toBe(1)
-  await one.hear('orchestra answers k3f2 round 1\n3 note: any')
-  expect(await one.waiting()).toBe(0)
+  expect([await one.waiting(), text.includes(texts.waitsNoMore)]).toEqual([1, false])
+  const last = await one.hear('orchestra answers k3f2 round 1\n3 note: any')
+  expect([await one.waiting(), last.includes(texts.waitsNoMore)]).toEqual([0, true])
 })
 
 test('a block that does not fit is refused whole, and each such line is named without its words', async () => {
