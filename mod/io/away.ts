@@ -6,6 +6,7 @@ import { awayTexts } from '../text/away.ts'
 import { opening } from '../text/week.ts'
 import { findWaitingPage } from './asked.ts'
 import { orFault } from './fault.ts'
+import { sendToPhone } from './phone.ts'
 import { findOpenQuestions } from './said.ts'
 import { readTime } from './scope.ts'
 import { addLines, changeWork, findLastWork, readLines, workFolder } from './store.ts'
@@ -97,12 +98,4 @@ export async function readOpenQuestions($: EngineInterface, { name }: Work): Pro
 /** Notifies them on their phone. A notice that did not go out does not count, so the next quiet end tries once more. */
 export async function notify($: EngineInterface, work: Work, news: News, message: string): Promise<void> {
   if (!work.told.includes(news) && (await sendToPhone($, message))) await noteNews($, work, [news])
-}
-
-/** Sends a message to their phone, and gives whether it went out. */
-export async function sendToPhone($: EngineInterface, message: string): Promise<boolean> {
-  const sent = await $.tool.call({ tool: 'PushNotification', message, status: 'proactive' }).catch(() => null)
-  if (sent === null || sent.deny !== undefined || sent.isError === true) return false
-  // Without Remote Control, or with the person at the keyboard, the call succeeds and nothing goes out (docs/platform.md, D32).
-  return (Object(sent.result) as { readonly pushSent?: unknown }).pushSent !== false
 }

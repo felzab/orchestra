@@ -661,7 +661,7 @@ documentation says nothing of either. Used in: `mod/events/week.ts`, `mod/text/a
 `PushNotification`, called by a mod, draws no permission prompt in any mode. It succeeds and answers `pushSent: false`
 where Remote Control is off or the person is at the keyboard. With `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` the tool
 is missing and the call is rejected (2.1.352 and 2.1.354 on Windows). That one of a mod's reaches a phone was not seen;
-an open question of the ask tool did, by Claude Code itself (2.1.358). Used in: `mod/io/away.ts`, `mod/ops/show.ts`.
+an open question of the ask tool did, by Claude Code itself (2.1.358). Used in: `mod/io/phone.ts`.
 
 ### A button above the message box
 
