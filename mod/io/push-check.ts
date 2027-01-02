@@ -3,8 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import * as log from '../core/push-log.ts'
 import { cleanPath, type Hit, hitsIn, hitsInLog, logBreak } from '../core/push-log.ts'
 import { type Post, type Push, pushSettings, withSettings } from '../core/pushed.ts'
-import { git } from './git.ts'
-import { remoteName } from './remote.ts'
+import { git, gitEnv, unasked, usualRemote } from './git.ts'
 
 /** Git, or a file that a command names, did not give a text that has to be read. It is no fault of orchestra's. */
 export class Unread extends Error {}
@@ -12,7 +11,7 @@ export class Unread extends Error {}
 /** What a push would send, as Git knows it here. */
 export interface Outgoing {
   readonly folder: string
-  /** What names the commits to `log` and to `rev-list`. */
+  /** What names the commits to `log`. */
   readonly revisions: readonly string[]
   /** The commits and tags that the place it goes to has already, by their ids. */
   readonly known: readonly string[]
@@ -20,17 +19,18 @@ export interface Outgoing {
   readonly names: readonly string[]
   /** Each branch, and each tag with its message, where Git was asked for them. */
   readonly listed: ReturnType<typeof log.refsIn>
-  /** Each commit the command names by the branches it is pushed from and to, or `null` where every branch goes. */
-  readonly tips: readonly { readonly names: readonly string[]; readonly commit: string }[] | null
+  /** The commits the command names, or `null` where every branch goes. */
+  readonly tips: readonly string[] | null
 }
 
 type Ask = (...args: readonly string[]) => Promise<string | null>
 
 /** What Git prints, or `null` where it ends with 1, by which it says "none" to these questions. */
-async function say($: EngineInterface, folder: string, args: readonly string[], stdin?: string): Promise<string | null> {
-  const answer = await git($, folder, args, stdin === undefined ? {} : { stdin })
-  if (answer === 'missing' || answer.exitCode > 1 || answer.isCut) throw new Unread()
-  return answer.exitCode === 0 ? answer.stdout.trim() : null
+async function say($: EngineInterface, folder: string, args: readonly string[]): Promise<string | null> {
+  const answer = await git($, folder, args)
+  if (answer.kind === 'done') return answer.printed.trim()
+  if (answer.kind === 'refused' && answer.code === 1) return null
+  throw new Unread()
 }
 
 const shortOf = (name: string): string => name.replace(/^refs\/heads\//, '')
@@ -45,7 +45,7 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
   const own = push.settings.flatMap((setting) => ['-c', setting])
   const ask: Ask = (...args) => say($, folder, [...own, ...args])
   const branch = await ask('symbolic-ref', '--quiet', '--short', 'HEAD')
-  const remote = push.remote === '' ? await usualRemote($, folder, ask, branch) : push.remote
+  const remote = push.remote === '' ? await remoteOf(ask, branch) : push.remote
   // Claude Code starts a mod's git with settings of its own, `submodule.recurse=false` among them, which would cover up the
   // person's. They have the scope `command`, as those have that the push itself gives, which `withSettings` adds.
   const settings = linesOf(await say($, folder, ['config', '--show-scope', '--get-regexp', pushSettings]))
@@ -61,7 +61,7 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
       names: [source, target].map((name) => (name === 'HEAD' || name === '@' ? (branch ?? name) : shortOf(name))),
     })),
   )
-  const tips = named.flatMap(({ commit, names }) => (commit === null ? [] : [{ commit, names }]))
+  const tips = named.flatMap(({ commit }) => (commit === null ? [] : [commit]))
   // For a name Git does not know every branch is read, and Git says itself what is wrong with it.
   const isAll = typeof refs === 'string' || tips.length < named.length
   const places = isAll
@@ -75,7 +75,7 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
   return {
     folder,
     revisions: [
-      ...(refs === 'every' ? ['--all'] : isAll ? ['--branches', '--tags'] : tips.map(({ commit }) => commit)),
+      ...(refs === 'every' ? ['--all'] : isAll ? ['--branches', '--tags'] : tips),
       ...(!isAll && hasTags ? ['--tags'] : []),
       ...(head === null ? [] : [head]),
     ],
@@ -86,16 +86,12 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
   }
 }
 
-/** The remote a push goes to that names none. */
-async function usualRemote(
-  $: EngineInterface,
-  folder: string,
-  ask: Ask,
-  branch: string | null,
-): Promise<string | null> {
+/** The remote a push goes to that names none: the branch's own, else `origin`, else the only one. */
+async function remoteOf(ask: Ask, branch: string | null): Promise<string | null> {
   const ofBranch =
     branch === null ? null : await ask('for-each-ref', '--format=%(push:remotename)', `refs/heads/${branch}`)
-  return ofBranch === null || ofBranch === '' ? remoteName($, folder) : ofBranch
+  if (ofBranch !== null && ofBranch !== '') return ofBranch
+  return usualRemote(await ask('remote'))
 }
 
 /** How long the place has to answer, in milliseconds. */
@@ -113,47 +109,17 @@ async function knownThere(
 ): Promise<readonly string[]> {
   const urls = await git($, folder, [...own, 'remote', 'get-url', '--push', '--all', remote])
   // Where no remote has that name it is the address itself.
-  const [address, second] = urls === 'missing' || urls.exitCode !== 0 ? [remote] : linesOf(urls.stdout.trim())
+  const [address, second] = urls.kind === 'done' ? linesOf(urls.printed) : [remote]
   if (address === undefined || second !== undefined) return []
-  // Nobody is asked for a password here.
-  const init = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeoutMs: longestAnswer }
-  const there = await git($, folder, [...own, 'ls-remote', '--heads', '--tags', address], init).catch(() => 'missing')
-  if (typeof there === 'string' || there.exitCode !== 0) return []
-  return [...there.stdout.matchAll(/^(\w{40,})\t/gm)].map(([, id = '']) => id)
-}
-
-/** The commit at which the push would send this branch, or `null` where it does not send it. */
-export async function tipOf($: EngineInterface, { folder, tips }: Outgoing, branch: string): Promise<string | null> {
-  if (tips !== null) return tips.find(({ names }) => names.includes(branch))?.commit ?? null
-  return branchTip($, folder, branch)
-}
-
-function branchTip($: EngineInterface, folder: string, branch: string): Promise<string | null> {
-  return say($, folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`])
-}
-
-/** The one branch or tag that the push sends, or `null` where it sends several, or a commit by another name. */
-export async function onlyRefOf(
-  $: EngineInterface,
-  { folder, tips, listed }: Outgoing,
-): Promise<{ readonly kind: 'branch' | 'tag'; readonly name: string } | null> {
-  const [first, second] = tips ?? []
-  const name = first?.names[0]
-  if (name === undefined || second !== undefined) return null
-  const tag = tagOf(name)
-  if (listed.some((one) => one.name === tag)) return { kind: 'tag', name: tag.replace('refs/tags/', '') }
-  return (await branchTip($, folder, name)) === null ? null : { kind: 'branch', name }
+  const init = { env: unasked, timeoutMs: longestAnswer }
+  const there = await git($, folder, [...own, 'ls-remote', '--heads', '--tags', address], init).catch(() => null)
+  return there?.kind !== 'done' ? [] : [...there.printed.matchAll(/^(\w{40,})\t/gm)].map(([, id = '']) => id)
 }
 
 /** Whether both send the same commits and tags. */
 export const isSame = (one: Outgoing, other: Outgoing): boolean => {
   const [first, second] = [one, other].map(({ revisions, listed }) => JSON.stringify([revisions, listed]))
   return first === second
-}
-
-export async function countCommits($: EngineInterface, { folder, revisions, known }: Outgoing): Promise<number> {
-  const input = log.knownInput(known)
-  return linesOf(await say($, folder, ['rev-list', ...log.lessKnown, ...revisions], input)).length
 }
 
 /** The keys in what the push would send: in the names and the tags, then in the commits, the newest of them first. */
@@ -169,7 +135,7 @@ export async function hitsInPush($: EngineInterface, outgoing: Outgoing): Promis
   const child = $.process.spawn({
     argv: ['git', ...log.logArgs(revisions)],
     cwd: folder,
-    env: { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0', ...log.logEnv },
+    env: { ...gitEnv, ...log.logEnv },
     input: log.knownInput(known),
   })
   // One commit can be as long as a file of the project, so its pieces are joined once and looked through once.
@@ -192,19 +158,16 @@ export async function hitsInPush($: EngineInterface, outgoing: Outgoing): Promis
   }
 }
 
-/** Each text that `gh` would send, with the keys in it. */
-export async function readPost(
-  $: EngineInterface,
-  { texts, files, isUnread }: Post,
-): Promise<readonly { readonly text: string; readonly hits: readonly Hit[] }[]> {
+/** The keys in what `gh` would send. */
+export async function hitsInPost($: EngineInterface, { texts, files, isUnread }: Post): Promise<readonly Hit[]> {
   if (isUnread) throw new Unread()
-  const typed = texts.map(({ what, text }) => ({ text, hits: hitsIn(text, (line) => ({ at: 'typed', what, line })) }))
+  const typed = texts.flatMap(({ what, text }) => hitsIn(text, (line) => ({ at: 'typed', what, line })))
   const read = files.map(async (file) => {
     const path = await wholePath($, file)
     const text = await $.fs.read(path).catch(() => Promise.reject(new Unread()))
-    return { text, hits: hitsIn(text, (line) => ({ at: 'file', file: cleanPath(file), line })) }
+    return hitsIn(text, (line) => ({ at: 'file', file: cleanPath(file), line }))
   })
-  return [...typed, ...(await Promise.all(read))]
+  return [...typed, ...(await Promise.all(read)).flat()]
 }
 
 /**

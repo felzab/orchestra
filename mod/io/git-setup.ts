@@ -1,94 +1,147 @@
-// The set-up of git in a folder that has none.
+// The set-up of Git in a folder that has none, after the person's yes, and what stays out of its first commit.
 import type { EngineInterface } from 'claude-code'
-import type { Phase, Scope } from '../core/types.ts'
-import { gitSetUpTexts } from '../text/git-setup.ts'
-import { openWorkspaceTexts } from '../text/open-workspace.ts'
-import { askGit, commitOwn, isPrivateName, listStatus } from './commit-own.ts'
-import { excludeLines, noteWritten } from './exclude-line.ts'
-import { endUnwritten } from './work.ts'
-import { spellPath } from './workspace.ts'
+import { takeInGroups } from '../core/groups.ts'
+import { gitSetUpTexts } from '../text/folder.ts'
+import { makeRuleSieve, verdictOn } from './deny-rules.ts'
+import { excludeLines } from './exclude-line.ts'
+import { git, longest } from './git.ts'
 
-/** Without the first a landing and its undo rewrite the line ends of text files where the person's git converts them. */
+/** `said` holds the sentences for Claude's reply, such as which files were left out; `why` says what stopped it. */
+export type SetUp = { readonly isDone: true; readonly said: readonly string[] } | { readonly isDone: false; readonly why: string }
+
+/** In bytes. GitHub takes no larger file, and a branch whose history holds one cannot be pushed there. */
+export const largestFile = 100 * 1024 * 1024
+
+/** Without the first a switch or a merge rewrites the line ends of text files where the person's git converts them. */
 const settings = { 'core.autocrlf': 'false', 'core.longpaths': 'true' }
 /** What every commit bears where git knows no name or no address, without which it makes none. */
 const placeholders = { 'user.name': 'Orchestra', 'user.email': 'orchestra@localhost' }
-const excluded = ['.claude/worktrees/', '.env*', '*.pem']
+/** The names of files that hold nothing but passwords or keys, each as a line for git's exclude file. */
+const privateNames = [
+  '.env*',
+  '*.pem',
+  '*.p12',
+  '*.pfx',
+  '*.jks',
+  '*.keystore',
+  '*.kdbx',
+  'id_rsa',
+  'id_dsa',
+  'id_ecdsa',
+  'id_ed25519',
+  '.netrc',
+  '.pgpass',
+  '.git-credentials',
+  'credentials.json',
+]
+/** Office lays the last beside each open document, and Git cannot read it. */
+const excluded = [...privateNames, '~$*']
+/** Such a file, or one in a folder of such a name, in any case, as git takes a name on Windows and macOS. */
+const isPrivate = new RegExp(
+  `(?:^|/)(?:${privateNames.map((name) => name.replaceAll('.', '\\.').replaceAll('*', '[^/]*')).join('|')})(?:/|$)`,
+  'i',
+)
+/** The files that hold a secret or something else under the same name, and what tells the secret, near their beginning. */
+const mixed = [
+  // A presentation of Keynote ends so too. A key taken out of a `.pfx` file has some lines before its first.
+  { name: /\.key$/i, secret: /^-----BEGIN/m },
+  // Most hold plain settings, or name a variable for the token: https://docs.npmjs.com/cli/v11/configuring-npm/npmrc
+  { name: /(?:^|\/)\.npmrc$/i, secret: /_(?:auth|authToken|password)\s*=\s*(?!\$\{)\S/ },
+]
+
+/** Why the set-up stops, as a person reads it. */
+class Stopped extends Error {}
 
 /**
- * Sets git up with one first commit of the folder as it is, or goes on where an earlier set-up was cut short before that
- * commit: a folder that has one is not given here. Once it stands it sets `gitSetUp` in `$.state`, by which the orders and
- * the trees of this conversation know of it.
- *
- * Each step is made whatever `written/` says: an entry there is made before its step, so a kill between the two leaves an
- * entry of nothing.
+ * Makes the repository with a first commit of the folder as it is, and goes on where an earlier call was cut short: each step
+ * can be made twice. A repository without a commit gets its first one in the same way.
  */
-export async function setUpGit($: EngineInterface, scope: Scope): Promise<Phase> {
-  const { workspace } = scope.place
-  // The settings stand before the first commit, so that it takes each file as it is.
-  let fault = await makeRepository($, scope)
-  for (const [key, value] of Object.entries(settings)) {
-    fault ??= await setValue($, scope, key, value)
+export async function setUpGit($: EngineInterface, folder: string): Promise<SetUp> {
+  try {
+    return { isDone: true, said: await makeFirstCommit($, folder) }
+  } catch (error) {
+    if (error instanceof Stopped) return { isDone: false, why: error.message }
+    throw error
   }
+}
+
+async function makeFirstCommit($: EngineInterface, folder: string): Promise<readonly string[]> {
+  const top = await git($, folder, ['rev-parse', '--show-toplevel'])
+  // Also where a repository further up ignores the folder.
+  if (top.kind !== 'done' || top.printed.trim() !== folder) await run($, folder, ['init', '-b', 'main'])
+  // The settings stand before the commit, so that it takes each file as it is.
+  for (const [key, value] of Object.entries(settings)) await run($, folder, ['config', key, value])
   for (const [key, value] of Object.entries(placeholders)) {
-    fault ??= (await isKnown($, workspace, key)) ? null : await setValue($, scope, key, value)
+    const known = await git($, folder, ['config', '--get', key])
+    if (known.kind !== 'done' || known.printed.trim() === '') await run($, folder, ['config', key, value])
   }
-  fault ??= endUnwritten(await excludeLines($, scope, excluded))?.text ?? null
-  if (fault !== null) return { kind: 'stops', text: fault }
-  const made = await commitOwn($, scope, gitSetUpTexts.firstCommit)
-  if (made.kind !== 'committed') {
-    return { kind: 'stops', text: made.kind === 'held' ? gitSetUpTexts.held(made.path) : made.text }
-  }
-  await $.state.set({ plugin: 'orchestra', key: 'gitSetUp' }, true)
+  await excludeLines($, folder, excluded)
 
-  // What git still reports was left out by its path, and what it ignores by a line.
-  const left = await listStatus($, workspace, '--ignored=matching')
-  if (left.kind === 'failed') return { kind: 'stops', text: left.text }
-  const paths = left.changes
-    .filter(({ code, path }) => code === '??' || (code === '!!' && isPrivateName(path)))
-    .map(({ path }) => path)
-  return {
-    kind: 'goes',
-    said: [
-      gitSetUpTexts.done,
-      ...(made.inner.length === 0 ? [] : [openWorkspaceTexts.innerProjects(made.inner)]),
-      ...(paths.length === 0 ? [] : [gitSetUpTexts.leftOut(paths.sort())]),
-    ],
-  }
+  // What was staged before, by the person or by a call that was cut short, would go in past every line that leaves it out.
+  await run($, folder, ['read-tree', '--empty'])
+  const listed = await run($, folder, ['status', '--porcelain', '-z', '-uall', '--ignored=matching'])
+  const entries = listed.split('\0').filter((entry) => entry !== '')
+  const paths = entries.flatMap((entry) => (entry.startsWith('?? ') ? [entry.slice(3)] : []))
+  // Git names each file of a new folder by itself, but for one that has a repository of its own. Of that a commit would hold a
+  // link that nobody can follow, and each change in it would count as one here.
+  const inner = paths.filter((path) => path.endsWith('/'))
+  const { closed, large } = await findUnfit($, folder, paths.filter((path) => !inner.includes(path)))
+  await excludeLines($, folder, [...inner, ...closed, ...large].map(asLine))
+  await run($, folder, ['add', '-A'])
+  // An empty folder gets its commit too.
+  await run($, folder, ['commit', '--allow-empty', '-m', gitSetUpTexts.firstCommit])
+
+  // What a line leaves out by its name, one of the person's own too, is as closed as what is left out by its path.
+  const ignored = entries.flatMap((entry) => (entry.startsWith('!! ') ? [entry.slice(3)] : []))
+  const left = [...closed, ...ignored.filter((path) => isPrivate.test(path))]
+  return [
+    gitSetUpTexts.done,
+    ...(inner.length === 0 ? [] : [gitSetUpTexts.inner(inner)]),
+    ...(left.length === 0 ? [] : [gitSetUpTexts.closed(left.sort())]),
+    ...(large.length === 0 ? [] : [gitSetUpTexts.large(large)]),
+  ]
 }
 
-/** `git init` in the folder itself, also where a repository further up holds it. Gives why it stopped, or `null`. */
-async function makeRepository($: EngineInterface, scope: Scope): Promise<string | null> {
-  const { workspace } = scope.place
-  const top = await askGit($, workspace, ['rev-parse', '--show-toplevel'])
-  if (top.kind === 'done' && (await spellPath($, top.printed.trim())) === workspace) return null
-  const unnoted = await note($, scope, 'git', `${workspace}/.git`, null)
-  if (unnoted !== null) return unnoted
-  const made = await askGit($, workspace, ['init', '-b', 'main'])
-  return made.kind === 'failed' ? made.text : null
+/** What git prints. */
+async function run($: EngineInterface, folder: string, args: readonly string[]): Promise<string> {
+  const answer = await git($, folder, args, longest).catch((error: unknown) => {
+    if (String(error).includes('still running')) throw new Stopped(gitSetUpTexts.tooLong)
+    if (String(error).includes('more than 4 MiB')) throw new Stopped(gitSetUpTexts.tooMany)
+    throw error
+  })
+  if (answer.kind === 'done') return answer.printed
+  // A file that another program holds open, or that this account may not read.
+  const held = /^error: open\("(.+)"\): Permission denied$/m.exec(answer.words)?.[1]
+  throw new Stopped(held === undefined ? gitSetUpTexts.refused(answer.words) : gitSetUpTexts.held(held))
 }
 
-/** Whether git knows a value for the key, set for this repository or for all of the person's. */
-async function isKnown($: EngineInterface, folder: string, key: string): Promise<boolean> {
-  const asked = await askGit($, folder, ['config', '--get', key])
-  return asked.kind === 'done' && asked.printed.trim() !== ''
-}
-
-/** Sets the key for this repository alone. Gives why it stopped, or `null`. */
-async function setValue($: EngineInterface, scope: Scope, key: string, value: string): Promise<string | null> {
-  const { workspace } = scope.place
-  const unnoted = await note($, scope, 'gitConfig', `${workspace}/.git/config`, `${key}=${value}`)
-  if (unnoted !== null) return unnoted
-  const made = await askGit($, workspace, ['config', key, value])
-  return made.kind === 'failed' ? made.text : null
-}
-
-/** Writes down what is about to be made. Gives why it stopped, or `null`. */
-async function note(
+/** The files the commit may not take: `closed` for a secret in them or by a rule of the person's, and `large` for their size. */
+async function findUnfit(
   $: EngineInterface,
-  scope: Scope,
-  kind: 'git' | 'gitConfig',
-  target: string,
-  value: string | null,
-): Promise<string | null> {
-  return endUnwritten(await noteWritten($, scope, kind, target, value))?.text ?? null
+  folder: string,
+  paths: readonly string[],
+): Promise<{ readonly closed: readonly string[]; readonly large: readonly string[] }> {
+  const mayMean = await makeRuleSieve($, folder)
+  const isClosed = await takeInGroups(paths, async (path) => {
+    const whole = `${folder}/${path}`
+    if (isPrivate.test(path) || (await holdsSecret($, whole))) return true
+    return (await mayMean(whole)) && (await verdictOn($, { tool: 'Read', input: { file_path: whole } })) === 'deny'
+  })
+  const closed = paths.filter((_path, index) => isClosed[index])
+  const above = [...new Set(paths.map((path) => path.slice(0, path.lastIndexOf('/') + 1)))]
+  const sizes = await takeInGroups(above, async (at) =>
+    (await $.fs.list(`${folder}/${at}`)).flatMap(({ name, size }) => (size > largestFile ? [`${at}${name}`] : [])),
+  )
+  return { closed, large: sizes.flat().filter((path) => paths.includes(path) && !closed.includes(path)) }
 }
+
+async function holdsSecret($: EngineInterface, path: string): Promise<boolean> {
+  const secret = mixed.find(({ name }) => name.test(path))?.secret
+  if (secret === undefined) return false
+  // A presentation can be large, so the beginning alone is read. One that does not open may hold a key.
+  const start = await $.fs.read(path, { length: 4096 }).catch(() => null)
+  return start === null || secret.test(start)
+}
+
+/** The line of git's exclude file that means this one file. A sign that no line can hold, or that arrived broken, stands for any. */
+const asLine = (path: string): string => `/${path.replace(/[\\*?[ ]/g, '\\$&').replace(/[\r\n\uFFFD]+/g, '*')}`

@@ -1,25 +1,26 @@
-// The only module that writes under the two roots.
-//
-// A read that does not come back is given up after 20 seconds and answers `unreadable` with the cause `slow`. Before each
-// write into a work's folder, which `isInWork` tells by the path, the scope is asked what bars it.
+// The only module that writes into orchestra's own folder, but for a page of more than 4 MiB, whose parts `writePage` in
+// mod/io/page-file.ts joins there. A file is replaced whole, by a second one that takes its name, so that a computer that goes
+// off leaves the old one or the new one. The changes of one file follow each other, and each is made in what stands there then.
+// No file that cannot be read is written over.
 import type { EngineInterface } from 'claude-code'
-import { isInWork, rootsOf } from '../core/paths.ts'
-import { addLine, nextSegment, parseAs, parseLines, segmentsOf } from '../core/segments.ts'
-import { randomHex } from '../core/time.ts'
-import type { Form, Found, Gathered, Roots, Scope, Unreadable, Written } from '../core/types.ts'
+import type { Read } from '../core/types.ts'
+import { holderOf, workIn, type Work, worksIn } from '../core/work.ts'
 import { storeTexts } from '../text/store.ts'
+import { inTime } from './scope.ts'
 
 // All in milliseconds.
+/** After a kill Windows kept a file shut for eight minutes, and a read of it waits as long. */
 const readLimit = 20_000
-/** The longest one write waits for a file another program holds, and the bounds of each single wait. */
-const heldLimit = 12_000
-const waits = { shortest: 50, longest: 500 }
+/** How long a write waits for a file another program holds, and one pause in between. */
+const heldLimit = 10_000
+const pause = 200
 
-/** One entry of a folder of entries, with its file's name without the ending. */
-export interface Entry<T> {
-  readonly id: string
-  readonly value: T
-}
+/** A file that cannot be read or changed, which is no fault of the program's. The message is a clause that names the file. */
+export class FileTrouble extends Error {}
+
+/** The code at the end of Claude Code's own text, as in `$.fs.rename(<path>) failed: EPERM`, or an empty text. */
+const codeOf = (error: unknown): string => / failed: (E[A-Z]+)/.exec(String(error))?.[1] ?? ''
+const isHeld = (error: unknown): boolean => ['EPERM', 'EBUSY', 'EACCES'].includes(codeOf(error))
 
 /** The person's home folder, as this system's variable writes it. */
 export async function readHome($: EngineInterface): Promise<string> {
@@ -30,113 +31,58 @@ export async function readHome($: EngineInterface): Promise<string> {
   return home
 }
 
-export async function findRoots($: EngineInterface): Promise<Roots> {
+/** Orchestra's own folder: by the XDG Base Directory Specification, and on a Mac where its programs keep what is theirs. */
+export async function dataFolder($: EngineInterface): Promise<string> {
   const { platform } = await $.session.info()
-  const system = platform === 'windows' || platform === 'macos' ? platform : 'linux'
-  const home = await readHome($)
-  const dataHome = (await $.env.get('XDG_DATA_HOME')) ?? null
-  const cacheHome = (await $.env.get('XDG_CACHE_HOME')) ?? null
-  return rootsOf({ system, home, dataHome, cacheHome })
+  const given = (await $.env.get('XDG_DATA_HOME')) ?? ''
+  // By the specification a path that is not absolute is passed over. Claude Code reaches no network location.
+  const isWhole = (platform === 'windows' ? /^[A-Za-z]:[\\/]/ : /^\//).test(given)
+  const above = isWhole ? given : `${await readHome($)}/${platform === 'macos' ? 'Library/Application Support' : '.local/share'}`
+  return `${(platform === 'windows' ? above.replaceAll('\\', '/') : above).replace(/\/+$/, '')}/orchestra`
 }
 
-/** The code at the end of Claude Code's own text, as in `$.fs.rename(<path>) failed: EPERM`, or an empty text. */
-function codeOf(error: unknown): string {
-  return / failed: (E[A-Z]+)/.exec(String(error))?.[1] ?? ''
-}
-
-/** Whether a code says that a file is held or may not be changed. Only then is it worth another try. */
-const isRefusal = (code: string): boolean => ['EPERM', 'EBUSY', 'EACCES'].includes(code)
-
-/** What became of a call that reads. `code` is empty where Claude Code gave none. */
-type Answer<T> =
-  | { readonly kind: 'found'; readonly value: T }
-  | { readonly kind: 'refused'; readonly code: string }
-  | { readonly kind: 'slow' }
-
-type Shut = Extract<Found<never>, { kind: 'unreadable' }>
-
-/** Waits for a call that reads, but not for ever: after a kill Windows kept a file shut for eight minutes. */
-function waitFor<T>($: EngineInterface, call: Promise<T>): Promise<Answer<T>> {
-  return new Promise((resolve) => {
-    const timer = $.clock.after(readLimit, () => {
-      resolve({ kind: 'slow' })
-    })
-    call.then(
-      (value) => {
-        timer.cancel()
-        resolve({ kind: 'found', value })
-      },
-      (error: unknown) => {
-        timer.cancel()
-        resolve({ kind: 'refused', code: codeOf(error) })
-      },
-    )
+/** What a file holds, or `null` where there is none. It rejects where the file cannot be read, with Claude Code's own error. */
+async function readNow($: EngineInterface, path: string): Promise<string | null> {
+  const reading = $.fs.read(path).catch((error: unknown) => {
+    if (codeOf(error) === 'ENOENT') return null
+    throw error
   })
+  const value = await inTime($, reading, readLimit, new FileTrouble(`${path}: ${storeTexts.slow}`))
+  if (value instanceof FileTrouble) throw value
+  return value
 }
 
-/** What cannot be opened is `held` whatever the code, since nothing is known of its content. */
-function shut(path: string, answer: Exclude<Answer<never>, { kind: 'found' }>): Shut {
-  const [cause, reason] =
-    answer.kind === 'slow'
-      ? (['slow', storeTexts.slow] as const)
-      : ([
-          'held',
-          isRefusal(answer.code) ? storeTexts.heldOrBarred(answer.code) : storeTexts.refused(answer.code),
-        ] as const)
-  return { kind: 'unreadable', file: { path, line: null, cause, reason } }
+const troubleWith = (path: string, error: unknown): FileTrouble =>
+  error instanceof FileTrouble ? error : new FileTrouble(`${path}: ${String(error)}`)
+
+export async function readText($: EngineInterface, path: string): Promise<Read<string>> {
+  try {
+    const value = await readNow($, path)
+    return value === null ? { kind: 'missing' } : { kind: 'found', value }
+  } catch (error) {
+    return { kind: 'unreadable', why: troubleWith(path, error).message }
+  }
 }
 
-/**
- * What a call of `$.fs` that reads answers, with the same limit. A module that lists a folder, or looks whether something
- * stands there, asks through it, so that a folder that does not come back is named and not waited for.
- */
-export async function reach<T>($: EngineInterface, path: string, call: Promise<T>): Promise<Found<T>> {
-  const answer = await waitFor($, call)
-  if (answer.kind === 'found') return answer
-  return answer.kind === 'refused' && answer.code === 'ENOENT' ? { kind: 'missing' } : shut(path, answer)
-}
-
-/** The text as it stands on the disk. An empty one is found: only a file of JSON is broken by it. */
-export function readText($: EngineInterface, path: string): Promise<Found<string>> {
-  return reach($, path, $.fs.read(path))
-}
-
-function parseFile<T>(path: string, text: string, form: Form<T>): Found<T> {
-  const read = parseAs(text, form)
-  if (read.kind === 'fits') return { kind: 'found', value: read.value }
-  return { kind: 'unreadable', file: { path, line: null, cause: read.cause, reason: read.reason } }
-}
-
-/** The same for JSON. A file that does not parse or does not fit the form is unreadable, never missing. */
-export async function readJson<T>($: EngineInterface, path: string, form: Form<T>): Promise<Found<T>> {
-  const found = await readText($, path)
-  return found.kind === 'found' ? parseFile(path, found.value, form) : found
-}
-
-// Writing
-//
-// Each try reads the file again and makes its change in what stands there then, so what another conversation wrote while
-// the file was held is kept. Nothing is kept of a change that was refused to the end: whoever asked for it hears so.
-
-type Edited =
-  /** `null`: the file is to go. */
-  { readonly kind: 'text'; readonly text: string | null } | { readonly kind: 'same' } | Shut
-
-/** `old` is `null` where there is no file. It is called anew at each try. */
-type Edit = (old: string | null) => Edited
-
-const written: Written = { kind: 'written' }
-const stopped: Written = { kind: 'stopped' }
-
-/** The end of the last try of each path that has one under way. */
+/** The end of the last change of each file that has one under way. */
 const turns = new Map<string, Promise<unknown>>()
 
 /**
- * Lets the tries of one path follow each other, since each reads the file before it writes it. What is no write of a file
- * takes a name of its own as `path`.
+ * Changes a file by what it holds then, `null` for none, and leaves it as it is where `change` gives `null`. It is called anew
+ * at each try, so it answers from what it is given alone.
  */
-export async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T> {
-  const mine = (turns.get(path) ?? Promise.resolve()).then(run)
+export function changeText($: EngineInterface, path: string, change: (old: string | null) => string | null): Promise<void> {
+  return changeInTurn($, path, (old) => ({ text: change(old), value: undefined }))
+}
+
+/** What a file is to hold, `null` to leave it as it is, and what whoever changes it is given then. */
+interface Change<T> {
+  readonly text: string | null
+  readonly value: T
+}
+
+async function changeInTurn<T>($: EngineInterface, path: string, change: (old: string | null) => Change<T>): Promise<T> {
+  const mine = (turns.get(path) ?? Promise.resolve()).then(() => tryChange($, path, change))
   const ended = mine.catch(() => undefined)
   turns.set(path, ended)
   try {
@@ -146,267 +92,175 @@ export async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T>
   }
 }
 
-/** What a listing tells of a file, by which one change of it is told from another. */
-export interface Stand {
-  readonly size: number
-  readonly mtimeMs: number
-}
-
-/** How each file stood when this process last wrote it, and `null` where this process took it away. */
-const lastLeft = new Map<string, Stand | null>()
-
-/**
- * Whether the file at this path stands as this process left it, so that nobody else has changed it since. `now` is what
- * a listing gives of it, or `null` where none stands there. Whoever names what others changed asks this first. Its limit:
- * what somebody changed in a file that this process then wrote again counts as this process's own.
- */
-export function isOwnWrite(path: string, now: Stand | null): boolean {
-  const left = lastLeft.get(path)
-  if (left === undefined || left === null || now === null) return left === now
-  return left.size === now.size && left.mtimeMs === now.mtimeMs
-}
-
-/** Whether this is the name or the path of what a write that was cut short leaves beside its file. */
-export const isTemporary = (name: string): boolean => /\.tmp-[0-9a-f]{8}$/.test(name)
-
-async function replace($: EngineInterface, path: string, text: string): Promise<Written> {
-  const unfinished = `${path}.tmp-${randomHex()}`
-  try {
-    await $.fs.write(unfinished, text)
-    // Before the rename, which keeps both values, so that no other program's change is taken for this one.
-    const left = await $.fs.stat(unfinished).catch(() => null)
-    await $.fs.rename(unfinished, path)
-    if (left === null) lastLeft.delete(path)
-    else lastLeft.set(path, { size: left.size, mtimeMs: left.mtimeMs })
-    return written
-  } catch (error) {
-    // Where it cannot be removed either, it stays, and every reader passes it over.
-    await $.fs.remove(unfinished).catch(() => undefined)
-    if (isRefusal(codeOf(error))) return { kind: 'held', path }
-    throw error
-  }
-}
-
-async function remove($: EngineInterface, path: string): Promise<Written> {
-  try {
-    await $.fs.remove(path)
-    lastLeft.set(path, null)
-  } catch (error) {
-    if (isRefusal(codeOf(error))) return { kind: 'held', path }
-    if (codeOf(error) !== 'ENOENT') throw error
-  }
-  return written
-}
-
-/** The text of a file, or `null` for none. */
-async function readOld($: EngineInterface, path: string): Promise<Answer<string | null>> {
-  const read = await waitFor($, $.fs.read(path))
-  return read.kind === 'refused' && read.code === 'ENOENT' ? { kind: 'found', value: null } : read
-}
-
-/** Makes one change, once. Without `needsOld` it replaces the file whatever stands there. */
-async function tryEdit($: EngineInterface, scope: Scope, path: string, edit: Edit, needsOld = true): Promise<Written> {
-  const old: Answer<string | null> = needsOld ? await readOld($, path) : { kind: 'found', value: null }
-  // Asked only now, since the folder may have been taken and the handler given up while the file was read.
-  const bar = isInWork(scope.place.roots, path) ? await scope.whatBars() : null
-  if (bar) return bar
-  if (scope.signal.aborted) return stopped
-  if (old.kind !== 'found') {
-    return old.kind === 'refused' && isRefusal(old.code) ? { kind: 'held', path } : shut(path, old)
-  }
-  const edited = edit(old.value)
-  if (edited.kind === 'unreadable') return edited
-  if (edited.kind === 'same') return written
-  return edited.text === null ? remove($, path) : replace($, path, edited.text)
-}
-
-/** Tries again while another program holds the file. Each try waits its turn behind those of the same `path`. */
-async function save($: EngineInterface, scope: Scope, path: string, run: () => Promise<Written>): Promise<Written> {
-  let from = await $.clock.now()
-  let msLeft = heldLimit
+async function tryChange<T>($: EngineInterface, path: string, change: (old: string | null) => Change<T>): Promise<T> {
+  const until = (await $.clock.now()) + heldLimit
   for (;;) {
-    const outcome = await inTurn(path, run)
-    const random = waits.shortest + Math.random() * (waits.longest - waits.shortest)
-    const wait = Math.min(random, msLeft, scope.patience.msLeft)
-    if (outcome.kind !== 'held' || wait <= 0) return outcome
-    await $.clock.sleep(wait)
-    // On a slow disk the tries take seconds of their own. A clock that was set back gives no time again.
-    const now = await $.clock.now()
-    const spent = Math.max(wait, now - from)
-    from = now
-    msLeft -= spent
-    scope.patience.msLeft -= spent
+    let old: string | null
+    try {
+      old = await readNow($, path)
+    } catch (error) {
+      if (!isHeld(error) || (await $.clock.now()) >= until) throw troubleWith(path, error)
+      await $.clock.sleep(pause)
+      continue
+    }
+    const { text, value } = change(old)
+    if (text === null) return value
+    const beside = `${path}.tmp-${Math.random().toString(16).slice(2, 10)}`
+    try {
+      await $.fs.write(beside, text)
+      await $.fs.rename(beside, path)
+      return value
+    } catch (error) {
+      await $.fs.remove(beside).catch(() => undefined)
+      if (!isHeld(error)) throw error
+      if ((await $.clock.now()) >= until) throw new FileTrouble(storeTexts.held(path))
+      await $.clock.sleep(pause)
+    }
   }
 }
 
-/** Writes a file whole, over a broken one too. Where it waits for a held file, it lands over whatever stands there then. */
-export function writeText($: EngineInterface, scope: Scope, path: string, text: string): Promise<Written> {
-  return save($, scope, path, () => tryEdit($, scope, path, () => ({ kind: 'text', text }), false))
+export const toText = (value: object): string => `${JSON.stringify(value, null, 2)}\n`
+
+/** Adds these lines to a file of lines in one write, so that all of them stand or none. */
+export function addLines($: EngineInterface, path: string, lines: readonly object[]): Promise<void> {
+  const added = lines.map((line) => `${JSON.stringify(line)}\n`).join('')
+  return changeText($, path, (old) => (added === '' ? null : `${old ?? ''}${added}`))
 }
 
-const toText = (value: object): string => `${JSON.stringify(value, null, 2)}\n`
+/** The lines of a file, oldest first, without those that cannot be read. */
+export async function readLines($: EngineInterface, path: string): Promise<readonly unknown[]> {
+  const read = await readText($, path)
+  if (read.kind === 'unreadable') throw new FileTrouble(read.why)
+  const rows = read.kind === 'found' ? read.value.split('\n').filter((row) => row !== '') : []
+  return rows.flatMap((row): readonly unknown[] => {
+    try {
+      return [JSON.parse(row)]
+    } catch {
+      return []
+    }
+  })
+}
 
-/** What became of a file to be made: `taken` where one stood there already, which is left as it is. */
-export type Created = Written | { readonly kind: 'taken' }
+// The works
+
+/** The folder of a work, in which the files stand that mod/core/work.ts names. */
+export async function workFolder($: EngineInterface, name: string): Promise<string> {
+  return `${await dataFolder($)}/works/${name}`
+}
+
+const recordIn = (folder: string): string => `${folder}/work.json`
+
+export async function readWork($: EngineInterface, name: string): Promise<Read<Work>> {
+  const path = recordIn(await workFolder($, name))
+  const read = await readText($, path)
+  if (read.kind !== 'found') return read
+  const work = workIn(read.value)
+  return typeof work === 'string' ? { kind: 'unreadable', why: `${path}: ${work}` } : { kind: 'found', value: work }
+}
+
+/** Every work, with why each record that cannot be read is not among them. */
+export async function readWorks(
+  $: EngineInterface,
+): Promise<{ readonly works: readonly Work[]; readonly unreadable: readonly string[] }> {
+  const listed = await $.fs.list(`${await dataFolder($)}/works`).catch((error: unknown) => {
+    if (codeOf(error) === 'ENOENT') return []
+    throw error
+  })
+  // The Finder of a Mac leaves a file of its own in a folder that was opened there.
+  const folders = listed.filter(({ kind, isLink }) => kind === 'dir' || isLink)
+  const all = await Promise.all(folders.map(({ name }) => readWork($, name)))
+  return {
+    works: all.flatMap((one) => (one.kind === 'found' ? [one.value] : [])),
+    unreadable: all.flatMap((one) => (one.kind === 'unreadable' ? [one.why] : [])),
+  }
+}
 
 /**
- * Makes a new file, and only where none stands, which it leaves as it is. Of two callers in this process at once one alone
- * makes it, since the look and the write take one turn of the path. Only the conversation that holds a folder writes into
- * its work, so another process makes the same file only where it takes the folder in the few milliseconds between the
- * look and the rename, whose rename then replaces this one: a gap too unlikely to close with a claim (docs/platform.md,
- * D21, builds none).
+ * The work this conversation held last, also once it has ended, or `null` where it held none or another conversation has gone
+ * on with it. The state is asked before any file, so that a plain chat costs none.
  */
-export async function createText($: EngineInterface, scope: Scope, path: string, text: string): Promise<Created> {
-  // Set at each try, so the last one decides.
-  const seen = { isTaken: false }
-  const made = await save($, scope, path, () =>
-    tryEdit($, scope, path, (old) => {
-      seen.isTaken = old !== null
-      return seen.isTaken ? { kind: 'same' } : { kind: 'text', text }
-    }),
-  )
-  return seen.isTaken && made.kind === 'written' ? { kind: 'taken' } : made
+export async function findLastWork($: EngineInterface): Promise<Work | null> {
+  const { value: name = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
+  if (name === null) return null
+  const read = await readWork($, name)
+  if (read.kind === 'unreadable') throw new FileTrouble(read.why)
+  return read.kind === 'found' && holderOf(read.value) === (await $.session.id()) ? read.value : null
+}
+
+/** The work that is open in this conversation, or `null`. */
+export async function findOwnWork($: EngineInterface): Promise<Work | null> {
+  const work = await findLastWork($)
+  return work?.endedAt === null ? work : null
 }
 
 /**
- * Makes an empty folder. `$.fs` has no call for that and makes the folders above a file it writes, so one is written there
- * and removed again. Where it cannot be made nothing is said: who writes there finds that out, and can make it.
+ * Writes the fields that `change` gives into the record, and gives it, or `null` where another conversation holds the work by
+ * now. Nobody works on one that has ended, so any conversation changes that, such as the first `begin` behind it.
  */
-export async function makeFolder($: EngineInterface, folder: string): Promise<void> {
-  const path = `${folder}/empty.tmp-${randomHex()}`
-  await waitFor($, $.fs.write(path, ''))
-  await waitFor($, $.fs.remove(path))
-}
-
-/** The same for JSON. It is for a new file: one that may already stand is changed by `changeJson`. */
-export function writeJson($: EngineInterface, scope: Scope, path: string, value: object): Promise<Written> {
-  return writeText($, scope, path, toText(value))
-}
-
-/** The fields to write. One that is `undefined` is taken out of the file. */
-export type Change<T> = { readonly [K in keyof T]?: T[K] | undefined }
-
-/**
- * Reads the file again, hands what it holds to `change` and writes the fields it answers with over the old ones. A
- * field `change` does not name stays, one the form does not know among them. Only the fields at the top are merged: a list
- * or an object within is replaced whole. `null` writes nothing and answers `written`. `change` is called anew at each try,
- * so it answers from `old` alone.
- */
-export function changeJson<T>(
-  $: EngineInterface,
-  scope: Scope,
-  path: string,
-  form: Form<T>,
-  change: (old: T | null) => Change<T> | null,
-): Promise<Written> {
-  const edit: Edit = (text) => {
-    const old: Found<T> = text === null ? { kind: 'missing' } : parseFile(path, text, form)
-    if (old.kind === 'unreadable') return old
-    const fields = change(old.kind === 'found' ? old.value : null)
-    if (fields === null) return { kind: 'same' }
-    // JSON leaves out a field that is `undefined`.
-    return { kind: 'text', text: toText({ ...(old.kind === 'found' ? old.value : {}), ...fields }) }
-  }
-  return save($, scope, path, () => tryEdit($, scope, path, edit))
-}
-
-/** The same for a text a person may have changed by hand: `change` gets it as it stands now. */
-export function changeText(
-  $: EngineInterface,
-  scope: Scope,
-  path: string,
-  change: (old: string | null) => string | null,
-): Promise<Written> {
-  const edit: Edit = (old) => {
-    const text = change(old)
-    return text === null ? { kind: 'same' } : { kind: 'text', text }
-  }
-  return save($, scope, path, () => tryEdit($, scope, path, edit))
-}
-
-/** A file that is gone already counts as removed. */
-export function removeFile($: EngineInterface, scope: Scope, path: string): Promise<Written> {
-  return save($, scope, path, () => tryEdit($, scope, path, () => ({ kind: 'text', text: null }), false))
-}
-
-/** Reads each `.json` file of a folder. A folder that is missing holds none. */
-export async function readEntries<T>($: EngineInterface, folder: string, form: Form<T>): Promise<Gathered<Entry<T>>> {
-  const listed = await reach($, folder, $.fs.list(folder))
-  if (listed.kind === 'unreadable') return { items: [], unreadable: [listed.file] }
-  const names = listed.kind === 'found' ? listed.value.map((entry) => entry.name) : []
-  const ids = names.filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -'.json'.length))
-  const items: Entry<T>[] = []
-  const unreadable: Unreadable[] = []
-  // One that went between the listing and its reading is missing, and no entry any more.
-  const read = async (id: string) => ({ id, found: await readJson($, `${folder}/${id}.json`, form) })
-  for (const { id, found } of await Promise.all(ids.sort().map(read))) {
-    if (found.kind === 'found') items.push({ id, value: found.value })
-    if (found.kind === 'unreadable') unreadable.push(found.file)
-  }
-  return { items, unreadable }
-}
-
-const isLineFile = (path: string): boolean => path.endsWith('.jsonl')
-
-/** The file the next line of a folder goes into. */
-async function findSegment($: EngineInterface, folder: string): Promise<string | Shut> {
-  const listed = await reach($, folder, $.fs.list(folder))
-  if (listed.kind === 'unreadable') return listed
-  return `${folder}/${nextSegment(listed.kind === 'found' ? listed.value : [])}`
-}
-
-/** Adds one line to the open segment of a folder, or to a single `.jsonl` file. A log's lines go through `logLine`. */
-export function appendLine($: EngineInterface, scope: Scope, path: string, line: object): Promise<Written> {
-  return appendLines($, scope, path, [line])
-}
-
-/** The same for several lines in one write, so that all of them stand or none. */
-export function appendLines(
-  $: EngineInterface,
-  scope: Scope,
-  path: string,
-  lines: readonly object[],
-): Promise<Written> {
-  if (lines.length === 0) return Promise.resolve(written)
-  const text = lines.map((line) => JSON.stringify(line)).join('\n')
-  // Looked for at each try, so that a line behind the one that filled a segment goes into the next.
-  return save($, scope, path, async () => {
-    const file = isLineFile(path) ? path : await findSegment($, path)
-    if (typeof file !== 'string') return file
-    return tryEdit($, scope, file, (old) =>
-      old === ''
-        ? { kind: 'unreadable', file: { path: file, line: null, cause: 'broken', reason: storeTexts.empty } }
-        : { kind: 'text', text: addLine(old, text) },
-    )
+export async function changeWork($: EngineInterface, name: string, change: (work: Work) => Partial<Work>): Promise<Work | null> {
+  const own = await $.session.id()
+  return changeRecord($, name, (old) => {
+    const isOurs = old !== null && (old.endedAt !== null || holderOf(old) === own)
+    return isOurs ? { ...old, ...change(old) } : null
   })
 }
 
 /**
- * The lines of a folder's segments or of one `.jsonl` file, oldest first. With `last` it gives only so many from the end,
- * and what cannot be read is named from the first of those on.
+ * Writes what came of the agents of a work, whoever holds it by now: Claude Code tells of an agent in the conversation that runs
+ * it alone, so an answer that is not written down there is lost.
  */
-export async function readLines<T>(
+export function changeLooks(
   $: EngineInterface,
-  path: string,
-  form: Form<T>,
-  last = Infinity,
-): Promise<Gathered<T>> {
-  const listed = isLineFile(path) ? null : await reach($, path, $.fs.list(path))
-  if (listed?.kind === 'unreadable') return { items: [], unreadable: [listed.file] }
-  const names = listed?.kind === 'found' ? segmentsOf(listed.value.map((entry) => entry.name)) : []
-  const files = listed === null ? [path] : names.map((name) => `${path}/${name}`)
-  let items: readonly T[] = []
-  let unreadable: readonly Unreadable[] = []
-  for (const file of files.reverse()) {
-    if (items.length >= last) break
-    const found = await readText($, file)
-    if (found.kind === 'missing') continue
-    const read =
-      found.kind === 'found'
-        ? parseLines(file, found.value, form, last - items.length)
-        : { items: [], unreadable: [found.file] }
-    items = [...read.items, ...items]
-    unreadable = [...read.unreadable, ...unreadable]
-  }
-  return { items, unreadable }
+  name: string,
+  change: (work: Work) => Partial<Pick<Work, 'checks' | 'from'>>,
+): Promise<Work | null> {
+  return changeRecord($, name, (old) => (old === null ? null : { ...old, ...change(old) }))
 }
+
+/** Makes the record of a work, or of one that stands takes it over: `make` gives all of it, `null` standing for none. */
+export async function takeWork($: EngineInterface, name: string, make: (old: Work | null) => Work): Promise<Work> {
+  const own = await $.session.id()
+  const work = await changeRecord($, name, (old) => {
+    const made = make(old)
+    return { ...made, gaveWayTo: null, conversations: [...made.conversations.filter((id) => id !== own), own] }
+  })
+  // It comes back with the transcript, also in a branch, which holds nothing: another conversation is the last in the record.
+  await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, name, { lasts: 'transcript' })
+  await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, false)
+  return work
+}
+
+/**
+ * Has what other conversations build in a folder give way to the work that this one began to build there: two that build in one
+ * folder put their commits on each other's branch. `beginTurn` tells each of the others.
+ */
+export async function takeFolder($: EngineInterface, folder: string, name: string): Promise<void> {
+  const own = await $.session.id()
+  for (const one of worksIn((await readWorks($)).works, folder)) {
+    await changeRecord($, one.name, (old) => {
+      const holder = old === null || old.endedAt !== null || old.kind === 'question' ? own : (holderOf(old) ?? own)
+      return old === null || holder === own ? null : { ...old, gaveWayTo: name }
+    })
+  }
+}
+
+async function changeRecord<T extends Work | null>(
+  $: EngineInterface,
+  name: string,
+  change: (old: Work | null) => T,
+): Promise<T> {
+  const path = recordIn(await workFolder($, name))
+  return changeInTurn($, path, (text) => {
+    const old = text === null ? null : workIn(text)
+    if (typeof old === 'string') throw new FileTrouble(`${path}: ${old}`)
+    const work = change(old)
+    return { text: work === null ? null : toText(work), value: work }
+  })
+}
+
+/** The work that this window held as it was cleared: the conversation before that one is no other that is at work. */
+let clearedWork: string | null = null
+export function noteCleared(name: string): void {
+  clearedWork = name
+}
+export const wasClearedHere = (name: string): boolean => clearedWork === name

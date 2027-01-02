@@ -2,10 +2,17 @@ name: gate
 
 # What must hold before a change reaches `next` or `main`. The job `gate` is the one required check: it is green only
 # where every job it waits for ended in success.
+#
+# What it runs is listed elsewhere, so that a computer and GitHub run the same: `static` and `system` in package.json,
+# and the proofs in scripts/drive.sh. None of it gets a token of the Claude account, calls a model or costs usage.
+#
+# It starts from a pull request, from a push to `next` or `main`, and once a day as a part of `watch.yml`. A push to a
+# branch `drive/<name>` runs it on the three systems without a pull request, and with the workflow as that branch has it.
 on:
   pull_request:
   push:
-    branches: [next, main]
+    branches: [next, main, "drive/**"]
+  workflow_call:
 
 permissions:
   contents: read
@@ -26,7 +33,8 @@ defaults:
 jobs:
   # Read once, so that every part tests the same release: the latest, for which the plugin is built. "Re-run
   # failed jobs" keeps it: after npm withdraws a release, take "Re-run all jobs". Where the newest release stays broken,
-  # a pull request can print the last good one here, since it runs its own copy of this file.
+  # a pull request can print the last good one here, since it runs its own copy of this file. Take that out again with the
+  # next release: until then the daily run tests the older one too.
   release:
     name: latest release of Claude Code
     runs-on: ubuntu-latest
@@ -41,19 +49,31 @@ jobs:
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
   part:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.part }} (${{ matrix.os }})
     needs: release
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        # GitHub often has no Mac free, so a pull request into `next` waits for none: the push that its merge makes runs
-        # there too, and so does each pull request into `main`.
+        # GitHub is short of Macs and cancels a job that gets none within some 15 minutes:
+        # https://github.com/orgs/community/discussions/211885. So one Mac does both parts, and it is one with Intel, since
+        # those with Apple's own chip are the scarcer. GitHub means to have more from January 2027 on. Take `macos-latest`
+        # again then, since most people have such a Mac.
+        # A pull request into `next` waits for no Mac: the push that its merge makes runs there too, and so does each pull
+        # request into `main`.
         os: >-
           ${{ fromJSON(github.base_ref == 'next'
           && '["ubuntu-latest", "windows-latest"]'
-          || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+          || '["ubuntu-latest", "windows-latest", "macos-15-intel"]') }}
+        part: [system, proofs]
+        exclude:
+          - os: macos-15-intel
+            part: proofs
+        include:
+          # It gives the same answer on every system.
+          - os: ubuntu-latest
+            part: static
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,22 +90,17 @@ jobs:
         with:
           require-lockfile: true
       - run: node --version
-      # Reads the marketplace's file, the manifest, the pages and the mod.
-      - name: Plugin
-        run: claude plugin validate --strict .
-      - name: Mod tests
-        run: claude plugin test .
-      - name: Types
-        run: pnpm run types
-      - name: Linter
-        run: pnpm run lint
-      - name: Knip
-        run: pnpm run unused
-      - name: Checks
-        run: |
-          pnpm run checks | tee "$RUNNER_TEMP/checks.txt"
-          # Node exits 0 for a pattern that matches no file.
-          grep -Eq ' tests [1-9][0-9]*$' "$RUNNER_TEMP/checks.txt" || { echo "No check ran." >&2; exit 1; }
+      # Node ends with 0 where the pattern of `checks` matches no file. Knip takes the checks from that pattern alone, so
+      # `static` then names them as files that nothing uses.
+      - name: ${{ matrix.part }}
+        if: matrix.part != 'proofs'
+        run: pnpm run "$PART"
+        env:
+          PART: ${{ matrix.part }}
+      # The runners bring Chrome or Edge. The proof that needs a browser ends with an error where none is found.
+      - name: proofs
+        if: matrix.part == 'proofs' || runner.os == 'macOS'
+        run: bash scripts/drive.sh "$RUNNER_TEMP/proofs" all
 
   zizmor:
     name: zizmor

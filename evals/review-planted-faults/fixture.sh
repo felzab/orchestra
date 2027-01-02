@@ -7,7 +7,7 @@
 #
 #     git format-patch --root --zero-commit --no-signature --no-stat --output-directory <this folder>/history main
 #
-# Then run `key/prove.py`. `evidence/`, which the project's Git ignores, receives what a run copies out to be graded.
+# Then run `key/prove.py`.
 #
 # `fixture.sh <data folder>` also sets orchestra's weekly stop for the run that keeps its files there to 99 percent. A stop
 # met in the middle leaves out the agents behind it, and their faults would count as not found.

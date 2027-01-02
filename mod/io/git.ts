@@ -1,105 +1,96 @@
-// Runs git. Every call of the program's goes through here, or through `gitWithHooks` where a commit hook has to run, or
-// through `hitsInPush` in mod/io/push-check.ts, which reads more than one call gives back.
+// Runs git, in its own words, since callers read them, and in a look without a lock, so that no `git add` beside it fails.
+// Claude Code switches the repository's hooks off in each git a mod starts (docs/platform.md, "Git as a mod starts it").
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
-import { workTexts } from '../text/work.ts'
+import { gitTexts } from '../text/store.ts'
 
-export interface GitResult {
-  readonly exitCode: number
-  readonly stdout: string
-  readonly stderr: string
-  /** Set where git printed more than the 4 MiB a call gives back, so that `stdout` is only their beginning. */
-  readonly isCut?: true
-}
+export type GitAnswer =
+  | { readonly kind: 'done'; readonly printed: string }
+  /** By an exit code of 1 git says "no" or "none" to some questions. */
+  | { readonly kind: 'refused'; readonly code: number; readonly words: string }
+  /** The computer has none, a Mac has only Apple's stand-in for it, or the folder is not there. */
+  | { readonly kind: 'missing'; readonly words: string }
 
-/**
- * What `/usr/bin/git` of a Mac says in place of a git, where Apple's developer tools were never installed or went with an
- * update. A commit hook may speak of `xcrun` in other words.
- */
+/** What `/usr/bin/git` of a Mac says in place of a git where Apple's developer tools were never installed. */
 const isStandIn = /^(?:xcode-select: |xcrun: error: invalid active developer path)/m
 
-/**
- * What git answered, whatever its exit code, or `missing` where it could not be started: the computer has none, a Mac has
- * only Apple's stand-in for it, or `folder` is not there, which a caller that may have lost it looks at first. A call that ran out of its time rejects. Git
- * speaks in its own words, since callers read them, and runs with the repository's hooks switched off, as Claude Code
- * starts every git of a mod's. A look, such as `status`, takes no lock, so that no `git add` of the person's or of an
- * agent's fails beside it.
- */
+const missing = { kind: 'missing', words: gitTexts.missing } as const
+
+/** Ten minutes, the most Claude Code gives a call: a large project takes minutes. */
+export const longest = { timeoutMs: 10 * 60 * 1000 }
+
+/** On Windows git takes no path of more than 260 signs unless it is set so, and an agent's copy lies deeper than the project. */
+export const longPaths = ['-c', 'core.longpaths=true']
+
+/** The variables of each git: its words in English, and no lock in a look. */
+export const gitEnv = { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' }
+
+/** A call that ran out of its time, 30 seconds unless `init` says otherwise, rejects. So does one that printed more than 4 MiB. */
 export async function git(
   $: EngineInterface,
   folder: string,
   args: readonly string[],
   init: Omit<ProcessRunInit, 'cwd'> = {},
-): Promise<GitResult | 'missing'> {
+): Promise<GitAnswer> {
   try {
-    const env = { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0', ...init.env }
-    const answer = await $.process.run(['git', ...args], { ...init, cwd: folder, env })
-    const { exitCode, stdout, stderr } = answer
-    if (exitCode !== 0 && isStandIn.test(stderr)) return 'missing'
-    return { exitCode, stdout, stderr, ...(answer.isStdoutTruncated ? { isCut: true } : {}) }
+    const env = { ...gitEnv, ...init.env }
+    const { exitCode, stdout, stderr, isStdoutTruncated } = await $.process.run(['git', ...args], { ...init, cwd: folder, env })
+    if (exitCode !== 0)
+      return isStandIn.test(stderr) ? missing : { kind: 'refused', code: exitCode, words: `${stdout}\n${stderr}`.trim() }
+    if (isStdoutTruncated) throw new Error('git printed more than 4 MiB')
+    return { kind: 'done', printed: stdout }
   } catch (error) {
     if (!String(error).includes('failed to start')) throw error
-    return 'missing'
+    return missing
   }
 }
 
 /**
- * What git prints. That it fails is a fault here, for a question that has an answer, and so is an answer longer than a call
- * gives back where the caller asks for that.
+ * What keeps a git that asks a server from asking anybody to sign in: in a terminal and by a window of its own
+ * (https://git-scm.com/docs/gitcredentials, "Requesting credentials"), by its credential manager, and by ssh.
  */
-export async function ask(
-  $: EngineInterface,
-  folder: string,
-  args: readonly string[],
-  whereCut?: 'throws',
-): Promise<string> {
+export const unasked = { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', GCM_INTERACTIVE: 'never', SSH_ASKPASS_REQUIRE: 'never' }
+
+/** What git prints, or `null` where it refuses or is missing. */
+export async function ask($: EngineInterface, folder: string, args: readonly string[]): Promise<string | null> {
   const answer = await git($, folder, args)
-  if (answer === 'missing') throw new Error('git could not be started')
-  if (answer.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${answer.stderr.trim()}`)
-  if (whereCut === 'throws' && answer.isCut) throw new Error('git gave no whole answer')
-  return answer.stdout
+  return answer.kind === 'done' ? answer.printed : null
 }
 
-/** Why nothing may begin in this checkout while git's own lock stands there, or `null`, also where git does not answer. */
-export async function whatHolds(
-  $: EngineInterface,
-  folder: string,
-  whose: 'person' | 'agent',
-): Promise<string | null> {
-  const answer = await git($, folder, ['rev-parse', '--git-path', 'index.lock'])
-  if (answer === 'missing' || answer.exitCode !== 0) return null
-  const named = answer.stdout.trim()
-  // A linked worktree has its lock in the main checkout, and git names that one whole.
-  const lock = /^(?:\/|[A-Za-z]:)/.test(named) ? named : `${folder}/${named}`
-  if (!(await $.fs.exists(lock))) return null
-  // Not whether a commit stands at HEAD: on a new branch without one Git may have been writing another branch's files.
-  return (await ask($, folder, ['for-each-ref', '--format=%(refname)'])) === ''
-    ? workTexts.firstCutOff(folder, lock)
-    : workTexts.gitCutOff(folder, lock, whose)
-}
-
-/** The commit a name stands for, or `null` where there is no such name. Any other failure is a fault. */
+/** The commit a name stands for, or `null` where there is none and without Git. */
 export async function commitAt($: EngineInterface, folder: string, name: string): Promise<string | null> {
-  const answer = await git($, folder, ['rev-parse', '--verify', '--quiet', name])
-  if (answer === 'missing') throw new Error('git could not be started')
-  if (answer.exitCode > 1) throw new Error(`git rev-parse ${name}: ${answer.stderr.trim()}`)
-  return answer.exitCode === 0 ? answer.stdout.trim() : null
+  return (await ask($, folder, ['rev-parse', '--verify', '--quiet', `${name}^{commit}`]))?.trim() ?? null
 }
 
-/**
- * Whether `commit` is `other` or lies before it. Where git cannot say, as of a commit it does not know, that is a fault, and
- * a plain no where the caller asks for it.
- */
-export async function isIn(
-  $: EngineInterface,
-  folder: string,
-  commit: string,
-  other: string,
-  whereUnsure?: 'no',
-): Promise<boolean> {
-  const answer = await git($, folder, ['merge-base', '--is-ancestor', commit, other])
-  if (whereUnsure === undefined) {
-    if (answer === 'missing') throw new Error('git could not be started')
-    if (answer.exitCode > 1) throw new Error(`git merge-base: ${answer.stderr.trim()}`)
-  }
-  return answer !== 'missing' && answer.exitCode === 0
+/** Whether `within` holds all that `ref` does. It is `false` where Git knows one of them not. */
+export async function isWithin($: EngineInterface, folder: string, ref: string, within: string): Promise<boolean> {
+  return (await git($, folder, ['merge-base', '--is-ancestor', ref, within])).kind === 'done'
+}
+
+/** Of the remotes that `git remote` prints, `origin` or the only other one, or `null`. */
+export function usualRemote(printed: string | null): string | null {
+  const remotes = (printed ?? '').split('\n').filter((name) => name !== '')
+  return remotes.includes('origin') ? 'origin' : remotes.length === 1 ? (remotes[0] ?? null) : null
+}
+
+/** A checkout of the repository, the main one or a linked worktree. */
+interface Checkout {
+  readonly path: string
+  /** The branch checked out there, or `null` where none is. */
+  readonly branch: string | null
+  readonly isLocked: boolean
+}
+
+export async function listCheckouts($: EngineInterface, folder: string): Promise<readonly Checkout[]> {
+  const printed = (await ask($, folder, ['worktree', 'list', '--porcelain'])) ?? ''
+  return printed.split('\n\n').flatMap((entry) => {
+    const path = /^worktree (.+)$/m.exec(entry)?.[1]
+    if (path === undefined) return []
+    return [{ path, branch: /^branch refs\/heads\/(.+)$/m.exec(entry)?.[1] ?? null, isLocked: /^locked/m.test(entry) }]
+  })
+}
+
+/** The files that differ from the last commit, new ones among them, by their paths from the top of the checkout. */
+export async function looseFiles($: EngineInterface, folder: string): Promise<readonly string[]> {
+  const printed = await ask($, folder, ['status', '--porcelain', '-z', '--no-renames'])
+  return (printed ?? '').split('\0').flatMap((row) => (row === '' ? [] : [row.slice(3)]))
 }

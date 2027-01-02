@@ -1,155 +1,105 @@
-// The start and the end of a session, and where a conversation stands.
-import type { EngineInterface } from 'claude-code'
-import { refusedCallIn } from '../core/fault.ts'
-import { keyOf } from '../core/paths.ts'
-import type { Work } from '../core/records.ts'
-import type { Scope, Written } from '../core/types.ts'
-import { lookFor } from '../io/agents.ts'
-import { recordFault, showFault } from '../io/fault.ts'
-import { look, markGone, readHeld } from '../io/holder.ts'
-import { findRoots } from '../io/store.ts'
-import { step } from '../io/work.ts'
-import { findWorks } from '../io/works.ts'
-import { findWorkspace } from '../io/workspace.ts'
-import type { Run } from '../ops/do.ts'
-import { hasTool, makeRegistry } from '../ops/registry.ts'
-import { setOffered } from './offer.ts'
+// The conversation that holds a work: as it is taken up again, as another one goes on with the work, and as it is compacted.
+import type { EngineInterface, SessionCompactInput, SessionLoadInput } from 'claude-code'
+import { mayStand, reportsOf, wholeLooks } from '../core/check.ts'
+import { answersFile, holderOf, type Look } from '../core/work.ts'
+import { findRunning, stopOne } from '../io/agents.ts'
+import { findWaitingPage } from '../io/asked.ts'
+import { seeBranch } from '../io/branches.ts'
+import { settleLooks } from '../io/looks.ts'
+import { setOffered } from '../io/offered.ts'
+import { beginWords } from '../io/said.ts'
+import { changeWork, FileTrouble, findOwnWork, noteCleared, readWork, workFolder } from '../io/store.ts'
+import { tellModel } from '../io/tell-model.ts'
+import { tellCanChange } from '../ops/stop.ts'
+import { sessionTexts, workTexts } from '../text/work.ts'
 
 /**
- * The share of a handler's time that it may spend waiting for files other programs hold. A wait by `$.clock.sleep` counts
- * against that time and no other call of Claude Code's does, so what is left serves the program's own work alone. Of the
- * 40 seconds a command has it leaves the waits below 30.
+ * Run at each start of a process and wherever Claude Code gives back the work that a transcript held, `kept`: offers the tools
+ * where this conversation still holds one, also once it has ended: they answer the closing message here, as with a further wish
+ * or "push it", which is looked through where the tools are offered.
  */
-const patience = 0.7
-
-const spelled = new Map<string, string>()
-
-/**
- * The conversation's folder in one spelling, which a process works out once for each: that asks git and lists every
- * folder above, and each handler needs it. An answer git refused is not kept, since the person may set that right.
- */
-async function spellRoot($: EngineInterface, root: string): Promise<string> {
-  const known = spelled.get(root)
-  if (known !== undefined) return known
-  const { path, gitRefusal } = await findWorkspace($, root)
-  if (gitRefusal === null) spelled.set(root, path)
-  return path
-}
-
-/** Where the conversation stands, for one handler. */
-export async function makeScope(
-  $: EngineInterface,
-  { signal, budget }: Pick<Run, 'signal' | 'budget'>,
-): Promise<Scope> {
-  const roots = await step("find orchestra's folders", () => findRoots($))
-  // `$.session.cwd()` would follow the shell's `cd`, and an agent into its worktree.
-  const [path, conversation] = await step('find the folder', async () => [
-    await spellRoot($, await $.session.root()),
-    await $.session.id(),
-  ])
-  const place = { conversation, workspace: path, workspaceKey: await keyOf(path), roots }
-  const scope: Scope = {
-    place,
-    signal,
-    patience: { msLeft: budget.remainingMs * patience },
-    whatBars: () => whatBars($, scope),
-  }
-  return scope
+export async function takeUp($: EngineInterface, kept: string | null): Promise<void> {
+  if (kept === null) return
+  const read = await readWork($, kept)
+  if (read.kind === 'unreadable') throw new FileTrouble(read.why)
+  const isHeld = read.kind === 'found' && holderOf(read.value) === (await $.session.id())
+  if (isHeld) await setOffered($, true)
 }
 
 /**
- * The same scope, for writes made for an agent that the conversation `dispatcher` sent out, as its entry of `started/`
- * names it: after a clear, nothing is written into a work whose folder's file names another conversation.
+ * Run once another state of the conversation was loaded: keeps the work, which a rewind behind its `open` empties. A
+ * `$.state.get` still reads what stood there before (docs/platform.md, "What outlives a reload, a clear and a resume").
  */
-export function scopeFor($: EngineInterface, scope: Scope, dispatcher: string): Scope {
-  return { ...scope, whatBars: () => whatBars($, scope, dispatcher) }
+export async function keepWork($: EngineInterface, { id, messages }: SessionLoadInput): Promise<void> {
+  const { value: name = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
+  if (name === null || messages === undefined) return
+  if (id !== undefined) await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, name, { lasts: 'transcript' })
+  else if (messages.length === 0) noteCleared(name)
 }
-
-async function whatBars($: EngineInterface, scope: Scope, dispatcher?: string): Promise<Written | null> {
-  const standing = dispatcher === undefined ? await look($, scope) : await lookFor($, scope, dispatcher)
-  switch (standing.kind) {
-    case 'holds':
-    case 'stranger':
-      return null
-    case 'replaced':
-      return { kind: 'stopped' }
-    case 'unknown':
-      return { kind: 'unreadable', file: standing.file }
-  }
-}
-
-// The tools
-
-/** A tool that Claude Code did not take, above all where a company allows none. */
-export interface RefusedTool {
-  readonly operation: string
-  /** What Claude Code said, which is shown as a quotation. */
-  readonly reason: string
-}
-
-let refused: readonly RefusedTool[] = []
-
-/** The tools refused at this session's start. */
-export const refusedTools = (): readonly RefusedTool[] => refused
 
 /**
- * Each is registered by itself, so that a refusal costs that one tool alone. Claude Code then lists them by name. None is
- * marked `isConcurrencySafe`, so Claude Code runs two calls of one message one after the other, which spares `land`,
- * `undo` and `gate` a queue of their own.
+ * Run at the start of each turn: writes down which looks are answered (`settleLooks`), and where another conversation went on
+ * with the work, or took the folder for another one, it says so once, to the person and to Claude, and stops the agents of this one.
  */
-export async function registerTools($: EngineInterface): Promise<void> {
-  const found: RefusedTool[] = []
-  for (const { name, summary, input } of makeRegistry($).operations.filter(hasTool)) {
-    try {
-      await $.tool.register({ name, description: summary, inputSchema: { ...input } })
-    } catch (error) {
-      found.push({ operation: name, reason: error instanceof Error ? error.message : String(error) })
-      const place = { event: 'session.start', operation: name, tool: null, agentId: null }
-      // `status` names a refused tool by the list above, and would name it twice by what is kept of refused calls.
-      if (refusedCallIn(error) !== null) continue
-      showFault($, place, await recordFault($, null, error, place))
-    }
-  }
-  refused = found
-}
-
-// The work this conversation holds
-
-/**
- * Run at each `session.start`, whatever its source. The state is empty where a conversation is taken up again. `/resume`,
- * `/branch` and `/clear` in a running Claude Code raise none, so there a typed `start` finds the work again:
- * https://code.claude.com/docs/en/plugins/mods/interface
- */
-export async function findHeldWork($: EngineInterface, scope: Scope): Promise<void> {
-  const file = await readHeld($, scope)
-  // Nobody works in a folder without one, so a chat there does not wait until the record of every work has been read.
-  if (file.kind === 'missing') {
-    await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, null)
+export async function beginTurn($: EngineInterface): Promise<void> {
+  const { value: name = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
+  if (name === null) return
+  const read = await readWork($, name)
+  if (read.kind !== 'found') return
+  const work = read.value
+  const own = await $.session.id()
+  // Also of a work that is held here no more, before its agents are stopped: nobody else hears that one of them has ended.
+  if (work.endedAt === null) await settleLooks($, work)
+  if (holderOf(work) === own) {
+    await tellCanChange($, work)
     return
   }
-  const { items } = await findWorks($, scope)
-  const { conversation } = scope.place
-  // Where the file names this conversation, that work is the one. A conversation that went back to an earlier work keeps
-  // its old moment there, so the moments decide among the rest alone.
-  const held = file.kind === 'found' && file.value.conversation === conversation ? file.value.work : null
-  const work = held ?? lastWorkOf(items, conversation)?.name ?? null
-  await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
-  const isLive = items.some(({ name, sessions }) => name === held && sessions.some(({ end }) => end === null))
-  if (held === null) return
-  // Behind a recorded end too, since the person answers the handback here.
-  await setOffered($, true)
-  // It goes on with its session, maybe in a new process, in which no agent of the old one runs.
-  if (isLive) await markGone($, scope, held)
+  if ((await $.state.get({ plugin: 'orchestra', key: 'isReplaced' })).value === true) return
+  await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
+  // A branch of the conversation holds the work no more either, and the agents of the one it came from go on.
+  const isOwn = (id: string): boolean => work.checks.some(({ agentId, startedIn }) => agentId === id && startedIn === own)
+  const running = (await findRunning($)).filter(({ id }) => isOwn(id))
+  for (const { id } of running) await stopOne($, id)
+  // Nothing of theirs is lost where it answers what this work had asked: it waits for the next `open`.
+  await beginWords($)
+  const said =
+    work.gaveWayTo === null ? sessionTexts.wentOn(name, work.title, running.length) : sessionTexts.gaveWay(name, work.gaveWayTo, running.length)
+  $.ui.log(said, { to: 'transcript' })
+  await tellModel($, sessionTexts.wentOnForModel(said))
 }
 
-/** The work a conversation went on with last, or `null`. */
-export function lastWorkOf(works: readonly Work[], conversation: string): Work | null {
-  const since = ({ sessions }: Work): number =>
-    Math.max(
-      ...sessions.flatMap(({ conversations }) =>
-        conversations.filter(({ id }) => id === conversation).map((own) => Date.parse(own.since)),
-      ),
-    )
-  const own = works.filter((work) => since(work) > -Infinity)
-  return own.reduce<Work | null>((last, work) => (last === null || since(work) > since(last) ? work : last), null)
+const minute = 60_000
+
+/** Run at each tool call: keeps `workedAt` of the work this conversation holds, and its branch, at most once a minute. */
+export async function noteWorking($: EngineInterface): Promise<void> {
+  const work = await findOwnWork($)
+  if (work === null) return
+  const now = await $.clock.now()
+  if (now - Date.parse(work.workedAt) < minute) return
+  const branch = await seeBranch($, work)
+  await changeWork($, work.name, () => ({ workedAt: new Date(now).toISOString(), branch }))
+}
+
+/** Where Claude finds the page of `/orchestra:start`, by the folder of the plugin. */
+export const startPage = (root: string): string => `${root.replaceAll('\\', '/')}/skills/start/SKILL.md`
+
+/**
+ * Run behind a compaction: names the files of the work to Claude, with what its agents found, and the page that waits for the
+ * person. One that is only prepared, or an agent's, changes nothing here.
+ */
+export async function nameFiles($: EngineInterface, { trigger, agentId }: SessionCompactInput): Promise<void> {
+  if (trigger === 'precompute' || agentId !== undefined) return
+  const held = await findOwnWork($)
+  if (held === null) return
+  // An agent may have answered within this turn.
+  const work = await settleLooks($, held)
+  const folder = await workFolder($, work.name)
+  const said = [sessionTexts.compacted(work.name, startPage($.plugin.root), answersFile(folder))]
+  const isMeant = (look: Look): boolean => mayStand(work, look)
+  const reports = reportsOf(folder, work.checks, isMeant)
+  const found = wholeLooks(work).some(isMeant) ? workTexts.wasChecked : workTexts.wasFound
+  if (reports.length > 0) said.push((work.kind === 'question' ? workTexts.wasReviewed : found)(reports))
+  const page = await findWaitingPage($, work.name)
+  if (page !== null) said.push(workTexts.pageWaits(page))
+  await tellModel($, said.join('\n'))
 }

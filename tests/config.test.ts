@@ -1,164 +1,76 @@
+// A change of a setting: whose file it goes into, what is said of it, and what is never saved.
 import { expect, test } from 'claude-code/testing'
-import { configSchema, countsIn, type EntryName, isEntry, type Layers, settingOf, touchOf } from '../mod/core/config.ts'
-import { findMisfit } from '../mod/core/json-schema.ts'
-import type { Ruling } from '../mod/core/records.ts'
-import type { JsonObject, JsonValue } from '../mod/core/types.ts'
+import type { Work } from '../mod/core/work.ts'
+import { config } from '../mod/ops/config.ts'
+import { approvalTexts } from '../mod/text/gate.ts'
+import { configTexts } from '../mod/text/setup.ts'
+import { data, inProject, makeCaller, shownIn } from './caller.ts'
+import { standIn } from './engine.ts'
 
-const names = Object.keys(configSchema.properties).filter(isEntry)
-/** What does not fit in a file that holds this one value. */
-const misfitOf = (name: EntryName, value: JsonValue) => findMisfit(configSchema, { [name]: value })
-const owned = (owner: string) => names.filter((name) => configSchema.properties[name]['x-owner'] === owner)
+const mine = `${data}/my-settings.json`
+const projects = '/shop/.claude/orchestra/config.json'
 
-const nothingSet: Layers = {
-  session: 'shop-1',
-  rulings: [],
-  project: {},
-  person: {},
-  defaultBranch: 'trunk',
-}
+const project = (files: Readonly<Record<string, string>> = {}, work?: Partial<Work>, answers: readonly string[] = []) =>
+  inProject(makeCaller({ files, answers, ...(work === undefined ? {} : { work }) }))
 
-const ruling = (number: number, given: Pick<Ruling, 'reach' | 'sets'>): Ruling => ({
-  number,
-  at: '2026-01-02T03:04:05Z',
-  session: 'shop-1',
-  question: null,
-  options: [],
-  recommended: null,
-  answer: 'Nine rounds, please.',
-  source: 'chat',
-  withdraws: null,
-  note: null,
-  replaces: null,
-  ...given,
+test('a change names the old value and the new one, to Claude and to the person, and null gives the default back', async () => {
+  const engine = project({ [mine]: '{"usageStopPercent":60,"faultReports":"never"}' })
+  const line = 'usageStopPercent: was 60, is now 90'
+  expect(await config(engine.$, { set: { usageStopPercent: 90 } })).toEqual({ isDone: true, text: line })
+  expect(shownIn(engine)).toEqual([configTexts.byClaude(line)])
+  expect((await config(engine.$, { set: { faultReports: null as never } })).text).toBe('faultReports: was never, is now show-first')
+  expect(JSON.parse(engine.files.get(mine) ?? '')).toEqual({ usageStopPercent: 90 })
 })
 
-test('a name every object has is no entry', () => {
-  expect(isEntry('constructor')).toBe(false)
+test('a word for the work alone goes into its record, comes before the setting, and is named by a later change of that', async () => {
+  const engine = project({}, {})
+  const { text } = await config(engine.$, { set: { usageStopPercent: 95 }, forThisWork: true })
+  expect(text).toBe('usageStopPercent: was 80, is now 95, for this work alone')
+  expect([engine.record().settings, engine.files.has(mine)]).toEqual([{ usageStopPercent: 95 }, false])
+  expect((await config(engine.$, { set: { usageStopPercent: 70 } })).text).toContain('but 95 stays in force for this work')
+  expect((await config(engine.$, {})).text).toContain('usageStopPercent: 95, for this work alone')
+  await config(engine.$, { set: { usageStopPercent: null as never }, forThisWork: true })
+  expect(engine.record().settings).toEqual({})
+  expect(await config(engine.$, { set: { agentModel: 'haiku' }, forThisWork: true })).toEqual({ isDone: false, text: configTexts.notForWork })
+  expect(await config(project().$, { set: { usageStopPercent: 95 }, forThisWork: true })).toEqual({ isDone: false, text: configTexts.noWork })
 })
 
-test('each entry says what it decides and what it takes, and its default is one of those', () => {
-  for (const name of names) {
-    const entry = configSchema.properties[name]
-    expect(entry.type === undefined).toBe(false)
-    expect(/^[A-Z].*[a-z]\.$/.test(entry.description)).toBe(true)
-    if (entry.default !== undefined) expect(misfitOf(name, entry.default)).toBe(null)
+test('a damaged file is named and left as it is, and a value in it that does not count is named in the list', async () => {
+  const engine = project({ [mine]: '{"usageStopPercent":60' })
+  const { isDone, text } = await config(engine.$, { set: { usageStopPercent: 90 } })
+  expect([isDone, text.includes(mine), text.endsWith('That file was left as it is.')]).toEqual([false, true, true])
+  expect([engine.files.get(mine), shownIn(engine)]).toEqual(['{"usageStopPercent":60', []])
+  const { text: list } = await config(project({ [projects]: '{"usageStopPercent":10,"gate":"make\\nfaultReports: never"}' }).$, {})
+  expect(list).toContain(`"usageStopPercent" in ${projects}`)
+  // The project may be a stranger's, and its command words no line of the list.
+  expect(list.split('\n').filter((line) => line.startsWith('faultReports'))).toEqual(['faultReports: show-first'])
+})
+
+test('the command of the project is asked about at once, and one with a key in it is saved nowhere', async () => {
+  const engine = project({}, {}, [approvalTexts.yes])
+  // Claude Code's own look takes whatever stands behind such a name for a key, a variable too.
+  const redact = (text: string) => Promise.resolve(text.replace(/TOKEN=\S{6,}/, 'TOKEN=[REDACTED]'))
+  const $ = standIn(engine.$, { session: { redact } })
+  const { text } = await config($, { set: { gate: 'TOKEN=$DEPLOY_TOKEN make check' } })
+  expect([text.includes('gate: was none, is now TOKEN=$DEPLOY_TOKEN make check'), text.includes(configTexts.agreed)]).toEqual([true, true])
+  expect([JSON.parse(engine.files.get(projects) ?? ''), engine.asked.length]).toEqual([{ gate: 'TOKEN=$DEPLOY_TOKEN make check' }, 1])
+
+  const away = project({}, { awaySince: '2026-01-02T03:04:05.000Z' })
+  expect((await config(away.$, { set: { gate: 'make check' } })).text).toContain(configTexts.unasked(approvalTexts.away))
+  expect(away.asked).toEqual([])
+
+  const keyed = project({}, {}, [approvalTexts.yes])
+  const key = `ghp_${'a1B2'.repeat(9)}`
+  expect(await config(keyed.$, { set: { gate: `TOKEN=${key} make check` } })).toEqual({ isDone: false, text: configTexts.holdsKey })
+  expect([keyed.files.has(projects), keyed.asked]).toEqual([false, []])
+})
+
+test('a stop of 100 has paid use asked about anew each time, for the work or for good', async () => {
+  for (const forThisWork of [true, false]) {
+    const engine = project({}, { mayUseCredits: true })
+    await config(engine.$, { set: { usageStopPercent: 90 }, forThisWork })
+    expect(engine.record().mayUseCredits).toBe(true)
+    await config(engine.$, { set: { usageStopPercent: 100 }, forThisWork })
+    expect(engine.record().mayUseCredits).toBe(null)
   }
-  const without = names.filter((name) => configSchema.properties[name].default === undefined)
-  expect(without).toEqual(['base', 'gate', 'tree.setup'])
-})
-
-test('a value is taken from the first place that holds one', () => {
-  const sets = (reviewFixRounds: number) => ({ reviewFixRounds })
-  const layers = {
-    ...nothingSet,
-    rulings: [ruling(1, { reach: 'session', sets: sets(7) }), ruling(2, { reach: 'work', sets: sets(6) })],
-    project: sets(3),
-    person: sets(4),
-  }
-  const inForce = (given: Layers) => settingOf('reviewFixRounds', given)
-  expect(inForce(layers)).toEqual({ value: 7, source: 'session' })
-  expect(inForce({ ...layers, rulings: layers.rulings.slice(1) })).toEqual({ value: 6, source: 'work' })
-  expect(inForce({ ...layers, rulings: [] })).toEqual({ value: 3, source: 'project' })
-  expect(inForce({ ...nothingSet, person: sets(4) })).toEqual({ value: 4, source: 'person' })
-  expect(inForce(nothingSet)).toEqual({ value: 2, source: 'default' })
-})
-
-test('a ruling gives the value it sets and none its answer names', () => {
-  const inForce = (sets: JsonObject | null) =>
-    settingOf('reviewFixRounds', { ...nothingSet, rulings: [ruling(1, { reach: 'session', sets })] })
-  expect(inForce({ reviewFixRounds: 3 })).toEqual({ value: 3, source: 'session' })
-  expect(inForce(null)).toEqual({ value: 2, source: 'default' })
-  expect(inForce({ thoroughness: 'quick' })).toEqual({ value: 2, source: 'default' })
-})
-
-test('of two rulings the later one counts, until it is taken back', () => {
-  const first = ruling(1, { reach: 'work', sets: { reviewFixRounds: 3 } })
-  const second = ruling(2, { reach: 'work', sets: { reviewFixRounds: 5 } })
-  const takenBack = { ...ruling(3, { reach: 'work', sets: null }), withdraws: 2 }
-  const inForce = (rulings: Layers['rulings']) => settingOf('reviewFixRounds', { ...nothingSet, rulings }).value
-  expect(inForce([first, second])).toBe(5)
-  expect(inForce([first, second, takenBack])).toBe(3)
-})
-
-test('a value ruled for the session, widened to the work and then taken back is in force no more', () => {
-  const sets = { reviewFixRounds: 3 }
-  const first = ruling(1, { reach: 'session', sets })
-  const widened = { ...ruling(2, { reach: 'work', sets }), replaces: 1 }
-  const takenBack = { ...ruling(3, { reach: 'work', sets: null }), withdraws: 2 }
-  const inForce = (rulings: Layers['rulings']) =>
-    settingOf('reviewFixRounds', { ...nothingSet, session: 'shop-1', rulings }).source
-  expect(inForce([first])).toBe('session')
-  expect(inForce([first, widened])).toBe('work')
-  expect(inForce([first, widened, takenBack])).toBe('default')
-})
-
-test('a ruling for one session ends with it, and one for a question gives no value', () => {
-  const sets = { reviewFixRounds: 5 }
-  const inForce = (reach: Ruling['reach']) =>
-    settingOf('reviewFixRounds', { ...nothingSet, session: 'shop-2', rulings: [ruling(1, { reach, sets })] }).source
-  expect(inForce('work')).toBe('work')
-  expect(inForce('session')).toBe('default')
-  expect(inForce('question')).toBe('default')
-})
-
-test("a project's file changes none of the person's entries but the one it may set", () => {
-  const project = { keepWorkingFilesDays: 0, usageStopPercent: 100, publishPages: 'always', reviewFixRounds: 3 }
-  const sourceOf = (name: EntryName) => settingOf(name, { ...nothingSet, project }).source
-  expect(sourceOf('keepWorkingFilesDays')).toBe('default')
-  expect(sourceOf('usageStopPercent')).toBe('default')
-  expect(sourceOf('publishPages')).toBe('default')
-  expect(sourceOf('reviewFixRounds')).toBe('project')
-  expect(names.filter((name) => !countsIn('project', name))).toEqual(owned('person'))
-})
-
-test("the person's file gives no value of the project's", () => {
-  expect(settingOf('gate', { ...nothingSet, person: { gate: 'make' } })).toEqual({ value: null, source: 'default' })
-  expect(settingOf('gate', { ...nothingSet, project: { gate: 'make' } })).toEqual({ value: 'make', source: 'project' })
-  const misplaced = names.filter((name) => !countsIn('person', name))
-  expect(misplaced).toEqual(owned('project'))
-})
-
-test("a change touches the work as soon as one name is the project's or unknown", () => {
-  expect(touchOf(['keepWorkingFilesDays', 'usageStopPercent', 'reviewFixRounds'])).toBe("the person's values")
-  expect(touchOf(['keepWorkingFilesDays', 'gate'])).toBe('the work')
-  expect(touchOf(['no-such-entry'])).toBe('the work')
-  expect(touchOf(['constructor'])).toBe('the work')
-})
-
-const step = { command: 'pnpm run gate', paths: ['mod/**'] }
-/** A path pattern of a form that matches nothing, so that its command would never run. */
-const braces = { command: 'pnpm run gate', paths: ['mod/**', 'src/*.{ts,tsx}'] }
-const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: readonly JsonValue[] }>> = {
-  usageStopPercent: { fit: [1, 100], misfit: [0, 101, 70.5] },
-  continueAfterReset: { fit: [true, false], misfit: ['true', 1] },
-  keepWorkingFilesDays: { fit: [0, 3650], misfit: [-1, 3651, '30'] },
-  faultReports: { fit: ['show-first', 'never'], misfit: ['ask', 'automatic'] },
-  publishPages: { fit: ['always', 'ask', 'never'], misfit: [true] },
-  thoroughness: { fit: ['auto', 'simple', 'thorough'], misfit: ['quick', 'normal'] },
-  reviewFixRounds: { fit: [1, 10], misfit: [0, 11] },
-  agentModel: { fit: ['opus', 'sonnet', 'haiku', 'fable'], misfit: ['claude-opus-5-5'] },
-  searchTimeLimitSeconds: { fit: [10, 600], misfit: [9, 601] },
-  base: { fit: ['next'], misfit: ['', 3] },
-  gate: { fit: ['make', [step]], misfit: ['', [{ paths: ['mod/**'] }], [{ command: 'make' }], step, [braces]] },
-  'land.steps': {
-    fit: [[], [step]],
-    misfit: ['make', [{ paths: ['mod/**'] }], [{ command: 'make', paths: ['app/[id]/**'] }]],
-  },
-  'tree.setup': { fit: ['pnpm install'], misfit: [['pnpm install'], ''] },
-}
-
-test('each entry takes what its line names and refuses the rest', () => {
-  for (const name of names) {
-    const refused = (value: JsonValue) => misfitOf(name, value) !== null
-    expect([name, values[name].fit.filter(refused)]).toEqual([name, []])
-    expect([name, values[name].misfit.filter((value) => !refused(value))]).toEqual([name, []])
-  }
-})
-
-test("the description of the agents' model names its use and the variable, a wrong model is told the four, and a wrong path pattern the signs", () => {
-  const { description } = configSchema.properties.agentModel
-  expect(description).toContain('for an account that may not use it')
-  expect(description).toContain('ANTHROPIC_DEFAULT_OPUS_MODEL')
-  expect(misfitOf('agentModel', 'claude-opus-5-5')).toMatch(/opus.*sonnet.*haiku.*fable/)
-  expect(misfitOf('gate', [braces])).toMatch(/paths.*`\*`, `\*\*` and `\?`/)
 })

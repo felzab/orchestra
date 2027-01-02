@@ -1,5 +1,5 @@
-// Which parts of a text have the shape of a key or a token, and how they are taken out. The shapes are a closed list: one
-// more is a change of the specification. A password has no shape, so none is looked for.
+// Which parts of a text have the shape of a key or a token, and how they are taken out. One more shape needs
+// the page where the service gives it, and a test. A password has none, so none is looked for.
 
 /** A part of a text, from `start` up to and without `end`. */
 export interface Span {
@@ -85,9 +85,6 @@ const keyPart = /[A-Za-z0-9+/]{32}/
  */
 const bodyShape =
   /^(?:[A-Za-z0-9+/=]{16,})?(?:(?:(?:[\s"'`>]|\\[nr]|\+(?=\s))+(?:(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [^\n]*|[A-Za-z0-9+/=]{16,}))+(?:(?:[\s"'`>]|\\[nr]|\+(?=\s))+(?=[A-Za-z]*[0-9+/=])[A-Za-z0-9+/=]+)?)?/
-
-/** Where a text holds a secret by its shape: in order, none touching another. */
-export const findSecrets = (text: string): readonly Span[] => merge(findKeys(text))
 
 /** A key or a token in a text, `kind` being the service it belongs to, or its shape where that is of no one service. */
 export interface FoundKey extends Span {

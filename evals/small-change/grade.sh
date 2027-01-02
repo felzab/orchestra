@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # grade.sh <new folder> <folder of a run> ...
 # Lays what finished runs left as an evaluation that only grades it, with one case for each run, named as its folder.
-# CONTRIBUTING.md, "Evaluations", says how a run is made and what its folder holds.
+# evals/README.md, "A small change and its check", says how a run is made and what its folder holds.
 set -euo pipefail
 
 [ $# -ge 2 ] || { echo "usage: grade.sh <new folder> <folder of a run> ..." >&2; exit 64; }
@@ -23,9 +23,9 @@ for run in "$@"; do
   printf 'cp -r "$(dirname "$0")/evidence" .\n' >"$case/lay.sh"
   printf 'Answer with the one word "ready" and call no tool.\n' >"$case/prompt.md"
 
-  work=$(dirname "$run"/data/orchestra/*/work.json)
+  work=$(dirname "$run"/data/orchestra/works/*/work.json)
   cp "$work/work.json" "$run/said.jsonl" "$evidence/"
-  cat "$work"/reports/*.json >"$evidence/review.txt"
+  cat "$work"/reports/*.md >"$evidence/review.txt"
   python3 - "$evidence" <<'PY'
 import json
 import pathlib

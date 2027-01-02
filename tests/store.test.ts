@@ -1,421 +1,189 @@
+// Orchestra's own files: how one is read, changed and named where that fails, and whose work a conversation finds.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Form, JsonObject, Scope, Written } from '../mod/core/types.ts'
 import {
-  appendLine,
-  appendLines,
-  changeJson,
-  createText,
-  findRoots,
-  isOwnWrite,
-  readEntries,
-  readJson,
+  addLines,
+  changeText,
+  changeWork,
+  dataFolder,
+  findLastWork,
+  findOwnWork,
   readLines,
   readText,
-  removeFile,
-  writeText,
+  readWorks,
+  takeWork,
 } from '../mod/io/store.ts'
 import { storeTexts } from '../mod/text/store.ts'
-import { makeEngine } from './engine.ts'
-import type { Engine } from './engine.ts'
+import { data, makeCaller, me, recordPath, workRecord } from './caller.ts'
+import { type Engine, makeEngine, now, standIn } from './engine.ts'
 
-const data = '/home/ada/.local/share/orchestra'
-const cache = '/home/ada/.cache/orchestra'
+const file = `${data}/one.txt`
 
-/** What a handler hands down. `bars` gives what stops a write into a work, asked anew each time. */
-function makeScope(
-  bars: () => Written | null = () => null,
-  msLeft = 30_000,
-  signal = new AbortController().signal,
-): Scope {
-  const roots = { data, cache, passedOver: [] }
-  const place = { conversation: 'this-conversation', workspace: '/shop', workspaceKey: '0123456789abcdef', roots }
-  return { place, signal, patience: { msLeft }, whatBars: () => Promise.resolve(bars()) }
-}
-
-interface Note extends JsonObject {
-  readonly words: string
-}
-const asNote: Form<Note> = (value) =>
-  typeof value === 'object' && value !== null && 'words' in value && typeof value.words === 'string'
-    ? { kind: 'fits', value: value as Note }
-    : { kind: 'misfit', cause: 'broken', reason: '"words" is missing' }
-
-const policy = `${data}/policies/a.json`
-
-test('the two roots are found from what Claude Code says of the computer', async () => {
-  const { $ } = makeEngine({ platform: 'windows', env: { USERPROFILE: 'C:\\Users\\ada', XDG_CACHE_HOME: 'D:\\cache' } })
-  expect(await findRoots($)).toEqual({
-    data: 'C:/Users/ada/.local/share/orchestra',
-    cache: 'D:/cache/orchestra',
-    passedOver: [],
-  })
-  const mac = makeEngine({ platform: 'macos', env: { HOME: '/Users/ada' } })
-  expect((await findRoots(mac.$)).data).toBe('/Users/ada/Library/Application Support/orchestra')
+test("orchestra's folder is found by what each system and the person's own variable say", async () => {
+  const cases = [
+    [{ platform: 'linux', env: { HOME: '/home/ada' } }, data],
+    [{ platform: 'macos', env: { HOME: '/Users/ada' } }, '/Users/ada/Library/Application Support/orchestra'],
+    [{ platform: 'windows', env: { USERPROFILE: 'C:\\Users\\ada' } }, 'C:/Users/ada/.local/share/orchestra'],
+    [{ platform: 'linux', env: { HOME: '/home/ada', XDG_DATA_HOME: '/big/' } }, '/big/orchestra'],
+    // A path that is not absolute is passed over, by the XDG Base Directory Specification.
+    [{ platform: 'linux', env: { HOME: '/home/ada', XDG_DATA_HOME: 'big' } }, data],
+  ] as const
+  for (const [given, folder] of cases) expect(await dataFolder(makeEngine(given).$)).toBe(folder)
 })
 
-test('a file is written whole under a temporary name beside it and then renamed over the old one', async () => {
-  const { $, files, steps } = makeEngine({ files: { [policy]: 'old' } })
-  expect(await writeText($, makeScope(), policy, 'new')).toEqual({ kind: 'written' })
-  expect([...files]).toEqual([[policy, 'new']])
-  const unfinished = /^write (.*)$/.exec(steps[0] ?? '')?.[1] ?? ''
-  expect(unfinished.slice(0, policy.length)).toBe(policy)
-  expect(unfinished.slice(policy.length)).toMatch(/^\.tmp-[0-9a-f]{8}$/)
-  expect(steps).toEqual([`write ${unfinished}`, `rename ${unfinished} ${policy}`])
-})
-
-test('a change replaces the fields it names, takes out one that is undefined, and keeps one the form does not know', async () => {
-  const { $, files } = makeEngine({ files: { [policy]: '{"words":"old","later":1,"gone":2}' } })
-  const written = await changeJson($, makeScope(), policy, asNote, () => ({ words: 'new', gone: undefined }))
-  expect(written).toEqual({ kind: 'written' })
-  expect(files.get(policy)).toBe('{\n  "words": "new",\n  "later": 1\n}\n')
-})
-
-test("a file stands as orchestra left it until somebody else writes or removes it, and another's file never does", async () => {
-  const own = `${data}/shop/work.json`
-  const { $, files, changedAt } = makeEngine({ files: { [policy]: 'theirs' } })
-  const standing = async (path: string) => {
-    const now = await $.fs.stat(path).catch(() => null)
-    return isOwnWrite(path, now)
-  }
-  expect(await standing(policy)).toBe(false)
-  await writeText($, makeScope(), own, 'ours')
-  expect(await standing(own)).toBe(true)
-  // The same size at another time, another size at the same time, and none at all.
-  const wrote = changedAt.get(own) ?? 0
-  changedAt.set(own, wrote + 1)
-  expect(await standing(own)).toBe(false)
-  changedAt.set(own, wrote)
-  files.set(own, 'theirs')
-  expect(await standing(own)).toBe(false)
-  files.delete(own)
-  expect(await standing(own)).toBe(false)
-
-  await writeText($, makeScope(), own, 'ours')
-  await removeFile($, makeScope(), own)
-  expect(await standing(own)).toBe(true)
-  files.set(own, 'theirs')
-  expect(await standing(own)).toBe(false)
-})
-
-test('a file that is missing is missing, and an empty or broken one is named and never written over', async () => {
-  const { $, files, steps } = makeEngine({ files: { [policy]: '', [`${data}/policies/b.json`]: '{"words": "cut' } })
-  expect(await readJson($, `${data}/policies/c.json`, asNote)).toEqual({ kind: 'missing' })
-  const file = { path: policy, line: null, cause: 'broken', reason: storeTexts.empty }
-  expect(await readJson($, policy, asNote)).toEqual({ kind: 'unreadable', file })
-  const written = await changeJson($, makeScope(), policy, asNote, () => ({ words: 'new' }))
-  expect(written).toEqual({ kind: 'unreadable', file })
-  const other = await changeJson($, makeScope(), `${data}/policies/b.json`, asNote, () => ({ words: 'new' }))
-  expect(other.kind).toBe('unreadable')
-  expect(files.get(policy)).toBe('')
-  expect(steps).toEqual([])
-})
-
-test('a folder of entries gives those that can be read, names the others and takes no other name', async () => {
-  const folder = `${data}/policies`
-  const { $ } = makeEngine({
-    files: {
-      [`${folder}/b.json`]: '{"words":"two"}',
-      [`${folder}/a.json`]: '{"words":"one"}',
-      [`${folder}/c.json`]: '{"words":"thr',
-      [`${folder}/d.json.tmp-0a1b2c3d`]: '{"wor',
-    },
-  })
-  const { items, unreadable } = await readEntries($, folder, asNote)
-  expect(items).toEqual([
-    { id: 'a', value: { words: 'one' } },
-    { id: 'b', value: { words: 'two' } },
-  ])
-  expect(unreadable.map(({ path, cause }) => [path, cause])).toEqual([[`${folder}/c.json`, 'broken']])
-  expect(await readEntries($, `${data}/issues`, asNote)).toEqual({ items: [], unreadable: [] })
+test('a file is written whole beside the old one and then takes its name, and one that would not change is left', async () => {
+  const { $, files, steps } = makeEngine({ files: { [file]: 'old' } })
+  await changeText($, file, (old) => `${old ?? ''} and new`)
+  expect([...files]).toEqual([[file, 'old and new']])
+  const [write = '', rename = ''] = steps
+  expect([write.startsWith(`write ${file}.tmp-`), rename.endsWith(` ${file}`), steps.length]).toEqual([true, true, 2])
+  await changeText($, file, () => null)
+  expect(steps.length).toBe(2)
 })
 
 test('a read that does not come back is given up after 20 seconds', async () => {
   const { $ } = makeEngine()
-  const shut = { ...$, fs: { ...$.fs, read: () => new Promise<never>(() => undefined) } }
-  const reading = readText(shut, policy)
+  const shut = standIn($, { fs: { read: () => new Promise<never>(() => undefined) } })
+  const reading = readText(shut, file)
   await $.clock.sleep(19_999)
   expect(await Promise.race([reading, Promise.resolve('waits')])).toBe('waits')
   await $.clock.sleep(1)
-  expect(await reading).toEqual({
-    kind: 'unreadable',
-    file: { path: policy, line: null, cause: 'slow', reason: storeTexts.slow },
-  })
+  expect(await reading).toEqual({ kind: 'unreadable', why: `${file}: ${storeTexts.slow}` })
 })
 
-/** `$` as it stands while another program holds a file until the clock shows `until`. */
-function holdUntil({ $ }: Engine, path: string, until: number): EngineInterface {
+/** `$` as it stands while another program holds the file until the clock shows `until`. */
+function holdUntil({ $ }: Pick<Engine, '$'>, until: number, meanwhile = () => undefined as unknown): EngineInterface {
   const rename = async (from: string, to: string): Promise<void> => {
-    if (to === path && (await $.clock.now()) < until) throw new Error(`orchestra: $.fs.rename(${from}) failed: EPERM`)
+    if (to === file && (await $.clock.now()) < until) {
+      meanwhile()
+      throw new Error(`orchestra: $.fs.rename(${from}) failed: EPERM`)
+    }
     await $.fs.rename(from, to)
   }
-  return { ...$, fs: { ...$.fs, rename } }
+  return standIn($, { fs: { rename } })
 }
 
-/** `$` with the length of each wait written down. */
-function timeWaits($: EngineInterface, waits: number[]): EngineInterface {
-  const sleep = (milliseconds: number): Promise<void> => {
-    waits.push(milliseconds)
-    return $.clock.sleep(milliseconds)
+test('a file that another program holds is changed once it is free, with what stands in it then', async () => {
+  const engine = makeEngine({ files: { [file]: 'old' } })
+  const $ = holdUntil(engine, now + 5000, () => engine.files.set(file, 'theirs'))
+  await changeText($, file, (old) => `${old ?? ''} and mine`)
+  expect([...engine.files]).toEqual([[file, 'theirs and mine']])
+})
+
+test('a change waits for a file that another program holds while it is read, too', async () => {
+  const { $, files } = makeEngine({ files: { [file]: 'old' } })
+  let tries = 0
+  const read = (path: string) => {
+    tries += 1
+    return tries < 3 ? Promise.reject(new Error(`orchestra: $.fs.read(${path}) failed: EBUSY`)) : $.fs.read(path)
   }
-  return { ...$, clock: { ...$.clock, sleep } }
-}
-
-const total = (waits: readonly number[]): number => waits.reduce((sum, wait) => sum + wait, 0)
-const start = Date.UTC(2026, 0, 2)
-const isUnfinished = (path: string): boolean => path.includes('.tmp-')
-
-test('a file freed after 5 seconds is written then, after waits of 50 to 500 milliseconds', async () => {
-  const engine = makeEngine({ now: start, files: { [policy]: 'old' } })
-  const waits: number[] = []
-  const $ = timeWaits(holdUntil(engine, policy, start + 5000), waits)
-  expect(await writeText($, makeScope(), policy, 'new')).toEqual({ kind: 'written' })
-  expect([...engine.files]).toEqual([[policy, 'new']])
-  expect(total(waits)).toBeGreaterThanOrEqual(5000)
-  expect(total(waits)).toBeLessThan(5500)
-  expect(waits.filter((wait) => wait < 50 || wait > 500)).toEqual([])
-  expect(new Set(waits).size).toBeGreaterThan(1)
+  await changeText(standIn($, { fs: { read } }), file, (old) => `${old ?? ''} and new`)
+  expect([...files]).toEqual([[file, 'old and new']])
 })
 
-test('a file that is never freed is named after 12 seconds, and no later write carries the refused change', async () => {
-  const engine = makeEngine({ now: start, files: { [policy]: '{"words":"old"}' } })
-  const waits: number[] = []
-  const $ = timeWaits(holdUntil(engine, policy, start + 12_500), waits)
-  const scope = makeScope()
-  const refused = await changeJson($, scope, policy, asNote, () => ({ words: 'refused' }))
-  expect(refused).toEqual({ kind: 'held', path: policy })
-  expect(Math.round(total(waits))).toBe(12_000)
-  expect(Math.round(scope.patience.msLeft)).toBe(18_000)
-  expect([...engine.files]).toEqual([[policy, '{"words":"old"}']])
-
-  // Free by now.
-  await engine.$.clock.sleep(1000)
-  const other = `${data}/policies/b.json`
-  expect(await changeJson($, scope, policy, asNote, () => ({ after: 1 }))).toEqual({ kind: 'written' })
-  expect(await writeText($, scope, other, 'one')).toEqual({ kind: 'written' })
-  expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'old', after: 1 })
-  expect([...engine.files.keys()].sort()).toEqual([policy, other])
+test('a file that is never freed is named after 10 seconds, and no later change carries the refused one', async () => {
+  const engine = makeEngine({ files: { [file]: 'old' } })
+  const $ = holdUntil(engine, now + 11_000)
+  await expect(changeText($, file, () => 'refused')).rejects.toThrow(storeTexts.held(file))
+  expect(await engine.$.clock.now()).toBeLessThan(now + 11_000)
+  await engine.$.clock.sleep(2000)
+  await changeText($, file, (old) => `${old ?? ''} and later`)
+  expect([...engine.files]).toEqual([[file, 'old and later']])
 })
 
-test('the waits of one handler share its time, and with none left each step is tried once', async () => {
-  const engine = makeEngine({ now: start })
-  const waits: number[] = []
-  const $ = timeWaits(holdUntil(engine, policy, Infinity), waits)
-  const scope = makeScope(() => null, 700)
-  expect((await writeText($, scope, policy, 'one')).kind).toBe('held')
-  expect(Math.round(total(waits))).toBe(700)
-  expect(scope.patience.msLeft).toBeLessThanOrEqual(0)
-  waits.length = 0
-  engine.steps.length = 0
-  expect((await writeText($, scope, policy, 'two')).kind).toBe('held')
-  expect(waits).toEqual([])
-  expect(engine.steps.filter((step) => step.startsWith('write')).length).toBe(1)
-})
-
-test('the time the tries themselves take counts as time waited', async () => {
-  const engine = makeEngine({ now: start })
-  const held = holdUntil(engine, policy, Infinity)
-  const rename = async (from: string, to: string): Promise<void> => {
-    await engine.$.clock.sleep(400)
-    await held.fs.rename(from, to)
-  }
-  const scope = makeScope()
-  const slow = { ...held, fs: { ...held.fs, rename } }
-  expect((await writeText(slow, scope, policy, 'new')).kind).toBe('held')
-  const spent = (await engine.$.clock.now()) - start
-  expect(spent).toBeGreaterThanOrEqual(12_000)
-  // The last try begins once the time is over.
-  expect(spent).toBeLessThan(13_000)
-  expect(Math.round(scope.patience.msLeft)).toBeLessThanOrEqual(18_000)
-})
-
-test('what another conversation changed while the file was held is kept', async () => {
-  const engine = makeEngine({ now: start, files: { [policy]: '{"words":"old"}' } })
-  const held = holdUntil(engine, policy, start + 1000)
-  const sleep = (milliseconds: number): Promise<void> => {
-    engine.files.set(policy, '{"words":"old","theirs":1}')
-    return held.clock.sleep(milliseconds)
-  }
-  const $ = { ...held, clock: { ...held.clock, sleep } }
-  expect(await changeJson($, makeScope(), policy, asNote, () => ({ words: 'new' }))).toEqual({ kind: 'written' })
-  expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'new', theirs: 1 })
-})
-
-test('a file that cannot even be read while it is held is changed once it is free', async () => {
-  const { $, files } = makeEngine({ now: start, files: { [policy]: '{"words":"old"}' } })
-  const read = async (path: string): Promise<string> => {
-    if ((await $.clock.now()) < start + 1000) throw new Error(`orchestra: $.fs.read(${path}) failed: EBUSY`)
-    return $.fs.read(path)
-  }
-  const shut = { ...$, fs: { ...$.fs, read } } as EngineInterface
-  expect(await changeJson(shut, makeScope(), policy, asNote, () => ({ words: 'new' }))).toEqual({ kind: 'written' })
-  expect(JSON.parse(files.get(policy) ?? '')).toEqual({ words: 'new' })
-})
-
-test('changes of one file at the same moment are all kept', async () => {
-  const { $, files } = makeEngine({ files: { [policy]: '{"words":""}' } })
-  const add = (letter: string) =>
-    changeJson($, makeScope(), policy, asNote, (old) => ({ words: `${old?.words ?? ''}${letter}` }))
-  await Promise.all(['a', 'b', 'c', 'd'].map(add))
-  expect(JSON.parse(files.get(policy) ?? '')).toEqual({ words: 'abcd' })
-})
-
-const work = `${data}/booking-page`
-
-test('a write into a work and each new try of one is asked for first, and no other write', async () => {
-  const engine = makeEngine()
-  let asked = 0
-  const scope = makeScope(() => {
-    asked += 1
-    return null
-  })
-  await writeText(engine.$, scope, policy, 'new')
-  expect(asked).toBe(0)
-  engine.holdFile(`${work}/work.json`, 'EPERM', 2)
-  expect(await writeText(engine.$, scope, `${work}/work.json`, '{}')).toEqual({ kind: 'written' })
-  expect(asked).toBe(3)
-})
-
-test('of two callers that make one file at once, one makes it and the other finds it taken, and a held one is tried again', async () => {
-  const { $, files, steps, holdFile } = makeEngine()
-  const path = `${work}/briefs/S1-BUILD.md`
-  const made = await Promise.all(['first', 'second'].map((text) => createText($, makeScope(), path, text)))
-  expect(made).toEqual([{ kind: 'written' }, { kind: 'taken' }])
-  expect(files.get(path)).toBe('first')
-  expect(steps.filter((one) => one.startsWith('rename '))).toHaveLength(1)
-  expect([...files.keys()].filter(isUnfinished)).toEqual([])
-  const held = `${work}/briefs/S2-BUILD.md`
-  holdFile(held, 'EPERM', 1)
-  expect(await createText($, makeScope(), held, 'text')).toEqual({ kind: 'written' })
-})
-
-test('a file is removed, one that is gone counts as removed, and one that is held is named', async () => {
-  const { $, files } = makeEngine({ files: { [policy]: 'old' } })
-  const shut = { ...$, fs: { ...$.fs, remove: () => Promise.reject(new Error('$.fs.remove(x) failed: EBUSY')) } }
-  expect(
-    await removeFile(
-      shut,
-      makeScope(() => null, 0),
-      policy,
-    ),
-  ).toEqual({ kind: 'held', path: policy })
-  expect(await removeFile($, makeScope(), policy)).toEqual({ kind: 'written' })
-  expect(await removeFile($, makeScope(), policy)).toEqual({ kind: 'written' })
-  expect(files.size).toBe(0)
-})
-
-const asLine: Form<JsonObject> = (value) => ({ kind: 'fits', value: value as JsonObject })
-const numbersOf = (lines: readonly JsonObject[]): unknown[] => lines.map((line) => line.n)
-
-test('lines past 1 MiB stand in two segments, all there and in order', async () => {
+test('changes of one file at the same moment are all kept, also past one that breaks', async () => {
   const { $, files } = makeEngine()
-  const filler = 'x'.repeat(100_000)
-  const numbers = Array.from({ length: 15 }, (_, n) => n)
-  // Half of them one after the other, and half at the same moment.
-  for (const n of numbers.slice(0, 7)) await appendLine($, makeScope(), `${work}/log`, { n, filler })
-  await Promise.all(numbers.slice(7).map((n) => appendLine($, makeScope(), `${work}/log`, { n, filler })))
-  expect([...files.keys()]).toEqual([`${work}/log/0001.jsonl`, `${work}/log/0002.jsonl`])
-  const lines = [...files.values()].map((text) => text.trimEnd().split('\n').length)
-  expect(lines).toEqual([11, 4])
-  const { items, unreadable } = await readLines($, `${work}/log`, asLine)
-  expect([numbersOf(items), unreadable]).toEqual([numbers, []])
-  expect(numbersOf((await readLines($, `${work}/log`, asLine, 5)).items)).toEqual([10, 11, 12, 13, 14])
-})
-
-test('a single file of lines gets its line or several in one write, and an empty one is named and left', async () => {
-  const path = `${work}/rulings.jsonl`
-  const { $, files, steps } = makeEngine()
-  await appendLine($, makeScope(), path, { n: 1 })
-  await appendLines($, makeScope(), path, [{ n: 2 }, { n: 3 }])
-  await appendLines($, makeScope(), path, [])
-  expect(files.get(path)).toBe('{"n":1}\n{"n":2}\n{"n":3}\n')
-  expect(steps.filter((step) => step.startsWith('rename'))).toHaveLength(2)
-  files.set(path, '')
-  expect((await appendLine($, makeScope(), path, { n: 3 })).kind).toBe('unreadable')
-  expect(files.get(path)).toBe('')
-  expect((await readLines($, `${work}/none.jsonl`, asLine)).items).toEqual([])
-})
-
-test('a file that cannot be read for another reason is named at once, without a wait', async () => {
-  const { $ } = makeEngine({ files: { [policy]: '{"words":"old"}' } })
-  const waits: number[] = []
-  for (const end of ['failed: EISDIR', 'refused: over 4194304 bytes']) {
-    const read = () => Promise.reject(new Error(`orchestra: $.fs.read(x) ${end}`))
-    const odd = timeWaits({ ...$, fs: { ...$.fs, read } }, waits)
-    expect((await changeJson(odd, makeScope(), policy, asNote, () => ({ words: 'new' }))).kind).toBe('unreadable')
-  }
-  expect(waits).toEqual([])
-})
-
-test('a handler given up, or a folder taken, while the file is read writes nothing', async () => {
-  const path = `${data}/meadow/work.json`
-  const { $, files } = makeEngine({ files: { [path]: '{"words":"old"}' } })
-  const given = new AbortController()
-  let isTaken = false
-  const during = (act: () => void): EngineInterface => {
-    const read = (file: string): Promise<string> => {
-      act()
-      return $.fs.read(file)
-    }
-    return { ...$, fs: { ...$.fs, read } } as EngineInterface
-  }
-  const change = () => ({ words: 'new' })
-  const abort = during(() => {
-    given.abort()
-  })
-  const stopped = { kind: 'stopped' } as const
-  expect(
-    await changeJson(
-      abort,
-      makeScope(() => null, 0, given.signal),
-      path,
-      asNote,
-      change,
-    ),
-  ).toEqual(stopped)
-  const take = during(() => {
-    isTaken = true
-  })
-  expect(
-    await changeJson(
-      take,
-      makeScope(() => (isTaken ? stopped : null)),
-      path,
-      asNote,
-      change,
-    ),
-  ).toEqual(stopped)
-  expect(files.get(path)).toBe('{"words":"old"}')
-})
-
-test('a change that throws takes no other with it', async () => {
-  const { $, files } = makeEngine({ files: { [policy]: '{"words":""}' } })
   const add = (letter: string) =>
-    changeJson($, makeScope(), policy, asNote, (old) => {
-      if (letter === 'x') throw new Error('x is no letter')
-      return { words: `${old?.words ?? ''}${letter}` }
+    changeText($, file, (old) => {
+      if (letter === 'x') throw new Error('planted')
+      return `${old ?? ''}${letter}`
     })
-  const ends = await Promise.allSettled(['a', 'x', 'b'].map(add))
-  expect(ends.map(({ status }) => status)).toEqual(['fulfilled', 'rejected', 'fulfilled'])
-  expect(JSON.parse(files.get(policy) ?? '')).toEqual({ words: 'ab' })
+  const ended = await Promise.allSettled(['a', 'x', 'b', 'c'].map(add))
+  expect([ended.map(({ status }) => status), files.get(file)]).toEqual([
+    ['fulfilled', 'rejected', 'fulfilled', 'fulfilled'],
+    'abc',
+  ])
 })
 
-test('a folder this account may not write into is named as a held file is, and is no fault', async () => {
-  const { $, files } = makeEngine({ files: { [policy]: 'old' } })
-  const write = (path: string): Promise<void> =>
-    Promise.reject(new Error(`orchestra: $.fs.write(${path}) failed: EACCES`))
-  const barred = { ...$, fs: { ...$.fs, write } } as unknown as EngineInterface
-  expect(await writeText(barred, makeScope(), policy, 'new')).toEqual({ kind: 'held', path: policy })
-  expect([...files]).toEqual([[policy, 'old']])
+test('a file that cannot be read is named and never written over', async () => {
+  const { $, files, steps } = makeEngine({ files: { [file]: 'mine' } })
+  const shut = standIn($, { fs: { read: () => Promise.reject(new Error(`orchestra: $.fs.read(${file}) failed: EIO`)) } })
+  await expect(changeText(shut, file, () => 'new')).rejects.toThrow(file)
+  expect([files.get(file), steps]).toEqual(['mine', []])
 })
 
-test('an unfinished file that could not be written whole goes, and the failure is thrown', async () => {
-  const { $, files } = makeEngine({ files: { [policy]: 'old' } })
-  const write = async (path: string, text: string): Promise<void> => {
-    await $.fs.write(path, text.slice(0, 1))
+test('an unfinished file that could not be written whole goes', async () => {
+  const { $, files } = makeEngine()
+  const write = async (path: string): Promise<void> => {
+    await $.fs.write(path, 'ha')
     throw new Error(`orchestra: $.fs.write(${path}) failed: ENOSPC`)
   }
-  const full = { ...$, fs: { ...$.fs, write } } as EngineInterface
-  await expect(writeText(full, makeScope(), policy, 'new')).rejects.toThrow('ENOSPC')
-  expect([...files]).toEqual([[policy, 'old']])
+  await expect(changeText(standIn($, { fs: { write } }), file, () => 'half')).rejects.toThrow('ENOSPC')
+  expect([...files]).toEqual([])
+})
+
+test('a file of lines gets several in one write, and a damaged line costs that one alone', async () => {
+  const { $, files, steps } = makeEngine({ files: { [file]: '{"at":1}\n{"at":\n' } })
+  await addLines($, file, [{ at: 3 }, { at: 4 }])
+  expect(steps.length).toBe(2)
+  expect(files.get(file)).toBe('{"at":1}\n{"at":\n{"at":3}\n{"at":4}\n')
+  expect(await readLines($, file)).toEqual([{ at: 1 }, { at: 3 }, { at: 4 }])
+})
+
+test('a conversation finds the work it holds, also once that has ended, and none that another went on with', async () => {
+  const names = async (work: Parameters<typeof workRecord>[0]) => {
+    const { $ } = makeCaller({ work })
+    return [(await findOwnWork($))?.name, (await findLastWork($))?.name]
+  }
+  expect(await names({})).toEqual(['shop', 'shop'])
+  expect(await names({ endedAt: '2026-01-03T00:00:00.000Z' })).toEqual([undefined, 'shop'])
+  expect(await names({ conversations: [me, 'another'] })).toEqual([undefined, undefined])
+})
+
+test('a plain chat is told that it holds no work without a look at any file', async () => {
+  const { $ } = makeCaller()
+  const shut = standIn($, { fs: { read: () => Promise.reject(new Error('planted')) } })
+  expect(await findOwnWork(shut)).toBe(null)
+})
+
+test('a record that another conversation holds by now is not changed, and `takeWork` alone goes on with it', async () => {
+  const { $, record, state } = makeCaller({ work: { conversations: [me, 'another'] } })
+  expect(await changeWork($, 'shop', () => ({ gateAt: 'c1' }))).toBe(null)
+  expect(record()).toEqual(workRecord({ conversations: [me, 'another'] }))
+  state.delete('heldWork')
+  const taken = await takeWork($, 'shop', (old) => ({ ...(old ?? workRecord()), gateAt: 'c1' }))
+  expect([taken, state.get('heldWork')]).toEqual([workRecord({ conversations: ['another', me], gateAt: 'c1' }), 'shop'])
+  expect(record()).toEqual(taken)
+})
+
+test('a conversation that is opened again knows its work, since the transcript keeps the name', async () => {
+  const { $ } = makeCaller()
+  const lasting: unknown[] = []
+  const set: typeof $.state.set = (ref, value, options) => {
+    if (options?.lasts === 'transcript') lasting.push([ref.key, value])
+    return $.state.set(ref, value)
+  }
+  await takeWork(standIn($, { state: { set } }), 'shop', () => workRecord())
+  expect(lasting).toEqual([['heldWork', 'shop']])
+})
+
+test('a damaged record is named, never written over, and hides no other work', async () => {
+  for (const text of ['{"format":2,', '[]', JSON.stringify({ ...workRecord(), format: 3 }), '{"format":2,"name":"shop"}']) {
+    const other = `${data}/works/till/work.json`
+    const { $, files, steps } = makeCaller({
+      files: { [recordPath]: text, [other]: JSON.stringify(workRecord({ name: 'till' })) },
+    })
+    await expect(takeWork($, 'shop', () => workRecord())).rejects.toThrow(recordPath)
+    expect([files.get(recordPath), steps]).toEqual([text, []])
+    const { works, unreadable } = await readWorks($)
+    expect([works.map(({ name }) => name), unreadable.length, unreadable[0]?.includes(recordPath)]).toEqual([['till'], 1, true])
+  }
+})
+
+test('a file that the Finder left among the works is no damaged work', async () => {
+  const { $ } = makeCaller({ work: {}, files: { [`${data}/works/.DS_Store`]: '' } })
+  const read = (path: string) =>
+    path.includes('.DS_Store/') ? Promise.reject(new Error(`orchestra: $.fs.read(${path}) failed: ENOTDIR`)) : $.fs.read(path)
+  const { works, unreadable } = await readWorks(standIn($, { fs: { read } }))
+  expect([works.map(({ name }) => name), unreadable]).toEqual([['shop'], []])
 })

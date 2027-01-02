@@ -1,7 +1,7 @@
 {
   "name": "orchestra",
   "version": "1.0.0",
-  "description": "Takes a piece of work from your request to a checked result: a plan, agents that build and review it, and proof that each requirement is met.",
+  "description": "Takes a task from your own words to a finished result, checked by a second Claude.",
   "author": { "name": "Felix Zabudkin" },
   "repository": "https://github.com/felzab/orchestra",
   "license": "MIT",

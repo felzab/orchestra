@@ -1,53 +1,56 @@
 // What a shell command would make public, read from the command and from git's settings.
-import { gitCallOf, startedBy } from './shell-program.ts'
-import { readShell, type ShellCommand } from './shell.ts'
-import type { ShellCall } from './tool-calls.ts'
-
-type Part = ShellCommand['parts'][number]
+import {
+  type Command,
+  type GitCall,
+  gitCallOf,
+  onlyReads,
+  pathFrom,
+  readShell,
+  type Shell,
+  startedBy,
+  valuesOf,
+  type Variables,
+  writesFile,
+} from './shell.ts'
 
 // How a program's options are read
 
-export interface OptionForm {
+interface OptionForm {
   /** The letters behind which a value stands, in the same word or in the next. */
   readonly valued: string
-  /** The letters whose value stands in the same word alone, where they have one. */
-  readonly attached: string
   /** The long options whose value may stand in the next word. */
   readonly long: readonly string[]
 }
 
-export interface ReadOptions {
+interface ReadOptions {
   readonly options: readonly { readonly name: string; readonly value: string }[]
   readonly operands: readonly string[]
 }
 
-export function readOptions(args: readonly string[], { valued, attached, long }: OptionForm): ReadOptions {
+function readOptions(args: readonly string[], { valued, long }: OptionForm): ReadOptions {
   const options: { readonly name: string; readonly value: string }[] = []
   const operands: string[] = []
   const rest = [...args]
   for (let word = rest.shift(); word !== undefined; word = rest.shift()) {
     if (word === '--') return { options, operands: [...operands, ...rest] }
     if (word.startsWith('--')) {
-      const [, name = '', value] = /^([^=]*)(?:=([\s\S]*))?$/.exec(word) ?? []
+      const [, name = '', value] = /^([^=]*)(?:=([^]*))?$/.exec(word) ?? []
       options.push({ name, value: value ?? (long.includes(name) ? (rest.shift() ?? '') : '') })
     } else if (word.startsWith('-') && word !== '-') {
       let at = 1
-      for (; at < word.length && !`${valued}${attached}`.includes(word.charAt(at)); at += 1)
-        options.push({ name: `-${word.charAt(at)}`, value: '' })
+      for (; at < word.length && !valued.includes(word.charAt(at)); at += 1) options.push({ name: `-${word.charAt(at)}`, value: '' })
       if (at === word.length) continue
       const value = word.slice(at + 1)
-      const isNext = value === '' && valued.includes(word.charAt(at))
-      options.push({ name: `-${word.charAt(at)}`, value: isNext ? (rest.shift() ?? '') : value })
+      options.push({ name: `-${word.charAt(at)}`, value: value === '' ? (rest.shift() ?? '') : value })
     } else operands.push(word)
   }
   return { options, operands }
 }
 
 /** The options in front of what `gh` is to do. */
-export const ghForm: OptionForm = { valued: 'R', attached: '', long: ['--repo'] }
+const ghForm: OptionForm = { valued: 'R', long: ['--repo'] }
 const pushForm: OptionForm = {
   valued: 'o',
-  attached: '',
   long: ['--repo', '--push-option', '--receive-pack', '--exec', '--recurse-submodules'],
 }
 /** The other long options of `git push` that count here. */
@@ -102,7 +105,7 @@ function postIn(args: readonly string[]): (ReadOptions & { readonly verb: string
   if (valued === undefined) return null
   // Of a review `--comment` says its kind, and stands alone.
   const long = [...ghForm.long, ...longPost, ...(/ (?:close|reopen)$/.test(verb) ? ['--comment'] : [])]
-  return { verb, ...readOptions(args, { valued, attached: '', long }) }
+  return { verb, ...readOptions(args, { valued, long }) }
 }
 
 // What a command would make public
@@ -141,46 +144,45 @@ export interface Post {
   readonly isUnread: boolean
 }
 
-export interface Publishing {
-  /** Why the command may not run as it stands, whatever it would make public, or `null`. */
-  readonly refusal: 'notAlone' | 'skipsHooks' | 'pushesToo' | null
-  /** `null` where the command could not be read so far. */
-  readonly what: Push | Post | null
-}
+/** Why a command may not run as it stands, whatever it would make public. */
+export type Unfit = 'notAlone' | 'skipsHooks' | 'pushesToo'
 
 /** What stands in a word where the shell or git would put something else in. */
-const open = /[$`*?[{]/
-/** What a command that cannot be read to its end holds where it may publish behind that place. */
+const open = /[\0*?[{]/
+/** What a text holds that may publish, though it cannot be read to its end. */
 export const mayPublish =
   /\bgit\b[^\n;|&]*\spush\b|\bgh\s[^\n;|&]*\b(?:create|new|edit|comment|review|close|reopen|merge|revert)\b/i
 
-/** What the command publishes, or `null`. `cwd` is the folder it starts in. */
-export function publishingIn({ command, tool }: Pick<ShellCall, 'command' | 'tool'>, cwd: string): Publishing | null {
-  const read = readShell(command, tool, cwd)
-  const at = read.parts.findLastIndex((part) => publishedBy(part, tool) !== null)
-  const part = read.parts[at]
-  const published = part === undefined ? null : publishedBy(part, tool)
-  if (part === undefined || published === null) {
-    const isUnclear = !read.isWhole || read.parts.some(isPartedEarly)
-    return isUnclear && mayPublish.test(command) ? { refusal: 'notAlone', what: null } : null
+/** What the text publishes, in its order, or why it may not run, or `null`. `cwd` is the folder it starts in. */
+export function publishingIn(text: string, isPowerShell: boolean, cwd: string): readonly (Push | Post)[] | Unfit | null {
+  const { commands, variables, isWhole }: Shell = readShell(text, isPowerShell, cwd)
+  const calls = commands.map((command) => gitCallOf(command, variables, isPowerShell))
+  const kinds = commands.map((command, at) => publishedBy(command, calls[at] ?? null, isPowerShell))
+  const isLost = !isWhole || commands.some((command, at) => isPartedEarly(command, calls[at] ?? null))
+  if (kinds.every((kind) => kind === null)) return isLost && mayPublish.test(text) ? 'notAlone' : null
+  // What a command before it commits or writes would go out unread, but for a push that sends nothing.
+  const last = commands.findLastIndex((command, at) => {
+    const call = calls[at]
+    return kinds[at] === 'push' && call != null ? !sendsNothing(pushOf(command, call)) : kinds[at] !== null
+  })
+  const isAlone = commands.slice(0, Math.max(last, 0)).every((command, at) => kinds[at] !== null || (onlyReads(command) && !writesFile(command)))
+  if (!isWhole || !isAlone) return 'notAlone'
+  if (kinds.includes('repo')) return 'pushesToo'
+  const found: (Push | Post)[] = []
+  for (const [at, command] of commands.entries()) {
+    const call = calls[at]
+    if (kinds[at] === 'post') found.push(postOf(command, variables, isPowerShell))
+    if (kinds[at] !== 'push' || call === null || call === undefined) continue
+    if (readPush(call.args).options.some(({ name }) => name === '--no-verify')) return 'skipsHooks'
+    found.push(pushOf(command, call))
   }
-  // Another one behind a place that cannot be read would go out unread, and so would a commit made before it.
-  if (read.unread.some((one) => publishedBy(one, tool) !== null)) return { refusal: 'notAlone', what: null }
-  const before = read.parts.slice(0, at)
-  const [first, second] = before.filter((one) => !isHeredocAlone(one))
-  if (second !== undefined || (first !== undefined && !isMove(first))) return { refusal: 'notAlone', what: null }
-  if (published === 'repo') return { refusal: 'pushesToo', what: null }
-  if (published === 'post') return { refusal: null, what: postOf(part, before.filter(isHeredocAlone), read.variables, tool) }
-  const { args } = startedBy(part.words)
-  const { options } = readPush(gitCallOf(args).args)
-  const skipsHooks = options.some(({ name }) => name === '--no-verify')
-  return { refusal: skipsHooks ? 'skipsHooks' : null, what: pushOf(part, read.variables, tool) }
+  return found
 }
 
-/** What the part publishes, or `null`. `gh` knows `new` as another name for `create`. */
-function publishedBy({ filled, isParted }: Part, tool: ShellCall['tool']): 'push' | 'repo' | 'post' | null {
-  const { program, args } = startedBy(filled)
-  if (program === 'git') return gitCallOf(args).command === 'push' ? 'push' : null
+/** What the command publishes, or `null`. `gh` knows `new` as another name for `create`. */
+function publishedBy({ words, isParted }: Command, call: GitCall | null, isPowerShell: boolean): 'push' | 'repo' | 'post' | null {
+  if (call !== null) return call.command === 'push' ? 'push' : null
+  const { program, args } = startedBy(words)
   if (program !== 'gh') return null
   const { options, operands } = readOptions(args, ghForm)
   if (/^repo (?:create|new)$/.test(operands.slice(0, 2).join(' '))) {
@@ -191,79 +193,41 @@ function publishedBy({ filled, isParted }: Part, tool: ShellCall['tool']): 'push
   // These mostly send no text.
   if (isParted || !/ (?:review|close|reopen|merge|revert)$/.test(post.verb)) return 'post'
   const sendsText = post.options.some(({ name, value }) => value !== '' && fields.has(name))
-  return sendsText || hidesOptions(post, tool) ? 'post' : null
+  return sendsText || hidesOptions(post, isPowerShell) ? 'post' : null
 }
 
 /** Whether a variable of the shell's can hold options for `gh`, and a text with them. */
-function hidesOptions({ verb, operands }: NonNullable<ReturnType<typeof postIn>>, tool: ShellCall['tool']): boolean {
+function hidesOptions({ verb, operands }: NonNullable<ReturnType<typeof postIn>>, isPowerShell: boolean): boolean {
   // Behind the tag of a new release a list of files is ordinary, and a gist takes nothing but files.
   if (/^(?:release|gist) /.test(verb) && !verb.endsWith(' edit')) return false
   const isNew = / (?:create|new)$/.test(verb)
   // The others take one operand, mostly a number, which a variable may hold.
-  return withoutRedirects(operands.slice(2), tool).some(
-    (word, at) => isList(word, tool) || (word.includes('\0') && (isNew || at > 0)),
-  )
+  return operands.slice(2).some((word, at) => isList(word, isPowerShell) || (word.includes('\0') && (isNew || at > 0)))
 }
 
 /** Whether the word stands for several, as `"${ARGS[@]}"` and PowerShell's `@list` do. */
-const isList = (word: string, tool: ShellCall['tool']): boolean =>
-  tool === 'PowerShell' ? word.startsWith('@') : /\$\{\w+\[[@*]\]/.test(word)
+const isList = (word: string, isPowerShell: boolean): boolean =>
+  isPowerShell ? word.startsWith('@') : /\0\$\{\w+\[[@*]\]/.test(word)
 
 /** Whether a bracket of PowerShell stands before the word that says what the program is to do. */
-function isPartedEarly({ words, isParted }: Part): boolean {
-  const { program, args } = startedBy(words)
+function isPartedEarly({ words, isParted }: Command, call: GitCall | null): boolean {
   if (!isParted) return false
-  return program === 'git' ? gitCallOf(args).command === '' : program === 'gh' && readOptions(args, ghForm).operands.length < 2
+  const { program, args } = startedBy(words)
+  return call === null ? program === 'gh' && readOptions(args, ghForm).operands.length < 2 : call.command === ''
 }
 
-/** `"$(cat <<'EOF' ...)"` hands on a text that stands in the command. */
-const isHeredocAlone = ({ words, redirects }: Part): boolean =>
-  words.join(' ') === 'cat' && redirects.length === 1 && redirects[0]?.operator === '<<'
-
-const isMove = ({ words: [name = ''] }: Part): boolean =>
-  /^(?:cd|chdir|pushd|sl|set-location|push-location)$/i.test(name)
-
-/** A path as the program gets it, seen from a folder, or `null` where the command does not tell. */
-function pathFrom(folder: string | null, path: string, tool: ShellCall['tool']): string | null {
-  if (open.test(path)) return null
-  const [drive] = /^[A-Za-z]:/.exec(folder ?? '') ?? []
-  // Git Bash hands a program `/c/shop` as `C:/shop`, and in PowerShell a `/` in front is the root of the drive.
-  const onDrive = (): string =>
-    tool === 'Bash' ? path.replace(/^\/([A-Za-z])(?=\/|$)/, '$1:') : path.replace(/^[\\/](?![\\/])/, `${drive ?? ''}/`)
-  const plain = drive === undefined ? path : onDrive()
-  if (/^(?:[\\/~]|[A-Za-z]:)/.test(plain)) return plain
-  return folder === null ? null : `${folder}/${plain}`
-}
-
-/** The operands without the redirects, which stand among the words of PowerShell, a target of its own with each. */
-const withoutRedirects = (operands: readonly string[], tool: ShellCall['tool']): readonly string[] =>
-  tool === 'Bash'
-    ? operands
-    : operands.filter((word, at) => !/^[\d*]?>/.test(word) && !/^[\d*]?>>?$/.test(operands[at - 1] ?? ''))
-
-function pushOf(part: Part, variables: ShellCommand['variables'], tool: ShellCall['tool']): Push {
-  const started = startedBy(part.words)
-  const { args, folders, settings, namesCheckout } = gitCallOf(started.args)
-  const isElsewhere =
-    started.isElsewhere ||
-    namesCheckout ||
-    ['GIT_DIR', 'GIT_WORK_TREE'].some((name) => Object.hasOwn(variables, name)) ||
-    // It says what goes and where, and the command does not tell it.
-    settings.some((setting) => /^(?:push|remote|url|branch|submodule)\..*[$`]/i.test(setting))
-  const seenFrom = (from: string | null, path: string): string | null => pathFrom(from, path, tool)
-  const folder = isElsewhere ? null : folders.reduce(seenFrom, part.folder)
-  const { options, operands: all } = readPush(args)
-  const operands = withoutRedirects(all, tool)
+function pushOf({ isParted }: Command, { args, folder, settings }: GitCall): Push {
+  const { options, operands } = readPush(args)
   const has = (...names: readonly string[]): boolean => options.some(({ name }) => names.includes(name))
   const [named = options.find(({ name }) => name === '--repo')?.value ?? '', ...specs] = operands
   // It can hold the branches too, whatever stands behind it.
-  const holdsRefs = isList(named, tool) || (operands.length === 1 && /[$`]/.test(named))
-  const isUnnamed = holdsRefs || open.test(named) || (part.isParted && operands.length === 0)
+  const holdsRefs = named.startsWith('@') || /\[[@*]\]/.test(named) || (operands.length === 1 && named.includes('\0'))
+  const isUnnamed = holdsRefs || open.test(named) || (isParted && operands.length === 0)
   const sendsNothing = has('--dry-run', '-n')
   const refs = (): Push['refs'] => {
     if (sendsNothing) return []
     if (has('--mirror')) return 'every'
-    if (part.isParted || has('--all', '--branches')) return 'all'
+    if (isParted || has('--all', '--branches')) return 'all'
     if (has('--delete', '-d')) return []
     if (holdsRefs) return 'all'
     if (specs.length > 0) return refsOf(specs)
@@ -272,23 +236,26 @@ function pushOf(part: Part, variables: ShellCommand['variables'], tool: ShellCal
   }
   return {
     kind: 'push',
-    folder,
+    // It says what goes and where, and the command does not tell it.
+    folder: settings.some((setting) => /^(?:push|remote|url|branch|submodule)\..*\0/i.test(setting)) ? null : folder,
     remote: isUnnamed ? null : named,
     refs: refs(),
     hasTags: !sendsNothing && has('--tags', '--follow-tags'),
     submodules: has('--no-recurse-submodules')
       ? 'no'
       : (options.findLast(({ name }) => name === '--recurse-submodules')?.value ?? null),
-    settings: settings.filter((setting) => !/[$`]/.test(setting)),
+    settings: settings.filter((setting) => !setting.includes('\0')),
   }
 }
 
+/** Whether it only takes branches away, or is a trial. */
+const sendsNothing = ({ refs, hasTags }: Push): boolean => refs.length === 0 && !hasTags
+
 function refsOf(specs: readonly string[]): readonly Ref[] | 'all' {
-  const plain = specs.map((spec, index) =>
-    (specs[index - 1] === 'tag' ? `refs/tags/${spec}` : spec).replace(/^\+/, ''),
-  )
+  const plain = specs.map((spec) => spec.replace(/^\+/, ''))
   if (plain.some((spec) => spec === ':' || open.test(spec))) return 'all'
   return plain.flatMap((spec, index) => {
+    // `tag v1` is `v1`, which git takes for the tag wherever there is one.
     if (spec === 'tag' && index < plain.length - 1) return []
     const [source = '', target = source] = spec.split(':')
     // Without a source it deletes.
@@ -296,65 +263,39 @@ function refsOf(specs: readonly string[]): readonly Ref[] | 'all' {
   })
 }
 
-/** One variable that the shell puts in, as `ShellPart.filled` marks it. */
-const filledIn = /\0\$(?:(\w+)|\{(\w+)\})?/
-
-/** The word with each value its variables are set to in the command, or `null` where one is not written there. */
-function valuesOf(word: string, variables: ShellCommand['variables']): readonly string[] | null {
-  let texts = [word]
-  for (let found = filledIn.exec(word); found !== null; found = filledIn.exec(texts[0] ?? '')) {
-    const values = variables[found[1] ?? found[2] ?? ''] ?? []
-    // A value with a variable of its own is not worked out.
-    if (values.length === 0 || values.some((value) => /\$[A-Za-z_{(]/.test(value))) return null
-    texts = texts.flatMap((text) => values.map((value) => text.replace(filledIn, () => value)))
-  }
-  return texts
-}
-
-/** `heredocs` are those whose text the shell puts into this part. */
-function postOf(
-  part: Part,
-  heredocs: readonly Part[],
-  variables: ShellCommand['variables'],
-  tool: ShellCall['tool'],
-): Post {
-  const started = startedBy(part.filled)
-  const { verb, options, operands } = postIn(started.args) ?? { verb: '', options: [], operands: [] }
+function postOf({ words, folder, redirects, isParted }: Command, variables: Variables, isPowerShell: boolean): Post {
+  const { args, isElsewhere } = startedBy(words)
+  const { verb, options, operands } = postIn(args) ?? { verb: '', options: [], operands: [] }
   const thing = verb.split(' ')[0] as Post['thing']
   const texts: { what: 'title' | 'text' | 'tag'; text: string }[] = []
   const files: string[] = []
-  const [, , ...named] = withoutRedirects(operands, tool)
+  const [, , ...named] = operands
   // What stands behind a bracket of PowerShell is out of reach, and so are options that a variable holds.
-  let isUnread = part.isParted || hidesOptions({ verb, options, operands }, tool)
+  let isUnread = isParted || hidesOptions({ verb, options, operands }, isPowerShell)
   const add = <T>(list: T[], found: readonly T[] | null): void => {
     if (found === null) isUnread = true
     else list.push(...found)
   }
-  const typed = heredocs.map(({ redirects: [redirect] }) => valuesOf(redirect?.filled ?? '', variables))
-  if (typed.includes(null)) isUnread = true
-  const addTexts = (what: 'title' | 'text' | 'tag', word: string): void => {
-    const isHeredoc = /^\$\(\s*cat\s*<</.test(word)
-    const found = isHeredoc ? typed.flatMap((one) => one ?? []) : valuesOf(word, variables)
-    add(texts, found?.map((text) => ({ what, text })) ?? null)
+  const addText = (what: 'title' | 'text' | 'tag', word: string): void => {
+    add(texts, valuesOf(word, variables)?.map((text) => ({ what, text })) ?? null)
   }
   const addFile = (word: string): void => {
-    const input = part.redirects.findLast(({ operator }) => operator.startsWith('<'))
+    const input = redirects.findLast(({ operator }) => operator.startsWith('<'))
     if (word !== '-') add(files, valuesOf(word, variables))
     else if (input === undefined) isUnread = true
-    else if (input.operator === '<') add(files, valuesOf(input.filled, variables))
-    else addTexts('text', input.filled)
+    else if (input.operator === '<') add(files, valuesOf(input.target, variables))
+    else addText('text', input.target)
   }
   for (const { name, value: given } of options) {
     // `-b=text` is `-b text` to `gh`.
     const value = /^-\w$/.test(name) ? given.replace(/^=/, '') : given
     const field = fields.get(name)
     if (field === 'file') addFile(value)
-    else if (field !== undefined) addTexts(field, value)
+    else if (field !== undefined) addText(field, value)
   }
-  if (thing === 'release' && named[0] !== undefined) addTexts('tag', named[0])
+  if (thing === 'release' && named[0] !== undefined) addText('tag', named[0])
   if (thing === 'gist') for (const file of named.length === 0 ? ['-'] : named) addFile(file)
-  const folder = started.isElsewhere ? null : part.folder
-  const paths = files.map((file) => pathFrom(folder, file, tool))
+  const paths = files.map((file) => pathFrom(isElsewhere ? null : folder, file, isPowerShell))
   return {
     kind: 'post',
     thing,

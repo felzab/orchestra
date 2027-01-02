@@ -37,7 +37,7 @@ export const refsIn = (printed: string) =>
   [...printed.matchAll(/(\w+) ([^\0]+)\0([^\0]*)\0/g)].map(([, id = '', name = '', message = '']) => ({ id, name, message }))
 
 /** The options for `git log` and `git rev-list` to leave out what `knownInput` names. */
-export const lessKnown = ['--ignore-missing', '--stdin']
+const lessKnown = ['--ignore-missing', '--stdin']
 /** The input that leaves out these commits with all before them. One that is not on this computer is passed over. */
 export const knownInput = (known: readonly string[]): string => known.map((id) => `^${id}\n`).join('')
 

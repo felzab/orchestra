@@ -1,22 +1,28 @@
-// How many lines were changed, for every place that counts them.
+// What `git diff --numstat -z --find-renames` prints, read.
 
-/**
- * The added and deleted lines that `git diff --numstat` prints, called without `-z`, and the lines of each new file, given
- * by its text. A binary file counts as no line.
- */
-export function countLines(numstat: string, newFiles: readonly string[]): number {
-  // A binary file has a hyphen in the place of each number.
-  const changed = [...numstat.matchAll(/^(\d+)\t(\d+)\t/gm)].map(
-    ([, added, deleted]) => Number(added) + Number(deleted),
-  )
-  return [...changed, ...newFiles.map(linesOf)].reduce((sum, count) => sum + count, 0)
+export interface Changes {
+  /** How many files differ, a moved one counted once. */
+  readonly files: number
+  /** The added and deleted lines, without those of lock files, which say nothing of the size of a work. */
+  readonly lines: number
+  /** Whether a file changed in which Git counts no lines, such as a workbook. */
+  readonly hasUncounted: boolean
 }
 
-/**
- * As git counts them: a last line without an end is one too, and a NUL near the beginning makes a file binary. A new file
- * is binary by its content alone here: that `.gitattributes` calls it so is not seen.
- */
-function linesOf(text: string): number {
-  if (text === '' || text.slice(0, 8000).includes('\0')) return 0
-  return text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
+/** Whether a program wrote the file to fix the versions of packages. */
+const isLockFile = (path: string): boolean =>
+  /(?:^|\/)(?:[^/]*[.-]lock(?:\.(?:json|ya?ml))?|bun\.lockb|npm-shrinkwrap\.json|gradle\.lockfile|go\.sum|Package\.resolved)$/.test(
+    path,
+  )
+
+export function changesIn(numstat: string): Changes {
+  // Behind the numbers of a moved file stand an empty name, the old one and the new one, and a file in which Git counts no lines
+  // has a hyphen for each number: https://git-scm.com/docs/git-diff, "Other diff formats".
+  const rows = [...numstat.matchAll(/(\d+|-)\t(\d+|-)\t(?:\0[^\0]+\0)?([^\0]+)\0/gy)]
+  const counted = rows.filter(([, added, , path = '']) => added !== '-' && !isLockFile(path))
+  return {
+    files: rows.length,
+    lines: counted.reduce((sum, [, added, deleted]) => sum + Number(added) + Number(deleted), 0),
+    hasUncounted: rows.some(([, added]) => added === '-'),
+  }
 }

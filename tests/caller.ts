@@ -1,261 +1,137 @@
-// A made-up call of an operation, for the tests of the dispatch and of what stands around it.
-import type { EngineInterface, On } from 'claude-code'
-import { keyOf } from '../mod/core/paths.ts'
-import type { Landing } from '../mod/core/landing.ts'
-import type { Helper, Work } from '../mod/core/records.ts'
-import type { Answer, Caller, JsonObject, Operation, Outcome } from '../mod/core/types.ts'
-import { makeScope } from '../mod/events/session.ts'
-import { answerCall, type Incoming, type Run } from '../mod/ops/do.ts'
-import { toolOf } from '../mod/ops/sections.ts'
-import { type Engine, type Given, makeEngine } from './engine.ts'
+// The made-up engine as a conversation of orchestra's has it: with a home folder, a project in `/shop`, and a work where a
+// test names one. Beside it what a test hands the whole mod, so that it runs as within Claude Code.
+import type { AgentStatus, On } from 'claude-code'
+import { mock, type MockClock } from 'claude-code/testing'
+import type { Check, Look, Work } from '../mod/core/work.ts'
+import type { AskedPage } from '../mod/io/asked.ts'
+import type { Fault } from '../mod/io/fault.ts'
+import { type Engine, type Given, makeEngine, now, standIn } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
+import { at, data, me, workRecord } from './records.ts'
 
-export const callers: readonly Caller[] = ['coordinator', 'agent', 'person']
-export const me = 'this-conversation'
-export const data = '/home/ada/.local/share/orchestra'
-export const held = `${data}/held/${await keyOf('/shop')}.json`
+export { data, me, workRecord }
 
-/** The made-up engine with the calls the operations make beside files, clock and state. */
-export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, string>> = {}) {
+/** A look that was answered at once, with `change` in it. */
+export const lookRecord = (change: Partial<Look> = {}): Look => ({
+  askedAt: at,
+  commit: null,
+  answeredAt: at,
+  status: 'completed',
+  tokens: null,
+  notOpened: null,
+  ...change,
+})
+
+/** The agent `a1`, which this conversation sent to check all of the work, with `change` in it. */
+export const checkRecord = (change: Partial<Check> = {}): Check => ({
+  agentId: 'a1',
+  errand: 'all',
+  olderFrom: null,
+  inPlaceOf: null,
+  share: null,
+  startedIn: me,
+  looks: [lookRecord()],
+  ...change,
+})
+
+export const recordPath = `${data}/works/shop/work.json`
+
+const pageItem = { kind: 'choose', question: 'Which corner?', number: 1, options: [{ name: 'Round' }, { name: 'Square' }] } as const
+const pageRound = { round: 1, title: 'The shop', file: '/pages/k3f2-1.html', items: [pageItem], digests: [], answers: null, takenAt: null, isSettled: false }
+const page: AskedPage = { page: 'k3f2', link: 'https://claude.ai/artifact/k3f2', rounds: [pageRound] }
+/** The work's page "The shop" on the person's account, where one question waits for them. */
+export const pageThatWaits = { [`${data}/works/shop/pages/page.json`]: JSON.stringify(page) }
+
+/** An agent as Claude Code lists it. */
+interface Listed {
+  readonly id: string
+  readonly type: string
+  status: AgentStatus
+  readonly tokenCount?: number
+}
+
+/** The made-up engine. `work` changes the record of the work it holds, and is left out where it holds none. */
+export function makeCaller({ work, ...given }: Given & { readonly work?: Partial<Work> } = {}) {
+  const files: Readonly<Record<string, string>> = work === undefined ? {} : { [recordPath]: JSON.stringify(workRecord(work)) }
   const engine = makeEngine({
     conversation: me,
     env: { HOME: '/home/ada' },
     ...given,
-    files: { '/shop/a.txt': '', ...given.files },
+    files: { '/shop/a.txt': '', '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', ...files, ...given.files },
   })
-  const tools: Record<string, unknown>[] = []
-  const $ = {
-    ...engine.$,
-    process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
+  if (work !== undefined) engine.state.set('heldWork', 'shop')
+  const agents: Listed[] = []
+  const tools: { readonly name: string }[] = []
+  const $ = standIn(engine.$, {
+    agent: { list: () => Promise.resolve([...agents]) },
     tool: {
       // No rule of the person's on any file.
       check: () => Promise.resolve({ decision: 'allow' }),
-      register: (spec: { name: string }) => {
-        const reason = refuses[spec.name]
-        if (reason !== undefined) return Promise.reject(new Error(reason))
-        tools.push(spec)
-        return Promise.resolve({ tool: toolOf(spec.name), dispose: () => Promise.resolve() })
+      // `TaskStop` alone, which finds an agent that runs.
+      call: ({ task_id: id }: { readonly task_id: string }) => {
+        const agent = agents.find((one) => one.id === id)
+        if (agent !== undefined) agent.status = 'killed'
+        return Promise.resolve(agent === undefined ? { isError: true, text: `No task found with ID: ${id}` } : {})
+      },
+      register: (tool: { readonly name: string }) => {
+        tools.push(tool)
+        return Promise.resolve({ tool: `mcp__orchestra__${tool.name}`, dispose: () => Promise.resolve() })
       },
     },
-  } as unknown as EngineInterface
-  return { ...engine, $, tools }
+  })
+  const record = (name = 'shop') => JSON.parse(engine.files.get(`${data}/works/${name}/work.json`) ?? 'null') as Work
+  return { ...engine, $, agents, tools, record }
 }
 
 /** The same engine in a folder with git, which a test makes by `makeGit(engine.files)` and calls itself beforehand. */
-export function withGit<E extends Pick<Engine, '$'>>(engine: E, git: MadeUpGit): E {
-  const process = {
-    run: (
-      [program = '', ...args]: readonly string[],
-      init: { readonly cwd?: string; readonly stdin?: string } = {},
-    ) => {
-      if (program !== 'git') return Promise.reject(new Error(`$.process.run(${program}) failed to start: ENOENT`))
-      // A setting for this call alone, as `-c core.hooksPath=<folder>`, changes nothing here.
-      const own = args.findIndex((arg, index) => arg !== '-c' && args[index - 1] !== '-c')
-      return Promise.resolve().then(() => git.run(init.cwd ?? '/shop', args.slice(own), init.stdin))
-    },
+function withGit<E extends Pick<Engine, '$'>>(engine: E, git: MadeUpGit): E {
+  const run = ([program = '', ...args]: readonly string[], init: { readonly cwd?: string; readonly stdin?: string } = {}) => {
+    if (program !== 'git') return engine.$.process.run([program, ...args])
+    // A setting for this call alone, as `-c core.hooksPath=<folder>`, changes nothing here.
+    const own = args.findIndex((arg, index) => arg !== '-c' && args[index - 1] !== '-c')
+    return Promise.resolve().then(() => git.run(init.cwd ?? '/shop', args.slice(own), init.stdin))
   }
-  const detect = ({ path }: { readonly path: string }) => {
-    const root = git.run(path, ['rev-parse', '--show-toplevel'])
-    if (root.exitCode !== 0) return Promise.resolve(null)
-    const head = git.run(path, ['rev-parse', '--verify', '--quiet', 'HEAD']).stdout.trim()
-    const branch = git.run(path, ['branch', '--show-current']).stdout.trim()
-    return Promise.resolve({
-      vcs: 'git',
-      root: root.stdout.trim(),
-      mainRoot: git.checkouts()[0]?.path ?? null,
-      revision: head === '' ? null : head,
-      branch: branch === '' ? null : branch,
-      defaultBranch: null,
-      remote: null,
-    })
-  }
-  return { ...engine, $: { ...engine.$, process, vcs: { detect } } as unknown as EngineInterface }
+  return { ...engine, $: standIn(engine.$, { process: { run } }) }
 }
 
 /** The same engine in a project: its folder has git, with one commit of what stands in it on `main`. */
-export function inProject<E extends Pick<Engine, '$' | 'files'>>(engine: E, folder = '/shop'): E & { made: MadeUpGit } {
+export function inProject<E extends Pick<Engine, '$' | 'files'>>(engine: E): E & { readonly made: MadeUpGit } {
   const made = makeGit(engine.files)
   for (const args of [
     ['init', '-b', 'main'],
     ['add', '-A'],
     ['commit', '-m', 'first'],
   ]) {
-    made.run(folder, args)
+    made.run('/shop', args)
   }
   return { ...withGit(engine, made), made }
 }
 
-export const run: Run = {
-  signal: new AbortController().signal,
-  budget: { remainingMs: 40_000 },
-  know: () => undefined,
+/** A project in whose folder these works stand, with these files beside their records. */
+export function withWorks(works: readonly Partial<Work>[], files: Readonly<Record<string, string>> = {}) {
+  const records = works.map(workRecord).map((work) => [`${data}/works/${work.name}/work.json`, JSON.stringify(work)] as const)
+  return inProject(makeCaller({ files: { ...Object.fromEntries(records), ...files } }))
 }
 
-export const planted = (handler: Operation['handler'], changes: Operation['changes'] = 'nothing'): Operation => ({
-  name: 'planted',
-  summary: 'Does what the test says',
-  input: { type: 'object', properties: {}, additionalProperties: false },
-  callers: ['coordinator', 'agent'],
-  changes,
-  handler,
-  byHand: ['Do the first thing.', 'Then do the second.'],
-})
-
-export const answering = (outcome: Outcome): Operation => planted(() => Promise.resolve(outcome))
-export const broken = (): Promise<never> => Promise.reject(new Error('planted'))
-export const ran = answering({ kind: 'ran', text: 'done' })
-
-export const callOf = (operation: string, caller: Caller, input: JsonObject = {}): Incoming => ({
-  operation,
-  input,
-  caller,
-  agentId: caller === 'agent' ? 'a0000000000000001' : null,
-  origin: caller === 'person' ? 'composer' : null,
-})
-
-/** Calls a planted operation, as the coordinator does unless another caller is named. */
-export const call = (
-  { $ }: Pick<Engine, '$'>,
-  operation: Operation,
-  caller: Caller = 'coordinator',
-): Promise<Answer> => answerCall($, { operations: [operation] }, callOf(operation.name, caller), run)
-
-export const faultsIn = ({ files }: Pick<Engine, 'files'>) =>
-  [...files.keys()].filter((path) => path.includes('/issues/'))
-
-/** The kinds of the log's lines. */
-export const logged = ({ files }: Pick<Engine, 'files'>): string[] =>
-  [...files]
-    .flatMap(([path, text]) => (path.includes('/log/') ? text.trim().split('\n') : []))
-    .map((line) => (JSON.parse(line) as { kind: string }).kind)
-
-export const recorded: Work = {
-  format: 1,
-  name: 'shop',
-  kind: 'build',
-  workspace: '/shop',
-  remote: null,
-  pluginVersion: '1.0.0',
-  createdAt: '2026-01-02T03:04:05+00:00',
-  confirmed: '2026-01-02T03:04:05+00:00',
-  end: null,
-  sessions: [
-    {
-      number: 1,
-      name: 'shop-1',
-      branch: null,
-      base: null,
-      conversations: [{ id: 'other', title: 'shop-1', since: '2026-01-02T03:04:05+00:00' }],
-      start: '2026-01-02T03:04:05+00:00',
-      end: null,
-      way: 'thorough',
-      wayReason: null,
-      stoppedAt: null,
-      beganAt: '0a1b2c3',
-      carried: [],
-    },
-  ],
-}
-
-/** A folder in which a conversation works whose session has no end. */
-export const worked = (conversation: string, change: Partial<Work['sessions'][0]> = {}): Given => ({
-  files: {
-    [held]: JSON.stringify({ conversation, title: 'shop-1', work: 'shop' }),
-    [`${data}/shop/work.json`]: JSON.stringify({
-      ...recorded,
-      sessions: recorded.sessions.map((session) => ({ ...session, ...change })),
-    }),
-  },
-})
-
-/** What a session's record holds besides once `open` has cut its branch at this commit. */
-export const cutAt = (commit: string, change: Partial<Work['sessions'][0]> = {}): Partial<Work['sessions'][0]> => ({
-  branch: 'shop-1',
-  base: 'main',
-  isBranchOurs: true,
-  beganAt: commit,
-  carried: [],
-  ...change,
-})
-
-/** The record and the index of an agent of the work `shop` that has a tree, as its spawn wrote them. */
-export function agentFiles(
-  agentId: string,
-  name: string,
-  change: Partial<Helper> = {},
-): Readonly<Record<string, string>> {
-  const tree = `/shop/.claude/worktrees/agent-${agentId}`
-  const branch = `worktree-agent-${agentId}`
-  const record: Helper = {
-    name,
-    session: 'shop-1',
-    state: 'running',
-    report: null,
-    agentId,
-    type: 'orchestra:writer',
-    job: 'build',
-    item: 'S1',
-    tree,
-    branch,
-    rounds: 1,
-    dispatchedAt: recorded.createdAt,
-    created: [
-      { kind: 'tree', path: tree, commit: '0a1b2c3' },
-      { kind: 'branch', name: branch },
-    ],
-    ...change,
-  }
-  const index = {
-    agentId,
-    workspace: '/shop',
-    work: 'shop',
-    name,
-    type: 'orchestra:writer',
-    session: 'shop-1',
-    conversation: me,
-    dispatchedAt: recorded.createdAt,
-  }
-  return {
-    [`${data}/started/${agentId}.json`]: JSON.stringify(index),
-    [`${data}/shop/agents/${name}.json`]: JSON.stringify(record),
-  }
-}
-
-/** The landing of S1-BUILD's work, one commit on one path, as `land` hands it to its phases. */
-export async function landingOf($: EngineInterface, change: Partial<Landing> = {}): Promise<Landing> {
-  return {
-    scope: await makeScope($, run),
-    work: 'shop',
-    folder: `${data}/shop`,
-    agent: { name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null },
-    item: { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] },
-    tree: {
-      agentId: 'a7',
-      path: '/shop/.claude/worktrees/agent-a7',
-      branch: 'worktree-agent-a7',
-      commit: '0a1b2c3',
-    },
-    sessionBranch: 'shop-1',
-    sessionTip: '0a1b2c3',
-    paths: ['src/till.ts'],
-    ownCommits: ['4d5e6f7'],
-    leftBySetUp: { files: [] },
-    ...change,
-  }
-}
+export const faultsIn = ({ files }: Pick<Engine, 'files'>): readonly Fault[] =>
+  (files.get(`${data}/faults.jsonl`) ?? '')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as Fault)
 
 /** What the person is shown beside the answers. */
-export const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>
+export const shownIn = ({ logged }: Pick<Engine, 'logged'>): readonly string[] =>
   logged.filter(({ to }) => to === 'transcript').map(({ text }) => text)
 
-/** An event a test may answer itself, since each takes one answer alone. */
-type OwnEvent = 'session.root' | 'session.start' | 'session.end' | 'prompt.submit' | 'command.run'
+/** The start of a conversation in the folder, as Claude Code tells the mod of it. */
+export const started = { cwd: '/shop', surface: null, isInteractive: true } as const
 
-/**
- * Answers the mod as Claude Code would, from the files in memory, but for the events of `own`. On Windows `/shop` arrives
- * as `C:\\shop`.
- */
-export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: string, own: readonly OwnEvent[] = []): void {
+/** An event a test may answer itself, since each takes one answer alone. */
+type OwnEvent = 'session.start' | 'session.end'
+
+/** Answers the mod as Claude Code would: each call from the engine, and each event but those of `own` as where nothing else hears of it. */
+export function answerFrom({ $, state }: Pick<Engine, '$' | 'state'>, on: On, own: readonly OwnEvent[] = []): MockClock {
+  // On Windows `/shop` arrives as `C:\shop`.
   const plain = (path = ''): string => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
   const tell = <T>(call: Promise<T>) =>
     call.then(
@@ -264,25 +140,46 @@ export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: strin
     )
   on('fs.read', (_$, e) => tell($.fs.read(plain(e.path))))
   on('fs.exists', (_$, e) => tell($.fs.exists(plain(e.path))))
-  on('fs.stat', (_$, e) => tell($.fs.stat(plain(e.path))))
+  on('fs.stat', (_$, e) => tell($.fs.stat(plain(e.path), { resolve: e.resolve })))
   on('fs.list', (_$, e) => tell($.fs.list(plain(e.path))))
   on('fs.write', (_$, e) => tell($.fs.write(plain(e.path), e.text)))
   on('fs.rename', (_$, e) => tell($.fs.rename(plain(e.from), plain(e.to))))
-  on('process.run', () => ({ deny: 'git failed to start: ENOENT' }))
-  on('vcs.detect', () => null)
-  on('ui.invalidate', () => ({ value: undefined }))
-  on('ui.log', () => ({ value: undefined }))
-  on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
-  on('session.id', () => ({ value: conversation }))
-  if (!own.includes('session.root')) on('session.root', () => ({ value: '/shop' }))
-  on('session.cwd', () => ({ value: '/shop' }))
+  on('fs.remove', (_$, e) => tell($.fs.remove(plain(e.path))))
+  on('process.run', (_$, e) => tell($.process.run(e.argv, e.init)))
+  on('env.get', (_$, e) => tell($.env.get(e.name)))
+  // The work it holds, as Claude Code gives it back with a transcript.
+  on('state.get', { plugin: 'orchestra', key: 'heldWork' }, (_$, e, next) =>
+    state.has('heldWork') ? { value: { value: state.get('heldWork'), version: 1 } } : next(e),
+  )
+  const clock = mock.clock(on, { now })
+  on('ui.invalidate', (_$, e) => {
+    $.ui.invalidate(e.event)
+    return { value: undefined }
+  })
+  on('ui.log', (_$, e) => {
+    $.ui.log(e.text, { to: e.to })
+    return { value: undefined }
+  })
+  on('session.info', () => tell($.session.info()))
+  on('session.version', () => tell($.session.version()))
+  on('session.id', () => tell($.session.id()))
+  on('session.root', () => tell($.session.root()))
+  on('session.usage', () => tell($.session.usage()))
+  on('session.redact', (_$, e) => tell($.session.redact(e.text)))
+  on('agent.list', () => tell($.agent.list()))
+  on('tool.register', async (_$, e) => {
+    await $.tool.register(e)
+    return { value: { tool: e.name } }
+  })
   if (!own.includes('session.start')) on('session.start', () => ({ cwd: '/shop' }))
-  on('session.measure', (_$, e) => ({ changed: e.changed }))
   if (!own.includes('session.end')) on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
-  // No figure of the week yet, as before the first reply.
-  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [] } }))
-  if (!own.includes('prompt.submit')) on('prompt.submit', (_$, e) => ({ text: e.text }))
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  on('prompt.submit', async (_$, e) => {
+    await $.prompt.submit(e)
+    return { text: e.text, ...(e.context && { context: e.context }) }
+  })
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
-  if (!own.includes('command.run')) on('command.run', () => ({ text: 'the page' }))
+  on('command.run', () => ({ text: 'the page' }))
   on('tool.offer', () => ({ isOffered: true }))
+  return clock
 }

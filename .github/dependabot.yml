@@ -18,9 +18,6 @@ updates:
       # Until typescript-eslint accepts TypeScript 7.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
-      # Its major is that of the Node in `.node-version`, and moves with it.
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

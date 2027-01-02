@@ -4,14 +4,6 @@ title: "question: "
 labels: ["question"]
 body:
   - type: input
-    id: kind
-    attributes:
-      label: Kind
-      description: Already filled in. Leave it as it is.
-      value: question
-    validations:
-      required: true
-  - type: input
     id: versions
     attributes:
       label: Versions
@@ -34,19 +26,3 @@ body:
     attributes:
       label: Expected
       description: What you want to do with the answer, or what you think it is.
-  - type: input
-    id: signature
-    attributes:
-      label: Signature
-      description: Already filled in. Leave it as it is.
-      value: none
-    validations:
-      required: true
-  - type: input
-    id: filed-by
-    attributes:
-      label: Filed by
-      description: Already filled in. Leave it as it is.
-      value: a person, on the website
-    validations:
-      required: true

@@ -1,25 +1,21 @@
-// Every text orchestra gives for its own tracker: one title, seven sections, and the link that opens the tracker's form
-// with both filled in. Orchestra sends none of them; the person does, on GitHub.
+// A text for orchestra's own tracker, and the link that opens the tracker's form with it filled in.
 import { issueTexts as texts, repository } from '../text/issue.ts'
-import type { FaultReport } from './fault.ts'
-import { fenceOf } from './report.ts'
 
-export type IssueKind = 'fault' | 'report' | 'question' | 'wish'
+export type IssueKind = 'report' | 'question' | 'wish'
 
-export interface IssueSections {
-  /** What stands behind the kind in the title. */
-  readonly line: string
-  readonly versions: FaultReport['versions']
+/** What stands in a form's fields, each under the field's id in `.github/ISSUE_TEMPLATE/`. */
+export interface IssueFields {
+  readonly versions: string
   readonly where: string
   readonly what: string
   readonly expected: string
-  /** That of a fault. */
+  /** That of a fault, by which reports of the same one are found. */
   readonly signature?: string
 }
 
 export interface IssueText {
-  readonly title: string
-  readonly body: string
+  /** The whole text in a block, which keeps each line where it stands and can be copied whole. */
+  readonly block: string
   readonly link: string
   /** Whether the link fills in every field, and not the title alone. */
   readonly isFilled: boolean
@@ -29,36 +25,28 @@ export interface IssueText {
 const longestLink = 1900
 
 /**
- * The one text of its kind. Words of a person's are masked before they come here. The link fills in the fields of a form
- * by their ids:
+ * The link fills in the fields of a form by their ids:
  * https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-an-issue, "Creating an issue from
  * a URL query"
  */
-export function issueText(kind: IssueKind, { line, versions, where, what, expected, signature }: IssueSections): IssueText {
-  const title = `${kind}: ${line}`
-  const fields: Readonly<Record<keyof typeof texts.headings, string>> = {
-    kind,
-    versions: texts.versions(versions.plugin, versions.claudeCode, versions.system),
-    where,
-    what,
-    expected,
-    signature: signature ?? texts.noSignature,
-    'filed-by': texts.filedBy,
-  }
-  // The tracker has no form of its own for a fault.
-  const template = `${kind === 'fault' ? 'report' : kind}.yml`
+export function issueText(kind: IssueKind, about: string, fields: IssueFields): IssueText {
+  const title = `${kind}: ${about}`
   const linkWith = (parts: Readonly<Record<string, string>>): string =>
-    `https://github.com/${repository}/issues/new?${new URLSearchParams(parts).toString()}`
-  const filled = linkWith({ template, title, ...fields })
+    `https://github.com/${repository}/issues/new?${new URLSearchParams({ template: `${kind}.yml`, title, ...parts }).toString()}`
+  const given = Object.entries(fields) as (readonly [keyof IssueFields, string])[]
+  const text = [`${texts.title}: ${title}`, ...given.map(([name, words]) => `${texts.fields[name]}: ${words}`)].join('\n')
+  const fence = fenceOf(text)
+  const filled = linkWith({ ...fields })
   const isFilled = filled.length <= longestLink
-  const names = Object.keys(texts.headings) as (keyof typeof texts.headings)[]
-  return {
-    title,
-    body: names.map((name) => `${texts.headings[name]}: ${fields[name]}`).join('\n'),
-    link: isFilled ? filled : linkWith({ template, title }),
-    isFilled,
-  }
+  return { block: `${fence}text\n${text}\n${fence}`, link: isFilled ? filled : linkWith({}), isFilled }
 }
+
+/**
+ * One backtick more than the longest run of them in the text, and at least three: only a line of as many closes the block
+ * (CommonMark 0.31.2, section 4.5, https://spec.commonmark.org/0.31.2/#fenced-code-blocks).
+ */
+const fenceOf = (text: string): string =>
+  '`'.repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((run) => run.length + 1)))
 
 /**
  * The text with `~` in the place of the home folder, whose name is mostly the person's, as programs usually write it: with
@@ -81,42 +69,3 @@ export function withoutHome(text: string, home: string): string {
 }
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/**
- * The text as the person reads it: the link by itself, and what it is to publish in one block, which keeps each line where it
- * stands and can be copied whole. `last` is the sentence on an update.
- */
-export function shownText({ title, body, link }: IssueText, opening: string, last: string): string {
-  const text = `${texts.title(title)}\n${body}`
-  const fence = fenceOf(text)
-  return [opening, link, `${fence}text\n${text}\n${fence}`, last].join('\n\n')
-}
-
-/** What a recorded fault says, out of its own fields and nothing else. */
-export function sectionsOf({ signature, versions, where, what }: FaultReport): IssueSections {
-  const read = (value: unknown): string | null => (typeof value === 'string' ? value : null)
-  const name = read(what.class) ?? ''
-  const message = read(what.message)
-  // GitHub reads a field as Markdown, in which angle brackets make a tag that does not show.
-  const frames = Array.isArray(what.frames) ? what.frames.map((one) => String(one).replace('<anonymous>', 'anonymous')) : []
-  // The error of a failed call has no frame of its own. Those beside it are of the helpers that wrap a step or a part, and
-  // say nothing of what broke.
-  const own = frames.find((frame) => !/^(?:step|askPart|orFault):/.test(frame))
-  const place = /^\$(?:\.\w+)+/.exec(message ?? '')?.[0] ?? own ?? null
-  const operation = read(where.operation)
-  const places = Object.entries(texts.places).flatMap(([field, label]) => {
-    const value = read(where[field])
-    // "another tool" and "another agent" say already what they are.
-    return value === null ? [] : [value.startsWith('another ') ? value : `${label} ${value}`]
-  })
-  return {
-    line: [name, ...(operation === null ? [] : ['in', operation]), ...(place === null ? [] : ['at', place])].join(' '),
-    versions,
-    where: places.join(', '),
-    what:
-      [name, ...(message === null ? [] : [message])].join(': ') +
-      (frames.length === 0 ? '' : `, at ${frames.join(', ')}`),
-    expected: texts.noError,
-    signature,
-  }
-}

@@ -1,0 +1,59 @@
+{
+  "format": 2,
+  "name": "shedbook",
+  "folder": "/shedbook",
+  "kind": "question",
+  "conversations": [
+    "sample"
+  ],
+  "title": "shedbook",
+  "level": "thorough",
+  "beganAt": "2026-06-08T08:00:00.000Z",
+  "wishAt": "2026-06-08T08:00:00.000Z",
+  "workedAt": "2026-06-08T08:00:00.000Z",
+  "from": null,
+  "stoodOn": "main",
+  "checks": [
+    {
+      "agentId": "a0000000000000001",
+      "errand": "all",
+      "inPlaceOf": null,
+      "startedIn": "sample",
+      "looks": [
+        {
+          "askedAt": "2026-06-08T08:00:00.000Z",
+          "commit": null,
+          "answeredAt": "2026-06-08T08:20:00.000Z",
+          "status": "completed",
+          "tokens": null
+        }
+      ]
+    },
+    {
+      "agentId": "a0000000000000002",
+      "errand": "harm",
+      "inPlaceOf": null,
+      "startedIn": "sample",
+      "looks": [
+        {
+          "askedAt": "2026-06-08T08:00:00.000Z",
+          "commit": null,
+          "answeredAt": "2026-06-08T08:20:00.000Z",
+          "status": "completed",
+          "tokens": null
+        }
+      ]
+    }
+  ],
+  "gateAt": null,
+  "gateSeconds": null,
+  "settings": {},
+  "mayUseCredits": null,
+  "awaySince": null,
+  "told": [],
+  "stoppedAt": null,
+  "weekAt": null,
+  "endedAt": "2026-06-08T08:30:00.000Z",
+  "nextStage": null,
+  "leftToDo": null
+}

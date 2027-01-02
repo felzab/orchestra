@@ -1,21 +1,41 @@
 // A made-up `$` for a test that calls a function of mod/io/ itself. The `$` a test is handed acts as Claude Code and is no
 // engine, so this one stands in for it: files in memory, a clock that moves only by `sleep`, the state, and a dialog whose
-// answers are given beforehand. A test that needs one call more spreads `$` and adds it.
-import type { EngineInterface } from 'claude-code'
+// answers are given beforehand. A test that needs a call more, or another answer, makes it by `standIn`.
+import type { EngineInterface, SessionAppendArgs } from 'claude-code'
 
 /**
- * The time of a test that calls the `$` it is handed. The first such call loads the whole mod, which on a busy computer
- * can take longer than the 5 seconds a test has otherwise.
+ * The time of a test that calls the `$` it is handed, or that goes through many works. The first such call loads the whole
+ * mod, and either can take longer on a busy computer, or on GitHub's Windows, than the 5 seconds a test has otherwise.
  */
 export const loadLimit = 30_000
+
+/** What the clock shows as a test begins, unless it says otherwise. */
+export const now = Date.UTC(2026, 0, 2, 3, 4, 5)
+
+/** Calls a test makes up, by their names in `$`. What they are given and answer stands open, their names do not. */
+export type Calls = {
+  readonly [Group in keyof EngineInterface]?: { readonly [Name in keyof EngineInterface[Group]]?: unknown }
+}
+
+/** The engine `$` with these calls in place of its own. No other place in the tests makes up a part of Claude Code. */
+export function standIn($: Partial<EngineInterface>, calls: Calls): EngineInterface {
+  const groups = Object.entries(calls).map(([group, own]) => [group, { ...$[group as keyof EngineInterface], ...own }])
+  return { ...$, ...(Object.fromEntries(groups) as EngineInterface) }
+}
+
+/** Lets what a timer or a call beside the test began come to its end. */
+export async function settle($: Pick<EngineInterface, 'clock'>): Promise<void> {
+  await $.clock.sleep(0)
+  for (let turn = 0; turn < 500; turn += 1) await Promise.resolve()
+}
 
 export interface Given {
   readonly files?: Readonly<Record<string, string>>
   /** Each symbolic link by its path, with where it leads, or `null` where it leads nowhere. */
   readonly links?: Readonly<Record<string, string | null>>
+  /** What the clock shows, by default `now`. */
   readonly now?: number
-  readonly cwd?: string
-  /** The folder the session was started in, which stays where a shell's `cd` moves `cwd`. */
+  /** The folder the session was started in, which stays where a shell's `cd` leads elsewhere. */
   readonly root?: string
   readonly conversation?: string
   readonly platform?: 'macos' | 'windows' | 'wsl' | 'linux'
@@ -40,18 +60,20 @@ export interface Engine {
   readonly files: Map<string, string>
   /** Each symbolic link by its path, as `Given.links` names it. */
   readonly links: Map<string, string | null>
-  /** When a file was last changed, in milliseconds. One that was given stands at 0 until a test says otherwise. */
-  readonly changedAt: Map<string, number>
   /** Each value of the state by its key, and a member of a family by `<key>#<id>`. */
   readonly state: Map<string, unknown>
   /** The questions that were asked. */
   readonly asked: string[]
   /** What was done to the files, each as `write <path>`, `rename <from> <to>` or `remove <path>`. */
   readonly steps: string[]
+  /** Moves what the clock shows by so many milliseconds, and no timer with it, as while a computer sleeps or its clock is set. */
+  readonly jump: (milliseconds: number) => void
   /** The lines that were logged, each with where it went. */
   readonly logged: { readonly text: string; readonly to: string }[]
-  /** The next `times` writes of a path and renames onto it fail with this code, as where another program holds the file. */
-  readonly holdFile: (path: string, code: 'EPERM' | 'EBUSY' | 'EACCES', times: number) => void
+  /** The lines that were added to a conversation for the model, each with the agent whose it is. */
+  readonly appended: { readonly text: string; readonly agentId?: string }[]
+  /** The prompts that were sent. */
+  readonly submitted: string[]
 }
 
 export function makeEngine(given: Given = {}): Engine {
@@ -59,15 +81,15 @@ export function makeEngine(given: Given = {}): Engine {
   const links = new Map(Object.entries(given.links ?? {}))
   /** The folders whose last entry was removed, which stand until they are removed too. */
   const emptied = new Set<string>()
-  const changedAt = new Map<string, number>()
   const state = new Map<string, unknown>()
   const asked: string[] = []
   const steps: string[] = []
   const logged: { text: string; to: string }[] = []
-  const held = new Map<string, { code: string; left: number }>()
+  const appended: { text: string; agentId?: string }[] = []
+  const submitted: string[] = []
   const answers = [...(given.answers ?? [])]
-  const timers = new Set<{ at: number; run: () => void }>()
-  let now = given.now ?? Date.UTC(2026, 0, 2, 3, 4, 5)
+  const timers = new Set<{ at: number; run: () => void; every?: number }>()
+  let time = given.now ?? now
 
   // The words of the system, and then the code where Claude Code's own text has it, at the end.
   const refusal = (code: string, words: string): string => `${code}: ${words} failed: ${code}`
@@ -86,7 +108,6 @@ export function makeEngine(given: Given = {}): Engine {
   }
   const put = (path: string, text: string): void => {
     files.set(landed(path), text)
-    changedAt.set(landed(path), now)
   }
   const take = (path: string): string => {
     const text = files.get(landed(path))
@@ -98,15 +119,17 @@ export function makeEngine(given: Given = {}): Engine {
   const inside = (folder: string): string => (folder.endsWith('/') ? folder : `${folder}/`)
   const isFolder = (path: string): boolean =>
     emptied.has(path) || everything().some((entry) => entry.startsWith(inside(path)))
-  const stat = (path: string) => {
+  /** `realPath` stands there only where it is asked for. */
+  const stat = (path: string, resolve = false) => {
     const isLink = links.has(path)
     const real = follow(path)
     if (real === null) {
-      if (isLink) return { kind: 'other', size: 0, mtimeMs: 0, isLink }
+      if (isLink) return { kind: 'other', size: 0, isLink }
       throw missing(path)
     }
-    if (isFolder(real)) return { kind: 'dir', size: 0, mtimeMs: 0, isLink, realPath: real }
-    return { kind: 'file', size: take(real).length, mtimeMs: changedAt.get(real) ?? 0, isLink, realPath: real }
+    const landing = resolve ? { realPath: real } : {}
+    if (isFolder(real)) return { kind: 'dir', size: 0, isLink, ...landing }
+    return { kind: 'file', size: take(real).length, isLink, ...landing }
   }
   const list = (path: string) => {
     const folder = landed(path)
@@ -116,7 +139,7 @@ export function makeEngine(given: Given = {}): Engine {
     // A link is listed as what it is, and not as what it leads to.
     return [...names].map((name) =>
       links.has(`${inside(folder)}${name}`)
-        ? { name, kind: 'other', size: 0, mtimeMs: 0, isLink: true }
+        ? { name, kind: 'other', size: 0, isLink: true }
         : { name, ...stat(`${inside(folder)}${name}`) },
     )
   }
@@ -135,14 +158,7 @@ export function makeEngine(given: Given = {}): Engine {
     const folder = at.slice(0, at.lastIndexOf('/'))
     if (folder !== '' && !isFolder(folder)) emptied.add(folder)
   }
-  const meetHold = (path: string, call: string): void => {
-    const hold = held.get(path)
-    if (hold === undefined || hold.left <= 0) return
-    hold.left -= 1
-    throw new Error(refusal(hold.code, `operation not permitted, ${call}`))
-  }
   const rename = (from: string, to: string): void => {
-    meetHold(to, `rename '${from}' -> '${to}'`)
     const text = take(from)
     steps.push(`rename ${from} ${to}`)
     files.delete(landed(from))
@@ -151,7 +167,7 @@ export function makeEngine(given: Given = {}): Engine {
 
   // What throws in `work` rejects, as a call of Claude Code's does.
   const answer = <T>(work: () => T): Promise<T> => Promise.resolve().then(work)
-  const engine = {
+  const $ = standIn({}, {
     fs: {
       /** As bytes too, where each sign of a file stands for one. */
       read: (path: string, options: { readonly as?: 'bytes'; readonly offset?: number; readonly length?: number } = {}) =>
@@ -161,13 +177,16 @@ export function makeEngine(given: Given = {}): Engine {
         }),
       write: (path: string, text: string) =>
         answer(() => {
-          meetHold(path, `open '${path}'`)
           steps.push(`write ${path}`)
           put(path, text)
         }),
       rename: (from: string, to: string) =>
         answer(() => {
           rename(from, to)
+        }),
+      copy: (from: string, to: string) =>
+        answer(() => {
+          put(to, take(from))
         }),
       remove: (path: string) =>
         answer(() => {
@@ -178,65 +197,81 @@ export function makeEngine(given: Given = {}): Engine {
           const real = follow(path)
           return real !== null && (files.has(real) || isFolder(real))
         }),
-      stat: (path: string) => answer(() => stat(path)),
+      stat: (path: string, { resolve }: { readonly resolve?: boolean } = {}) => answer(() => stat(path, resolve)),
       list: (folder: string) => answer(() => list(folder)),
     },
     clock: {
-      now: () => answer(() => now),
+      now: () => answer(() => time),
       sleep: (milliseconds: number) =>
         answer(() => {
-          now += milliseconds
-          for (const timer of [...timers].filter(({ at }) => at <= now)) {
-            timers.delete(timer)
+          time += milliseconds
+          for (const timer of [...timers].filter(({ at }) => at <= time)) {
+            if (timer.every === undefined) timers.delete(timer)
+            else timer.at = time + timer.every
             timer.run()
           }
         }),
       // It runs once a `sleep` has moved the clock so far.
       after: (milliseconds: number, run: () => void) => {
-        const timer = { at: now + milliseconds, run }
+        const timer = { at: time + milliseconds, run }
         timers.add(timer)
         return { cancel: () => timers.delete(timer) }
       },
-      // Once at most in each `sleep`, as after a computer slept, and its next time counts from there.
       every: (milliseconds: number, run: () => void) => {
-        const timer = {
-          at: now + milliseconds,
-          run: () => {
-            timer.at = now + milliseconds
-            timers.add(timer)
-            run()
-          },
-        }
+        const timer = { at: time + milliseconds, run, every: milliseconds }
         timers.add(timer)
         return { cancel: () => timers.delete(timer) }
       },
     },
     state: {
-      // Unless a test says otherwise the conversation has had its one whole report of a fault, and tells each by its sentence.
-      get: (ref: StateRef) =>
-        answer(() => ({ value: ref.key === 'reportShown' ? (state.get(ref.key) ?? true) : state.get(keyOf(ref)), version: 0 })),
+      get: (ref: StateRef) => answer(() => ({ value: state.get(keyOf(ref)), version: 0 })),
       set: (ref: StateRef, value: unknown) =>
         answer(() => {
           state.set(keyOf(ref), value)
           return { isSet: true, version: 1 }
         }),
     },
-    // No checkout, as git is missing here.
-    vcs: {
-      detect: () => answer(() => null),
+    process: {
+      // No program is there.
+      run: ([program = '']: readonly string[]) =>
+        answer(() => {
+          throw new Error(`$.process.run(${program}) failed to start: ENOENT`)
+        }),
+    },
+    plugin: { name: 'orchestra', root: '/plugin' },
+    agent: {
+      list: () => answer(() => []),
     },
     env: {
       get: (name: string) => answer(() => given.env?.[name]),
     },
     session: {
       info: () => answer(() => ({ transcriptPath: '', platform: given.platform ?? 'linux' })),
+      version: () => answer(() => ({ version: '2.1.358' })),
       id: () => answer(() => given.conversation ?? 'this-conversation'),
-      cwd: () => answer(() => given.cwd ?? '/shop'),
       root: () => answer(() => given.root ?? '/shop'),
       // No figure of the week yet, as before the first reply.
       usage: () => answer(() => ({ startedAt: 0, context: { window: 1_000_000 }, rateLimits: [] })),
+      // Drawn on nothing, as with nobody there.
+      surfaces: () => answer(() => []),
       // Claude Code's own look for secrets, which finds none.
       redact: (text: string) => answer(() => text),
+      append: ({ message, agentId }: SessionAppendArgs) =>
+        answer(() => {
+          const { content = [] } = message as { readonly content?: readonly { readonly text?: string }[] }
+          const text = content.map((block) => block.text ?? '').join('')
+          appended.push(agentId === undefined ? { text } : { text, agentId })
+          return { message, uuid: `row-${String(appended.length)}` }
+        }),
+      // Nothing was said yet.
+      messages: () => answer(() => []),
+    },
+    prompt: {
+      submit: ({ text }: { readonly text: string }) =>
+        answer(() => {
+          submitted.push(text)
+          return { text }
+        }),
     },
     ui: {
       ask: (question: string) =>
@@ -253,18 +288,20 @@ export function makeEngine(given: Given = {}): Engine {
         logged.push({ text, to: options?.to ?? 'transcript' })
       },
     },
-  }
+  })
   return {
-    $: engine as unknown as EngineInterface,
+    $,
     files,
     links,
-    changedAt,
     state,
     asked,
     steps,
-    logged,
-    holdFile: (path, code, times) => {
-      held.set(path, { code, left: times })
+    jump: (milliseconds) => {
+      time += milliseconds
+      for (const timer of timers) timer.at += milliseconds
     },
+    logged,
+    appended,
+    submitted,
   }
 }

@@ -1,107 +1,136 @@
-// Notes that the person is away, or that they are back. What follows from it is done in mod/events/away.ts.
+// Counts the person as away, or as back. The button above the message box and the two commands each call one of these, and
+// nothing else does: no word of theirs is read for it. What follows from it is done in mod/events/.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asLogLine, asWork, isOfKind } from '../core/records.ts'
-import { timeAt } from '../core/time.ts'
-import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
-import { endAway } from '../events/away.ts'
-import { untilReset } from '../events/week-stop.ts'
-import { look } from '../io/holder.ts'
-import { logLine } from '../io/log.ts'
-import { changeJson, readJson, readLines } from '../io/store.ts'
-import { readStand } from '../io/week-held.ts'
-import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
-import { awaySteps, awayTexts } from '../text/away.ts'
-import { noteByHand } from '../text/work.ts'
-import { findWay } from './handback.ts'
+import type { Answer } from '../core/types.ts'
+import { holderOf, type Work } from '../core/work.ts'
+import { findRunning } from '../io/agents.ts'
+import { findFullWindow, goOnBy, noteNews, readOpenQuestions, wordWaiting } from '../io/away.ts'
+import { orFault } from '../io/fault.ts'
+import { closeQuestions } from '../io/said.ts'
+import { readTime } from '../io/scope.ts'
+import { changeWork, findLastWork, findOwnWork, readWorks } from '../io/store.ts'
+import { tellModel } from '../io/tell-model.ts'
+import { readHold } from '../io/usage.ts'
+import { awayTexts } from '../text/away.ts'
+import { weekTexts } from '../text/week.ts'
 
-type Given = JsonObject & { readonly state: 'on' | 'off'; readonly words?: string }
-
-export function away($: EngineInterface): Operation {
-  return {
-    name: 'away',
-    summary: 'Notes that the person is away, or that they are back',
-    input: {
-      type: 'object',
-      properties: {
-        state: { enum: ['on', 'off'], description: awayTexts.state },
-        words: { type: 'string', description: awayTexts.words },
-      },
-      required: ['state'],
-      additionalProperties: false,
-    },
-    findMisfit: (input) => {
-      const { state, words = '' } = input as Given
-      return state === 'on' && words.trim() === '' ? awayTexts.noWords : null
-    },
-    callers: ['coordinator'],
-    changes: 'the work',
-    handler: (call) => runAway($, call),
-    byHand: [
-      'As the person leaves: open no dialog, keep each question to them in your reply, and leave a call that asks for their permission until they are back.',
-      `As they write again: say that they count as back and name what waited. Where work.json in the work's folder still holds the field away, take it out.`,
-      noteByHand,
-    ],
-  }
+/** A press of the button, which acts at once. A command that is typed while Claude works waits for the end of the turn. */
+export interface Press {
+  /** What stands on the button. */
+  readonly label: string
+  /** Whether a turn runs. */
+  readonly isWorking: boolean
 }
 
-async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
-  const { state } = call.input as Given
-  // No turn of Claude's follows what the person typed, and nothing stands between its answer and them.
-  const isTyped = call.caller === 'person'
-  const noWork = ran([awayTexts.noWork, isTyped ? null : awayTexts.onceOpen]).text
-  const none: Outcome = state === 'on' ? { kind: 'failed', text: noWork } : ran([awayTexts.notAway])
-  const standing = await look($, call)
-  if (standing.kind !== 'holds') return none
-  const folder = workFolder(call.place.roots, standing.held.work)
-  const record = await step(awaySteps.readWork, () => readJson($, workFile(folder), asWork))
-  if (record.kind === 'unreadable') return endUnreadable(record.file)
-  if (state === 'off') {
-    const back = await step(awaySteps.endAway, () => endAway($, call, isTyped))
-    return ran(back === null ? [awayTexts.notAway] : [isTyped ? null : awayTexts.tell, back])
-  }
-  if (record.kind === 'missing' || record.value.end !== null) return none
+/** `words` are what they typed behind the command, here and below. */
+const nothingHere = (words: string): Answer => ({
+  isDone: false,
+  text: words === '' ? awayTexts.noWork : `${awayTexts.noWork} ${awayTexts.unread}`,
+})
 
-  const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
-  // A prompt of the person's sets both, the second as `null`, and a typed command raises none. So before the first prompt
-  // nothing is known, and after it a missing `hearsClassic` says that Claude Code passes orchestra over.
-  const { value: waits } = await $.state.get({ plugin: 'orchestra', key: 'waitsForPerson' })
-  const isUnknown = isTyped && waits === undefined
-  const { value: hearsPrompts = isUnknown } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
-  const { items } = await readLines($, logFolder(folder), asLogLine)
-  const isFirst = !items.some((line) => isOfKind(line, 'away') && line.isOn)
-  const now = timeAt(await $.clock.now())
+/** The answer to `/orchestra:away`. */
+export async function leave($: EngineInterface, press?: Press, words = ''): Promise<Answer> {
+  const work = await findOwnWork($)
+  if (work === null) return nothingHere(words)
+  const now = await readTime($)
   // An absence that goes on keeps its beginning, so that what came before this call is named at its end too.
-  const written = await step(awaySteps.write, () =>
-    changeJson($, call, workFile(folder), asWork, (old) =>
-      old === null ? null : { away: { since: now, ...old.away } },
-    ),
-  )
-  const unwritten = endUnwritten(written)
-  if (unwritten !== null) return unwritten
-  const unlogged = endUnwritten(await logLine($, call, 'away', { isOn: true }))
-  const session = findOpenSession(record.value)
-  const runs = session !== null && session.stoppedAt === null
-  const plainly = session?.branch === null ? awayTexts.goesOnKept : awayTexts.goesOn
-  const week = await readWeek($, call)
-  const stands = session === null ? awayTexts.goesOnBetween : awayTexts.goesOnStopped
-  return ran([
-    isTyped ? null : awayTexts.tell,
-    runs ? (week ?? plainly) : stands,
+  const left = await changeWork($, work.name, ({ awaySince, told }) => ({
+    awaySince: awaySince ?? now,
+    told: awaySince === null ? told.filter((one) => one === 'phone') : told,
+  }))
+  if (left === null) return nothingHere(words)
+  $.ui.invalidate('ui.render')
+
+  const { value: mode = '' } = await $.state.get({ plugin: 'engine', key: 'mode' })
+  const { value: hearsPrompts = true } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
+  const isStopped = left.stoppedAt !== null
+  const hold = await readHold($, left)
+  const isLeftAlone = !isStopped && hold === null && press?.isWorking !== true && (await findRunning($)).length === 0
+  const isFirst = !left.told.includes('phone')
+  await noteNews($, left, isLeftAlone ? ['phone', 'alone'] : ['phone'])
+  // Words of theirs begin a turn, as a message does.
+  const isPrompted = isLeftAlone || words !== ''
+  if (!isPrompted) await tell($, awayTexts.hasLeft)
+  const said = [
+    isStopped ? awayTexts.goesOnStopped : hold === null ? awayTexts.goesOn : awayTexts.goesOnHeld(hold),
     hearsPrompts ? awayTexts.held : awayTexts.heldQuestions,
     awayTexts.endsBy,
-    runs ? (awayTexts.modes[mode ?? ''] ?? null) : null,
-    isFirst && session !== null ? awayTexts.phone[await findWay($)] : null,
-    unlogged?.text ?? null,
-    isTyped ? null : awayTexts.stillHere,
-  ])
+    isStopped ? null : (awayTexts.modes[mode] ?? null),
+    isFirst ? awayTexts.phone[await findWay($)] : null,
+  ]
+  if (isPrompted) submit($, [awayTexts.hasLeft, ...(isLeftAlone ? [awayTexts.alone] : []), ...typed(words)].join(' '), press)
+  return { isDone: true, text: said.filter((one) => one !== null).join('\n\n') }
 }
 
-/** What is said at the weekly stop, or `null`. Once the week has begun anew, the person's leaving is their word to go on. */
-async function readWeek($: EngineInterface, call: Call): Promise<string | null> {
-  const stand = await readStand($, call)
-  if (stand?.isHeld !== true || stand.share < stand.stop) return null
-  const { resetsAt, continueAfterReset } = stand
-  return awayTexts.goesOnHeld(resetsAt, continueAfterReset && (await untilReset($, resetsAt)) !== null)
+/** The answer to `/orchestra:back`, which names what waited. It finds the work also once it has ended. */
+export async function comeBack($: EngineInterface, press?: Press, words = ''): Promise<Answer> {
+  const work = await findLastWork($)
+  if (work === null) return nothingHere(words)
+  const { awaySince } = work
+  if (awaySince === null) {
+    if (words !== '') submit($, awayTexts.typed(words), press)
+    return { isDone: true, text: awayTexts.notAway }
+  }
+  const questions = await readOpenQuestions($, work)
+  const waited = await wordWaiting($, { ...work, awaySince }, questions)
+  // A work that was opened while they were away has it from the one before.
+  const own = await $.session.id()
+  for (const one of (await readWorks($)).works) {
+    if (one.awaySince !== null && holderOf(one) === own) await changeWork($, one.name, () => ({ awaySince: null }))
+  }
+  $.ui.invalidate('ui.render')
+  // A question that Claude never read stays open.
+  const close = questions.length === 0 ? undefined : (): Promise<void> => closeQuestions($, questions)
+  const text = [questions.length === 0 ? awayTexts.isBack : awayTexts.asksAgain(questions), ...typed(words)].join('\n')
+  const isPrompted = press?.isWorking !== true && (questions.length > 0 || words !== '')
+  const quiet = isPrompted || press?.isWorking === true ? null : await wordQuiet($, work)
+  if (isPrompted) submit($, text, press, close)
+  else await tell($, text, close)
+  return { isDone: true, text: [awayTexts.back, ...waited, ...(quiet === null ? [] : [quiet])].join('\n\n') }
+}
+
+const typed = (words: string): readonly string[] => (words === '' ? [] : [awayTexts.typed(words)])
+
+/** Why nothing goes on without a message of theirs, where no turn runs or begins, or `null`. */
+async function wordQuiet($: EngineInterface, work: Work): Promise<string | null> {
+  if (work.endedAt !== null || work.stoppedAt !== null || (await findRunning($)).length > 0) return null
+  const hold = await readHold($, work)
+  if (hold !== null) return weekTexts.phone(work.name, hold)
+  return (await findFullWindow($)) === undefined ? awayTexts.nothingRuns : awayTexts.atLimit(work.name, undefined)
+}
+
+/**
+ * Adds a line that Claude reads with its next request, also within a turn that runs. The record is written by now, and holds what
+ * waits also where this breaks. `follow` runs once Claude has the text, here and in `submit`.
+ */
+async function tell($: EngineInterface, text: string, follow?: () => Promise<void>): Promise<void> {
+  await orFault($, { event: 'session.append' }, async () => {
+    await tellModel($, text)
+    await follow?.()
+  })
+}
+
+/**
+ * Begins a turn with this text, as the last step of an answer. Behind a turn that the person stopped Claude Code drops a prompt
+ * that does not name their press. It refuses one while the handler of a command still runs, "it would wait on the turn this hook
+ * is holding", and the timer fires before the next answer of Claude Code's to that handler.
+ */
+function submit($: EngineInterface, text: string, press: Press | undefined, follow?: () => Promise<void>): void {
+  if (press !== undefined) void send($, text, press.label, follow)
+  else
+    $.clock.after(0, () => {
+      void send($, text, undefined, follow)
+    })
+}
+
+async function send($: EngineInterface, text: string, consent: string | undefined, follow?: () => Promise<void>): Promise<void> {
+  await orFault($, { event: 'prompt.submit' }, async () => {
+    if (await goOnBy($, text, consent)) await follow?.()
+  })
+}
+
+async function findWay($: EngineInterface): Promise<'app' | 'terminal' | 'either'> {
+  const surfaces = await $.session.surfaces()
+  if (surfaces.includes('desktop')) return 'app'
+  return surfaces.includes('terminal') ? 'terminal' : 'either'
 }

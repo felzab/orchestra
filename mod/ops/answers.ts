@@ -1,225 +1,281 @@
-// Records what the person answered on a page. The handler of a prompt calls `recordAnswers` by itself, and the coordinator
-// calls the operation where that handler failed, so the same block may come twice.
-//
-// The order of the writes is: all rulings at once, then the open questions, then the page's round. A block that comes again
-// adds no ruling, and closes what a break between them left open.
+// Takes in what the person answered on a page: from a block they pasted, or from the page's own database, where its button
+// puts them. The handler of a prompt calls `takeAnswers` by itself, and Claude calls the tool where no message came.
 import type { EngineInterface } from 'claude-code'
-import { type Block, findBlock, type Given, judgeBlock } from '../core/block.ts'
-import { askedFile, ledgerFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { isFinding, isForPerson, kind as question } from '../core/questions.ts'
-import { asAsked, asLedgerLine, asRuling, asWork, type LedgerEntry, openEntries } from '../core/records.ts'
-import { standingRulings } from '../core/sources.ts'
-import { decide, type Decided, endedEntries, itemsOf, questionOf, standingOf, takenBack } from '../core/standing-answers.ts'
-import type { Operation, Outcome, Scope, Unreadable, Written } from '../core/types.ts'
-import { look } from '../io/holder.ts'
-import { readOpen } from '../io/ledger.ts'
-import { closeByRuling, isLeaving, leaveUnanswered } from '../io/questions.ts'
-import { recordRulings } from '../io/rulings.ts'
-import { changeJson, inTurn, readJson, readLines } from '../io/store.ts'
-import { closeLeft, leaveOpen, leftName, readLeft } from '../io/waiting.ts'
+import type { Said } from '../../types/index.d.ts'
+import { type AskedItem, type Block, decisionOn, findBlock, type Given, judgeBlock, recommendedFor } from '../core/block.ts'
+import type { Answer, JsonObject, ToolForm } from '../core/types.ts'
+import { answersFile, holderOf, type Work } from '../core/work.ts'
+import { type AskedPage, changePage, findPage, type Round, waitingOn } from '../io/asked.ts'
+import { closeThread, readDrafts, readSent, ruleOn, sentCall } from '../io/publish.ts'
+import { orFault } from '../io/fault.ts'
+import { inTime, readTime } from '../io/scope.ts'
+import { addLines, findLastWork, findOwnWork, readWorks, workFolder } from '../io/store.ts'
 import { maskValue } from '../io/words.ts'
-import { ran, step } from '../io/work.ts'
-import { answersByHand, answersSteps, answersTexts } from '../text/answers.ts'
-import { dialogTexts } from '../text/dialog.ts'
-import { ruleTexts } from '../text/rule.ts'
+import { answersTexts } from '../text/pages.ts'
 import { secretStrings } from '../text/secrets.ts'
+import { toolTexts } from '../text/tools.ts'
 
-export function answers($: EngineInterface): Operation {
-  return {
-    name: 'answers',
-    summary: 'Records the answers the person gave on a page',
-    input: {
-      type: 'object',
-      properties: { block: { type: 'string', minLength: 1, description: answersTexts.block } },
-      required: ['block'],
-      additionalProperties: false,
+export const answersForm: ToolForm = {
+  name: 'answers',
+  summary: answersTexts.summary,
+  input: {
+    type: 'object',
+    properties: {
+      block: { type: 'string', minLength: 1, description: answersTexts.block },
+      inConversation: { type: 'boolean', description: answersTexts.inConversation },
     },
-    findMisfit: ({ block }) => (findBlock(block as string) === null ? answersTexts.noBlock : null),
-    callers: ['coordinator'],
-    changes: 'the work',
-    handler: (call) => recordAnswers($, call, findBlock(call.input.block as string) as Block),
-    byHand: answersByHand,
-  }
+    additionalProperties: false,
+  },
 }
 
-type Told = Outcome & {
-  readonly kind: 'ran' | 'failed'
-  /** Set where the work has ended. */
-  readonly isOver?: boolean
+export interface AnswersInput {
+  readonly block?: string
+  readonly inConversation?: boolean
 }
 
-const failed = (text: string): Told => ({ kind: 'failed', text })
+const refuse = (text: string): Answer => ({ isDone: false, text })
 
-/** Records a block in the work this conversation holds, and says what became of each item, or why nothing was recorded. */
-export function recordAnswers($: EngineInterface, scope: Scope, block: Block): Promise<Told> {
-  // A second tap comes while the first is still being recorded, and would find none of its rulings.
-  return inTurn('the answers from a page', () => record($, scope, block))
+/** Records what the person answered on a page. */
+export async function answers($: EngineInterface, { block: text, inConversation = false }: AnswersInput): Promise<Answer> {
+  if (inConversation) return text === undefined ? settlePage($) : refuse(toolTexts.malformed(answersForm.name, answersTexts.oneAlone))
+  const block = text === undefined ? null : findBlock(text)
+  return text !== undefined && block === null
+    ? refuse(toolTexts.malformed(answersForm.name, answersTexts.noBlock))
+    : takeAnswers($, block)
 }
 
-async function record($: EngineInterface, scope: Scope, block: Block): Promise<Told> {
-  const standing = await look($, scope)
-  if (standing.kind === 'unknown') return failed(answersTexts.tryAgain(whyShut(standing.file)))
-  if (standing.kind !== 'holds') return failed(ruleTexts.notOpen)
-  const { work } = standing.held
-  const read = await readJson($, workFile(workFolder(scope.place.roots, work)), asWork)
-  // Where the record is missing or cannot be read, nothing is recorded, and the reason is given there.
-  const isOver = read.kind === 'found' && read.value.end !== null
-  return { ...(await recordIn($, scope, { work, isOver }, block)), isOver }
+async function settlePage($: EngineInterface): Promise<Answer> {
+  const work = await findLastWork($)
+  const asked = work === null ? null : await findPage($, work.name)
+  const last = asked?.rounds.at(-1)
+  if (work === null || asked === null || last === undefined) return refuse(answersTexts.noPage)
+  await changeRound($, work, asked, last.round, { isSettled: true })
+  return { isDone: true, text: answersTexts.settled }
 }
 
-async function recordIn(
-  $: EngineInterface,
-  scope: Scope,
-  { work, isOver }: { readonly work: string; readonly isOver: boolean },
-  block: Block,
-): Promise<Told> {
-  const { page, round } = block
-  const folder = workFolder(scope.place.roots, work)
-  const [asked, rulings, ledger] = await step(answersSteps.read, () =>
-    Promise.all([
-      readJson($, askedFile(folder, page), asAsked),
-      readLines($, rulingsFile(folder), asRuling),
-      readLines($, ledgerFolder(folder), asLedgerLine),
-    ]),
-  )
-  if (asked.kind === 'missing') return failed(answersTexts.noPage(page))
-  // One damaged line keeps no answer from being recorded. A file that did not open may hold what was answered before.
-  if (asked.kind === 'unreadable') return failed(answersTexts.tryAgain(whyShut(asked.file)))
-  const shut = [...rulings.unreadable, ...ledger.unreadable].find(({ line }) => line === null)
-  if (shut !== undefined) return failed(answersTexts.tryAgain(whyShut(shut)))
-  const own = asked.value.rounds.find((one) => one.round === round)
-  if (own === undefined) return failed(answersTexts.noRound(page, round))
-  const items = itemsOf(own)
-  const { given, faults } = judgeBlock(block, items)
-  if (faults.length > 0) return failed(answersTexts.faulty(faults))
+const withRound = (page: AskedPage, round: number, change: Partial<Round>): AskedPage => ({
+  ...page,
+  rounds: page.rounds.map((one) => (one.round === round ? { ...one, ...change } : one)),
+})
 
-  const rounds = { page, own, later: asked.value.rounds.filter((one) => one.round > round) }
-  const known = {
-    rulings: rulings.items,
-    counts: standingRulings(rulings.items),
-    taken: takenBack(rulings.items),
-    open: openEntries(ledger.items),
-    ended: endedEntries(ledger.items),
-  }
-  const { kept, masked, fault } = await step(answersSteps.mask, () => maskGiven($, scope, given))
-  const decided = items.map((item) => {
-    const { words, entry, standing: before } = standingOf(item, rounds, known)
-    return { item, words, entry, ...decide(item, kept.get(item.number) ?? null, before) }
-  })
-
-  const added = decided.flatMap(({ add }) => (add === null ? [] : [add]))
-  const recorded = await step(answersSteps.record, () => recordRulings($, scope, added))
-  if (recorded?.kind !== 'recorded') {
-    return failed(recorded === null ? ruleTexts.notOpen : answersTexts.tryAgain(whyUnwritten(recorded)))
-  }
-  const numberOf = ({ add, by }: Decided): number | null =>
-    add === null ? by : (recorded.numbers[added.indexOf(add)] ?? null)
-  const lines = decided.map((one) => {
-    const { number, question } = one.item
-    return answersTexts.item({ number, question, ruling: numberOf(one) }, one.said, one.note, masked.has(number))
-  })
-  /** An item that names no entry can lead to the one another item names. */
-  const sharing = ({ entry }: (typeof decided)[number]) => decided.filter((other) => entry !== null && other.entry?.id === entry.id)
-  const answerOf = ({ add, by }: Decided): string => (add ?? rulings.items.find(({ number }) => number === by))?.answer ?? ''
-  const isLeft = (one: (typeof decided)[number]): boolean =>
-    one.entry !== null && sharing(one).every((other) => other.entry !== null && isLeaving(other.entry, answerOf(other)))
-  /** A finding that an earlier answer left is theirs by that ruling. One that was given to an item since is no question any more. */
-  const isDue = ({ kind, ruling: held = Infinity }: LedgerEntry, ruling: number): boolean => kind === question || held < ruling
-  const findings = decided.flatMap((one) => {
-    const ruling = numberOf(one)
-    if (isOver || ruling === null || one.entry === null || !isFinding(one.entry)) return []
-    return isLeft(one) || !isDue(one.entry, ruling) ? [] : [dialogTexts.finding(one.entry.id, ruling)]
-  })
-  const told = [
-    lines.join('\n'),
-    !isOver && decided.some((one) => numberOf(one) !== null) ? answersTexts.reach : null,
-    ...findings,
-    masked.size > 0 ? secretStrings.notKept : null,
-    fault ?? recorded.fault,
-  ]
-
-  const unasked = await step(answersSteps.questions, async () => {
-    const closes = decided.flatMap((one) => {
-      const ruling = numberOf(one)
-      const { entry } = one
-      // Of an ended work a question can be closed and still stand in the project's list, where a call broke off between.
-      const id = entry?.id ?? (isOver ? one.item.entry : undefined)
-      // An entry that two share waits for both.
-      const both = sharing(one)
-      const isDone = entry === null || (both[0] === one && both.every((other) => numberOf(other) !== null))
-      if (id === undefined || ruling === null || !isDone || (entry !== null && !isDue(entry, ruling))) return []
-      return [{ id, ruling, isLeft: isLeft(one), isOpen: entry !== null }]
-    })
-    const over = closes.filter((one) => isOver && !one.isLeft)
-    const here = closes.filter((one) => !over.includes(one))
-    const written = here.length === 0 ? null : await closeByRuling($, scope, here)
-    const closed = written === null || written.kind === 'written' ? await closeOver($, scope, work, over) : written
-    if (closed !== null && closed.kind !== 'written') return closed
-    // A block that comes again finds a finding that was left in the ledger already, and may not find it in the list.
-    const kept = decided.filter(isLeft).flatMap(({ entry }) => entry?.id ?? [])
-    for (const { item, words, entry, note, isOpen } of decided) {
-      if (!isOpen) continue
-      const left = await leaveUnanswered($, scope, questionOf(item, words, entry !== null && isForPerson(entry) ? entry : null, note))
-      if (left !== null && left.kind !== 'opened') return left
-      if (left !== null) kept.push(left.id)
-    }
-    if (!isOver || kept.length === 0) return null
-    const { items: entries } = await readOpen($, scope, work)
-    const listed = await leaveOpen($, scope, work, entries.filter(({ id }) => kept.includes(id)))
-    return listed.map(({ written }) => written).find((written) => written.kind !== 'written') ?? null
-  })
-  const marked =
-    unasked ??
-    (await step(answersSteps.mark, () =>
-      changeJson($, scope, askedFile(folder, page), asAsked, (old) =>
-        old === null || old.rounds.every((one) => one.round !== round || one.state === 'answered')
-          ? null
-          : { rounds: old.rounds.map((one) => (one.round === round ? { ...one, state: 'answered' } : one)) },
-      ),
-    ))
-  if (marked.kind === 'written') return ran(told)
-  return failed(ran([...told, answersTexts.unfinished(whyUnwritten(marked))]).text)
+function changeRound($: EngineInterface, work: Work, asked: AskedPage, round: number, change: Partial<Round>): Promise<void> {
+  return changePage($, work.name, asked, (page) => withRound(page, round, change))
 }
 
 /**
- * Closes questions of a work that has ended, in its ledger and in the project's list, which each start shows. One that is
- * closed already is closed once more only where the list still has it.
+ * The page of this conversation's last work, or the one named, which can be that of an earlier work: a page goes on waiting
+ * once its work has ended and the next one is open.
  */
-async function closeOver(
-  $: EngineInterface,
-  scope: Scope,
-  work: string,
-  closes: readonly { readonly id: string; readonly ruling: number; readonly isOpen: boolean }[],
-): Promise<Written | null> {
-  for (const { id, ruling, isOpen } of closes) {
-    if (!isOpen && (await readLeft($, scope, leftName(work, id))).kind === 'missing') continue
-    const closed = await closeLeft($, scope, { work, id }, 'answered', `ruling ${String(ruling)}`)
-    if (closed.kind !== 'written') return closed
+async function findAsked($: EngineInterface, page: string | null): Promise<{ readonly work: Work; readonly asked: AskedPage } | null> {
+  const last = await findLastWork($)
+  const lastAsked = last === null ? null : await findPage($, last.name)
+  if (last !== null && lastAsked !== null && (page === null || lastAsked.page === page)) return { work: last, asked: lastAsked }
+  if (page === null) return null
+  const own = await $.session.id()
+  for (const work of (await readWorks($)).works) {
+    const asked = holderOf(work) === own ? await findPage($, work.name) : null
+    if (asked?.page === page) return { work, asked }
   }
   return null
 }
 
-/** Why a file could not be read, for somebody who typed no command. For one of a later orchestra the reason is all of it. */
-function whyShut({ path, cause, reason }: Unreadable): string {
-  if (cause === 'newer') return reason
-  return cause === 'broken' ? answersTexts.damaged(path, reason) : answersTexts.unopened(path, reason)
-}
+/**
+ * Records a block, or with `null` what was sent from this work's page, and says what became of each item, or why nothing was
+ * recorded. The work may have ended meanwhile.
+ */
+export async function takeAnswers($: EngineInterface, block: Block | null): Promise<Answer> {
+  const found = await findAsked($, block?.page ?? null)
+  if (found === null) return refuse(block === null ? answersTexts.noPage : answersTexts.elsewhere)
+  const { work, asked } = found
+  const own = block === null ? asked.rounds.at(-1) : asked.rounds.find(({ round }) => round === block.round)
+  if (own === undefined) return refuse(answersTexts.noRound(asked.page, block?.round ?? 1))
 
-function whyUnwritten(written: Exclude<Written, { readonly kind: 'written' }>): string {
-  if (written.kind === 'unreadable') return whyShut(written.file)
-  return written.kind === 'held' ? answersTexts.held(written.path) : answersTexts.stopped
-}
-
-/** What the person wrote, without its secrets, and the numbers of the items that held one. */
-async function maskGiven($: EngineInterface, scope: Scope, given: ReadonlyMap<number, Given>) {
-  const kept = new Map<number, Given>()
-  const masked = new Set<number>()
-  let fault: string | null = null
-  for (const [number, { answer, note }] of given) {
-    const read = await maskValue($, scope, { answer, note }, '')
-    kept.set(number, read.value as unknown as Given)
-    if (read.fields.length > 0) masked.add(number)
-    fault ??= read.fault
+  if (block !== null && block.lines.length > 0) {
+    const { given, faults } = judgeBlock(block, own.items)
+    if (faults.length > 0) return refuse(answersTexts.faulty(faults))
+    return tell([(await record($, work, asked, own, given, null)) ?? answersTexts.again(asked.page, own.round)])
   }
-  return { kept, masked, fault }
+  const { link } = asked
+  if (link === null) return refuse(answersTexts.noLink)
+  // The press of an earlier round can have been missed, as where the page tools were slow, and a later round built since.
+  const missed = asked.rounds.filter(({ round, answers }) => round !== own.round && answers === null)
+  for (const one of [own, ...missed.toReversed()]) {
+    const sent = await readFromPage($, link, one)
+    if (typeof sent === 'string') return refuse(sent)
+    if (sent === null) continue
+    const drafts = await readDrafts($, link, one.round)
+    const unsent = drafts.filter(({ changedAt }) => changedAt > sent.at).length
+    return tell([
+      (await record($, work, asked, one, sent.given, sent)) ?? answersTexts.again(asked.page, one.round),
+      unsent === 0 ? null : answersTexts.unsent(unsent),
+    ])
+  }
+  return refuse(answersTexts.notSent(own.round, (await readDrafts($, link, own.round)).filter(({ isMarked }) => isMarked).length))
+}
+
+/** The longest that a call of Claude's waits for the look at a page. */
+const lookLimit = 3000
+/** So long after a press the page is looked at for a further one, by which the person corrects it. */
+const correctedFor = 60 * 60_000
+
+/**
+ * Gives what was sent from the page for Claude in the middle of its work, or `null`: from a round that waits, and for an hour from
+ * one that was taken in.
+ */
+export async function findNews($: EngineInterface): Promise<string | null> {
+  const awaited = await findAwaited($)
+  return awaited === null ? null : takeSent($, awaited.work, awaited.asked, answersTexts.endingWithin)
+}
+
+/** When something was sent that is not written down yet, `null` where nothing was, or `undefined` where no page can bring anything. */
+export async function findSentAt($: EngineInterface): Promise<number | null | undefined> {
+  const asked = (await findAwaited($))?.asked
+  const own = asked?.rounds.at(-1)
+  if (!asked?.link || own === undefined) return undefined
+  const sent = await inTime($, readFromPage($, asked.link, own), lookLimit, null)
+  if (sent === null || typeof sent === 'string') return null
+  return (await compare($, own, sent.given)).changed.length === 0 ? null : sent.at
+}
+
+/** A press whose answers were written down before the page had written the thread of its comment beside them. */
+let taken: { readonly link: string; readonly round: number; readonly at: number } | null = null
+
+/**
+ * Closes that comment, whose notice would begin a turn of its own only to say that all is here. Run at the end of a turn. What
+ * was sent since is not written down yet, so the notice of that has to come.
+ */
+export async function closeTaken($: EngineInterface): Promise<void> {
+  if (taken === null) return
+  const { link, round, at } = taken
+  taken = null
+  const close = async (): Promise<void> => {
+    const sent = await readSent($, link, round)
+    if (sent.kind === 'answered' && sent.value?.at === at && sent.value.thread !== null) await closeThread($, link, sent.value.thread)
+  }
+  await inTime($, orFault($, { event: 'turn.complete' }, close), lookLimit, null)
+}
+
+/** The page of this conversation's work from which answers can still come. */
+async function findAwaited($: EngineInterface): Promise<{ readonly work: Work; readonly asked: AskedPage } | null> {
+  const work = await findOwnWork($)
+  const asked = work === null ? null : await findPage($, work.name)
+  if (work === null || asked === null) return null
+  const takenAt = asked.rounds.at(-1)?.takenAt ?? null
+  const isJustTaken = takenAt !== null && (await $.clock.now()) - Date.parse(takenAt) < correctedFor
+  return isJustTaken || waitingOn(asked) !== null ? { work, asked } : null
+}
+
+/**
+ * Records what was sent from the last round, and gives the text for Claude, or `null` where nothing is new. What this cannot read
+ * is left to the notice that follows the turn.
+ */
+export async function takeSent($: EngineInterface, work: Work, asked: AskedPage, ending: string): Promise<string | null> {
+  const own = asked.rounds.at(-1)
+  if (asked.link === null || own === undefined) return null
+  const sent = await inTime($, readFromPage($, asked.link, own), lookLimit, null)
+  return sent === null || typeof sent === 'string' ? null : record($, work, asked, own, sent.given, sent, ending)
+}
+
+interface Sent {
+  readonly given: ReadonlyMap<number, Given>
+  readonly at: number
+  /** That of the comment which called Claude, or `null` where the page has not written it down yet. */
+  readonly thread: string | null
+}
+
+/** What the button of a round sent, `null` where it was not pressed yet, or why it cannot be taken. */
+async function readFromPage(
+  $: EngineInterface,
+  link: string,
+  { round, items }: Round,
+): Promise<Sent | string | null> {
+  const unread = (why: string): string => answersTexts.unread(why, sentCall(link, round))
+  const rule = await ruleOn($, 'db_get', 'db_list')
+  if (rule === 'ask') return unread(answersTexts.ask)
+  if (rule !== 'none') return answersTexts.unread(answersTexts[rule], null)
+  const read = await readSent($, link, round)
+  if (read.kind === 'failed') return unread(answersTexts.said(read.why))
+  if (read.value === null) return null
+  const block = findBlock(read.value.block)
+  if (block === null) return unread(answersTexts.said(answersTexts.noBlock))
+  const { given, faults } = judgeBlock(block, items)
+  return faults.length > 0 ? answersTexts.faulty(faults) : { ...read.value, given }
+}
+
+/** What of a round's answers is new, beside all of them as they are kept, and which of their fields held a secret. */
+async function compare($: EngineInterface, own: Round, given: ReadonlyMap<number, Given>) {
+  const { value, fields } = await maskValue($, Object.fromEntries(given) as unknown as JsonObject)
+  // A paste that was cut off takes no earlier answer away.
+  const kept = { ...own.answers, ...(value as unknown as Readonly<Record<string, Given>>) }
+  const isNew = ({ number }: AskedItem): boolean => JSON.stringify(kept[number]) !== JSON.stringify(own.answers?.[number])
+  return { kept, fields, changed: own.answers === null ? own.items : own.items.filter(isNew) }
+}
+
+/**
+ * Writes down what is new of a round's answers, in the person's words first and then in the record of the page, and gives the
+ * text for Claude, or `null` where nothing is new.
+ */
+async function record(
+  $: EngineInterface,
+  work: Work,
+  asked: AskedPage,
+  own: Round,
+  given: ReadonlyMap<number, Given>,
+  /** What the page says of the press, or `null` for a paste. */
+  sent: Sent | null,
+  ending = work.endedAt === null ? answersTexts.ending : answersTexts.endingOver,
+): Promise<string | null> {
+  const { kept, fields, changed } = await compare($, own, given)
+  if (changed.length === 0) return null
+
+  /** The later round that asks an item in the same words, whose answer counts, or `undefined`. */
+  const laterOf = (item: AskedItem): number | undefined =>
+    asked.rounds.findLast(({ round, items }) => round > own.round && items.some((one) => labelOf(one) === labelOf(item)))?.round
+  const news = changed.map((item) => {
+    const given = kept[item.number]
+    return { item, note: given?.note ?? null, decision: decisionOn(item, given), recommended: recommendedFor(item), later: laterOf(item) }
+  })
+  const standing = news.filter(({ later }) => later === undefined)
+
+  const at = await readTime($)
+  const written: Partial<Round> = { answers: kept, takenAt: at, isSettled: false }
+  const lines = standing.flatMap(({ item, note, decision, recommended }): readonly Said[] => {
+    const words = answersTexts.recorded(decision, recommended, note)
+    return words === null ? [] : [{ at, by: 'page', key: keyOf(asked.page, own.items, item), question: item.question, words }]
+  })
+  const path = answersFile(await workFolder($, work.name))
+  await addLines($, path, lines)
+  await changeRound($, work, asked, own.round, written)
+  if (asked.link !== null && sent !== null) {
+    if (sent.thread === null) taken = { link: asked.link, round: own.round, at: sent.at }
+    else await inTime($, orFault($, { event: 'tool.call' }, () => closeThread($, asked.link ?? '', sent.thread ?? '')), lookLimit, null)
+  }
+
+  const rows = news.map(({ item: { number, question }, note, decision, recommended, later }) => {
+    const said = answersTexts.stands(decision, recommended, note)
+    const isMasked = fields.some((field) => field.startsWith(`${String(number)}.`))
+    return answersTexts.item(number, question, later === undefined ? said : answersTexts.anew(said, later), note, isMasked)
+  })
+  const last = asked.rounds.at(-1)?.round ?? own.round
+  const isUnmarked = standing.some(({ decision }) => decision?.isMarked === false)
+  return joined([
+    (own.answers === null ? answersTexts.opening : answersTexts.openingAgain)(asked.page, own.round, path, standing.length === changed.length),
+    rows.join('\n'),
+    isUnmarked ? answersTexts.unmarked : null,
+    last > own.round ? answersTexts.builtAfter(last) : null,
+    waitingOn(withRound(asked, own.round, written)) === null ? answersTexts.waitsNoMore : null,
+    fields.length === 0 ? null : secretStrings.notKept,
+    ending,
+  ])
+}
+
+const joined = (said: readonly (string | null)[]): string => said.filter((one) => one !== null).join('\n\n')
+const tell = (said: readonly (string | null)[]): Answer => ({ isDone: true, text: joined(said) })
+
+const labelOf = ({ short, question }: AskedItem): string => short ?? question
+
+/** By this a later round that asks the same takes the place of this answer. Items of one round that ask alike keep apart. */
+function keyOf(page: string, items: readonly AskedItem[], item: AskedItem): string {
+  const isAlone = items.filter((one) => labelOf(one) === labelOf(item)).length === 1
+  return `page ${page}: ${labelOf(item)}${isAlone ? '' : ` (${String(item.number)})`}`
 }

@@ -1,11 +1,11 @@
 // The file of a page: the pictures that go into it, the template it is made of, and its writing.
 import type { EngineInterface } from 'claude-code'
-import { isAbsoluteOn, pagesFolder } from '../core/paths.ts'
-import { randomHex, toHex } from '../core/time.ts'
-import type { JsonObject, Scope, Written } from '../core/types.ts'
-import { pictureTexts } from '../text/page-file.ts'
-import { ruleFor } from './deny-rules.ts'
-import { reach, writeText } from './store.ts'
+import { digestOf } from '../core/names.ts'
+import type { JsonObject } from '../core/types.ts'
+import { pictureTexts } from '../text/pages.ts'
+import { storeTexts } from '../text/store.ts'
+import { verdictOn } from './deny-rules.ts'
+import { changeText, FileTrouble } from './store.ts'
 
 const mebibyte = 1024 * 1024
 /** The most Claude Code writes in one call. */
@@ -15,36 +15,37 @@ const pieceRead = 3 * mebibyte
 
 export interface Picture {
   readonly kind: 'picture'
-  /** The SHA-256 of the file in hex, under which the page holds it once. */
+  /** Under this the page holds the file once, wherever it lies and however often it is shown. */
   readonly digest: string
   /** The file as a `data:` address. */
   readonly address: string
 }
 
 /**
- * Reads a picture by its path, or says in a clause why it cannot stand on a page. A file that a rule of the person's
- * denies to Claude is not opened: a mod's own reading passes those rules by.
+ * Reads a picture by its path, or says in a clause why it cannot stand on a page. A file that Claude Code would not let
+ * Claude read without a question is not opened: a mod's own reading passes that by.
  */
 export async function readPicture(
   $: EngineInterface,
   path: string,
 ): Promise<Picture | { readonly kind: 'fault'; readonly why: string }> {
   const fault = (why: string) => ({ kind: 'fault', why }) as const
-  if ((await ruleFor($, 'read', path)) === 'deny') return fault(pictureTexts.denied(path))
+  const verdict = await verdictOn($, { tool: 'Read', input: { file_path: path } })
+  if (verdict !== 'allow') return fault(verdict === 'deny' ? pictureTexts.denied(path) : pictureTexts.asks(path))
   let data = ''
-  for (let offset = 0; ; offset += pieceRead) {
-    const piece = await reach($, path, $.fs.read(path, { as: 'bytes', offset, length: pieceRead }))
-    if (piece.kind === 'missing') return fault(pictureTexts.missing(path))
-    if (piece.kind === 'unreadable') return fault(pictureTexts.unread(path, piece.file.reason))
-    data += piece.value.base64
-    if (piece.value.base64.length < (pieceRead / 3) * 4) break
+  try {
+    for (let offset = 0; ; offset += pieceRead) {
+      const { base64 } = await $.fs.read(path, { as: 'bytes', offset, length: pieceRead })
+      data += base64
+      if (base64.length < (pieceRead / 3) * 4) break
+    }
+  } catch (error) {
+    return fault(/\bENOENT\b/.test(String(error)) ? pictureTexts.missing(path) : pictureTexts.unread(path, String(error)))
   }
-  const signs = atob(data)
-  const type = typeOf(signs)
+  // The first 18 bytes are enough to tell it.
+  const type = typeOf(atob(data.slice(0, 24)))
   if (type === null) return fault(pictureTexts.noPicture(path))
-  const bytes = Uint8Array.from(signs, (sign) => sign.charCodeAt(0))
-  const digest = toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
-  return { kind: 'picture', digest, address: `data:${type};base64,${data}` }
+  return { kind: 'picture', digest: await digestOf(data), address: `data:${type};base64,${data}` }
 }
 
 /** The type of a picture by its first bytes (https://mimesniff.spec.whatwg.org/#matching-an-image-type-pattern). */
@@ -67,52 +68,26 @@ export async function buildPage($: EngineInterface, data: JsonObject): Promise<s
 }
 
 /**
- * The folder of the session's pages: in the scratchpad Claude Code names, since the page tools publish a file from a
- * folder of the session's own alone (docs/platform.md, D44), and where it names none in the session's cache folder.
- */
-export async function findPagesFolder($: EngineInterface, sessionFolder: string): Promise<string> {
-  const { scratchpadDir, platform } = await $.session.info()
-  if (scratchpadDir === undefined || !isAbsoluteOn(platform, scratchpadDir)) return pagesFolder(sessionFolder)
-  return pagesFolder(platform === 'windows' ? scratchpadDir.replaceAll('\\', '/') : scratchpadDir)
-}
-
-/**
  * Writes a page, so that all of it stands under its name or nothing. `$.fs` writes no more than 4 MiB in one call and adds
  * to no file, so a longer one goes into parts that a program of the system joins.
  */
-export async function writePage(
-  $: EngineInterface,
-  scope: Scope,
-  folder: string,
-  name: string,
-  text: string,
-): Promise<Written> {
+export async function writePage($: EngineInterface, folder: string, name: string, text: string): Promise<void> {
   const bytes = new TextEncoder().encode(text)
-  if (bytes.length <= mostWritten) return writeText($, scope, `${folder}/${name}`, text)
-  const whole = `${name}.tmp-${randomHex()}`
+  if (bytes.length <= mostWritten) return changeText($, `${folder}/${name}`, () => text)
+  const whole = `${name}.tmp-${Math.random().toString(16).slice(2, 10)}`
   const parts = cut(bytes).map((part, index) => ({ part, name: `${whole}.${String(index + 1)}` }))
+  const names = parts.map((part) => part.name)
   try {
-    for (const { part, name: its } of parts) {
-      const outcome = await writeText($, scope, `${folder}/${its}`, part)
-      if (outcome.kind !== 'written') return outcome
-    }
-    await join(
-      $,
-      folder,
-      whole,
-      parts.map((part) => part.name),
-    )
+    for (const { part, name: its } of parts) await changeText($, `${folder}/${its}`, () => part)
+    await join($, folder, whole, names)
     const path = `${folder}/${name}`
     // What refuses the new name is a program that holds a file, such as a virus scanner.
-    return await $.fs.rename(`${folder}/${whole}`, path).then(
-      () => ({ kind: 'written' }) as const,
-      () => ({ kind: 'held', path }) as const,
-    )
+    await $.fs.rename(`${folder}/${whole}`, path).catch(() => {
+      throw new FileTrouble(storeTexts.held(path))
+    })
   } finally {
     // One that was never made, or bears its right name by now, is gone already.
-    for (const left of [whole, ...parts.map((part) => part.name)]) {
-      await $.fs.remove(`${folder}/${left}`).catch(() => undefined)
-    }
+    for (const left of [whole, ...names]) await $.fs.remove(`${folder}/${left}`).catch(() => undefined)
   }
 }
 

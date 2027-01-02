@@ -1,88 +1,44 @@
-// What `end` answers.
-import { quote } from './work.ts'
-
-const unchanged = 'Nothing was changed.'
+// What `end` says.
+import { changed, listed } from './words.ts'
 
 export const endTexts = {
-  // Why nothing ends
-  noSession: `No session of a work is open in this conversation, so there is none to end. ${unchanged}`,
-  running: (session: string, agents: readonly string[]): string =>
-    `The session ${session} goes on, since these agents still run: ${agents.join(', ')}. ${unchanged} End the session again once each of them is done.`,
-  /** `told` is the sentence on a file that says whether an agent runs. */
-  notKnown: (session: string, told: string): string =>
-    `${told} So its agent counts as running, and the session ${session} goes on. ${unchanged}`,
-  /** `told` is the sentence on why `work.json` was not written. */
-  notEnded: (session: string, told: string): string =>
-    `${told} So the session ${session} has not ended. What was already removed stays removed. End the session again: it goes on from there.`,
+  noWork: 'This conversation holds no open work, so nothing ends.',
+  stillChecking:
+    'An agent is still checking this work, or waits for a command of its own. Wait for its answer, then call end again. A server that it left running is stopped with TaskStop, and so is the agent itself where they give the work up.',
+  takenOver: 'Another conversation went on with this work, so nothing ends here.',
+  noStage: (name: string): string => `No work "${name}" with a next stage waits in this folder, so nothing changed.`,
+  stageDropped: (name: string): string => `The next stage of "${name}" is taken away, and no later start names it. What was built before stays.`,
 
-  /** Where `nextStage` was given for a work that goes by a plan. */
-  stageOfPlan: `This work goes by a plan, which holds its further sessions: \`plan\` takes the next one, and \`nextStage\` is not for it. ${unchanged} Call \`end\` again without that field.`,
-  /** `told` is the sentence on why `work.json` was not written, once the session had ended. */
-  stageNotKept: (told: string): string => `${told} So the next stage is not written down. Make the same call again.`,
+  // For the closing message
+  ended: (name: string): string => `The work "${name}" has ended. For the closing message:`,
+  notChecked: 'Nobody has checked it: say so in its first line.',
+  /** Behind what nobody has read of a review. */
+  saysUnread: 'Say in the first line of the closing message that nobody read it, unless somebody has by an order in other words.',
+  /** `harms` is how many of them tried one harm alone. */
+  checked: (count: number, harms: number): string =>
+    `${count === 1 ? 'One fresh agent' : `${String(count)} fresh agents`} checked it` +
+    `${harms === 0 ? '' : `, and ${harms === 1 ? 'one more' : `${String(harms)} more`} tried to make one harm happen`}.`,
+  /** `isBuilt` is `false` for a review. One that answered in another conversation is named nowhere before. */
+  reports: (paths: readonly string[], isBuilt: boolean): string =>
+    `What they found stands in ${paths.join(', ')}. Read each that you have not read before you ` +
+    (isBuilt
+      ? 'bring the work in: where a fault in it still stands that the person does not know of, open the work again and correct that first.'
+      : 'give the answer.') +
+    ' Hold the closing message against all of them: it names each point that you neither corrected nor told the person of.',
+  nothingSince: 'No commit changed anything since.',
+  /** `count` is `null` where Git counts no lines in a file that changed. */
+  since: (count: number | null, files: number, isChecked: boolean): string =>
+    `Since ${isChecked ? 'then' : 'the start'} ${changed(count, files)}, which nobody has looked at. Say so.`,
+  page: (title: string, at: string): string => `the page "${title}" at ${at}, unless they have answered it in the chat`,
+  /** What they have not answered yet. */
+  waiting: (asked: readonly string[]): string => `Still waiting for an answer of theirs, so name it: ${asked.join('; ')}`,
+  /** For the next `begin`. */
+  unanswered: (asked: readonly string[]): string => `An answer, unless they have given it since: ${asked.join('; ')}`,
+  loose: (files: readonly string[]): string => `In no commit, and looked at by nobody: ${listed(files)}.`,
+  /** `share` is in points of the week. */
+  ofWeek: (share: number): string =>
+    `Only where they ask, now or in their standing instructions: since this work began, ${share < 1 ? 'less than 1' : `about ${String(Math.round(share))}`} % of their week was used, with all else they used Claude for.`,
 
-  // A next stage that is no longer wanted
-  /** `stage` is in the person's words or Claude's, so it stands quoted. */
-  stageDropped: (work: string, stage: string): string =>
-    `The next stage of the work ${work} is taken away, and no later start names it. What was built before stays. It was to build:\n${quote(stage)}`,
-  /** `told` is the sentence on why `work.json` was not written. */
-  stageNotDropped: (work: string, told: string): string =>
-    `${told} So the next stage of the work ${work} still stands. Make the same call again.`,
-  /** Where several works of the folder have one. */
-  whichStage: (works: readonly string[]): string =>
-    `These works of this folder each have a next stage: ${works.join(', ')}. This call cannot say which one is meant. ${unchanged} ` +
-    'Begin the one the person no longer wants by `open`, with the fields that `begin` gives, and then make this call again: it ends that work.',
-
-  // What became of it
-  ended: (session: string): string => `The session ${session} has ended.`,
-  workEnded: (work: string): string => `The work ${work} has ended.`,
-  /** Behind one of the two, for a person who is away. */
-  readReply: "Claude's last message says what came of it and what is yours to do.",
-  /**
-   * `why` says what stays, a tree or a part of it, and why. It may end with Git's own words, so the way on stands before
-   * it. `agent` is `null` where only the log knows of the tree.
-   */
-  stays: (agent: string | null, why: string): string =>
-    `A copy of the project that ${agent === null ? 'an agent' : `the agent ${agent}`} worked in is still on this computer, ` +
-    `whole or in part. If you need nothing from it, tell Claude to remove it. ${why}`,
-  /**
-   * Of an agent that was stopped, ended with an error or was not seen to end. `tree` is the path of its copy of the project,
-   * in which Git names nothing: https://code.claude.com/docs/en/worktrees, "Clean up subagent and background session
-   * worktrees".
-   */
-  stopped: (agent: string, tree: string): string =>
-    `The agent ${agent} was stopped, or broke off, before it was done. Its copy of the project stays at ${tree}. ` +
-    'Claude Code may delete it after some weeks. Tell Claude to keep it if you want it for longer, or to remove it if ' +
-    'you do not need it.',
-  /** Of an agent whose work the person said to keep. `tree` is `null` where its copy is gone and the branch alone is left. */
-  kept: (agent: string, branch: string, tree: string | null): string =>
-    `What the agent ${agent} left stays, as you said, ` +
-    `${tree === null ? `on its Git branch ${branch}` : `in its copy of the project at ${tree}`}. ` +
-    'Once you no longer need it, tell Claude to remove it.',
-  /** In front of what became of the files of a runner whose order names no path. */
-  changedNothing: (agent: string): string =>
-    `${agent} was to change nothing in the project, so the files it left are no part of the work.`,
-  /** `told` is the sentence on why `plan.json` was not written. */
-  notInPlan: (told: string): string =>
-    `${told} The session has ended all the same; only the plan does not say so yet. To put that right, type ` +
-    '`/orchestra:do end`.',
-  /** Behind the sentences on what did not reach the project's list. */
-  listNotWhole: (session: string): string =>
-    `So the session ${session} has not ended yet, since no later start would show what is missing in the list. End the ` +
-    'session again: it goes on from there.',
-  /** The same where the work had ended before. */
-  listStillNotWhole: 'Type `/orchestra:do end` once more: it adds what is missing in the list.',
+  stage: (name: string): string =>
+    `The next stage is written down. Begin it now by open with "${name}" in work, once this one is brought in or left on its branch for a pull request. Where it has to wait, /orchestra:start names it later.`,
 }
-
-/** The names of the steps, as the stored report of a fault gives them. The log gives `endsWork` beside the person's words. */
-export const endSteps = {
-  maskWords: "take secrets out of the person's words",
-  note: "write the person's words into the work's log",
-  endsWork: "end the work on the person's word",
-  giveUp: "keep what an agent left and remove the agent's tree",
-  sweep: "delete the old working files and the session's merged Git branch",
-  tell: 'tell the person who is away',
-  unsetWindow: 'unset the window',
-}
-
-/** Why a runner's work is given up, as the log then holds it. */
-export const endReason = (session: string): string => `The session ${session} ended.`

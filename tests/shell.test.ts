@@ -1,389 +1,258 @@
 // A shell command taken apart. What each command holds is worked out by hand from Bash's manual and from PowerShell's
 // own page about quoting, never from what the reader answers.
 import { expect, test } from 'claude-code/testing'
-import { readShell, type ShellCommand } from '../mod/core/shell.ts'
+import { type Command, gitCallOf, readShell, type Shell, startedBy, valuesOf } from '../mod/core/shell.ts'
 
-const bash = (command: string, folder = '/shop'): ShellCommand => readShell(command, 'Bash', folder)
-const powerShell = (command: string): ShellCommand => readShell(command, 'PowerShell', 'C:/shop')
-/** The words of each part, with a dot between two. */
-const wordsOf = ({ parts }: ShellCommand) => parts.map(({ words }) => words.join('·'))
-const foldersOf = ({ parts }: ShellCommand) => parts.map(({ folder }) => folder)
-const lastFolder = (read: ShellCommand) => foldersOf(read).at(-1)
+const bash = (text: string, folder = '/shop'): Shell => readShell(text, false, folder)
+const powerShell = (text: string): Shell => readShell(text, true, 'C:/shop')
+/** The words of each command, with a dot between two and `^` for the sign that marks what the shell puts in. */
+const wordsOf = ({ commands }: Shell) => commands.map(({ words }) => words.join('·').replaceAll('\0', '^'))
+const lastFolder = ({ commands }: Shell) => commands.at(-1)?.folder
 
 /** Each command beside what is expected of it, so that a failure names the command. */
-function holds(read: (command: string) => unknown, cases: readonly (readonly [string, unknown])[]): void {
-  expect(cases.map(([command]) => [command, read(command)])).toEqual(cases)
+function holds(read: (text: string) => unknown, cases: readonly (readonly [string, unknown])[]): void {
+  expect(cases.map(([text]) => [text, read(text)])).toEqual(cases)
 }
 
-test('one command is one part, with nothing beside it', () => {
-  expect(bash('LC_ALL=C sort -u "my list.txt" 2> err.txt')).toEqual({
-    parts: [
-      {
-        words: ['sort', '-u', 'my list.txt'],
-        filled: ['sort', '-u', 'my list.txt'],
-        isParted: false,
-        redirects: [{ operator: '2>', target: 'err.txt', filled: 'err.txt' }],
-        folder: '/shop',
-        isAfterPipe: false,
-      },
-    ],
-    joints: [],
-    variables: { LC_ALL: ['C'] },
-    hasQuotedBacktick: false,
-    isWhole: true,
-    unread: [],
-  })
-})
-
-test('the quotes of Bash are taken off, and what the shell would put in stands as it is written', () => {
+test('the quotes of Bash are taken off, and what the shell puts in is marked', () => {
   holds(
-    (command) => wordsOf(bash(command)),
+    (text) => wordsOf(bash(text)),
     [
       [`echo 'a b' "c d" e\\ f a'b'"c"d '' `, ['echo·a b·c d·e f·abcd·']],
       [`echo "say \\"hi\\"" 'a\\b' "a\\b" "a\\\\b" "it's"`, ['echo·say "hi"·a\\b·a\\b·a\\b·it\'s']],
-      [`echo $f "$f/x" '$f' \\$f "\${f%.md}" *.md {a,b} {}`, ['echo·$f·$f/x·$f·$f·${f%.md}·*.md·{a,b}·{}']],
-      [`echo $'a\\tb\\'c' $'a\\r' $'\\x41\\\\n'; b`, ["echo·a\tb'c·a\r·\\x41\\n", 'b']],
+      [`echo $f "$f/x" '$f' \\$f "\\$f" "\${f%.md}" *.md $5 $?`, ['echo·^$f·^$f/x·$f·$f·$f·^${f%.md}·*.md·$5·$?']],
+      [`echo $'a\\'b' c; d`, ["echo·$a\\'b·c", 'd']],
       ['echo "a\nb" c\\\nd \\\n e', ['echo·a\nb·cd·e']],
       ['echo a#b # c; rm d\necho "#e"', ['echo·a#b', 'echo·#e']],
-      [`echo "\${f:-'}'}" "\${f:-"a}b"}" c`, [`echo·\${f:-'}'}·\${f:-"a}b"}·c`]],
-      [`git commit -m "Scope: a; b && c | d > e"`, ['git·commit·-m·Scope: a; b && c | d > e']],
-      ["git push origin '+main'", ['git·push·origin·+main']],
-      [`find . -name '*.md' -exec grep x {} \\;`, ['find·.·-name·*.md·-exec·grep·x·{}·;']],
-      ['env FOO=1 a; env | sort; echo if then } !x', ['env·FOO=1·a', 'env', 'sort', 'echo·if·then·}·!x']],
-      ['echo $((1 + (2 * 3))) a; ((b = 3 > 2))', ['echo·$((1 + (2 * 3)))·a']],
-      ['[[ a < b && $x =~ ^(a|b)(c)$ ]] && echo c', ['echo·c']],
+      ['git commit -m "Scope: a; b && c | d > e"', ['git·commit·-m·Scope: a; b && c | d > e']],
+      [`find . -exec grep x {} \\;`, ['find·.·-exec·grep·x·{}·;']],
     ],
   )
 })
 
-test('a sign stands in front of each variable the shell puts in, and of none that is plain text', () => {
-  const marked = ({ parts }: ShellCommand) =>
-    parts.map(({ filled, redirects }) => [...filled, ...redirects.map((each) => each.filled)].join('·').replaceAll('\0', '^'))
+test('every command of a list, a loop, a choice, a group and a function is found, wherever it stands', () => {
   holds(
-    (command) => marked(bash(command)),
+    (text) => wordsOf(bash(text)),
     [
-      [`a $x "b $y \${z%.md} \${w}" '$x' \\$x "\\$x" $5 $?`, ['a·^$x·b ^$y ^${z%.md} ^${w}·$x·$x·$x·$5·$?']],
-      ['a <<E <<< "$y"\n$x \\$x\nE', ['a·^$x \\$x\n·^$y']],
-      ["a <<'E'\n$x\nE", ['a·$x\n']],
-    ],
-  )
-  holds(
-    (command) => marked(powerShell(command)),
-    [
-      [`a $x "b $env:Y $(c) \`$z $5" '$x' \${w}`, ['a·^$x·b ^$env:Y ^$(c) $z $5·$x·^${w}']],
-      ['a @"\n$x `$x\n"@ @\'\n$x\n\'@', ['a·^$x $x·$x']],
-    ],
-  )
-})
-
-test('every command of a list, a loop, a choice and a function is a part, and what joins them stands in the joints', () => {
-  holds(
-    (command) => [wordsOf(bash(command)), bash(command).joints],
-    [
-      [
-        'a && b || c; d & e',
-        [
-          ['a', 'b', 'c', 'd', 'e'],
-          ['&&', '||', ';', '&'],
-        ],
-      ],
-      [
-        '(sleep 15; echo failed) | rg failed',
-        [
-          ['sleep·15', 'echo·failed', 'rg·failed'],
-          ['(', ';', '|'],
-        ],
-      ],
-      [
-        '\na &&\n b\n\n# note\nc\n',
-        [
-          ['a', 'b', 'c'],
-          ['&&', '\n'],
-        ],
-      ],
-      ['! time -p git push', [['git·push'], ['!', 'time']]],
-      [
-        'if a; then b; elif c; then d; else e; fi',
-        [
-          ['a', 'b', 'c', 'd', 'e'],
-          ['if', ';', ';', ';', ';', ';'],
-        ],
-      ],
-      ['for f in 1 2; do a; done', [['a'], ['for', ';']]],
-      ['for ((i=0; i<3; i++)); do a; done', [['a'], ['for', '((', ';']]],
-      [
-        'case $x in a|b) c ;; (*) d; esac',
-        [
-          ['c', 'd'],
-          ['case', ';'],
-        ],
-      ],
-      ['f() { a; }', [['a'], ['{', ';']]],
-      // Of these three the first alone is an add and a commit joined by `&&`.
-      ['git add a.ts && git commit -m "a; b"\n', [['git·add·a.ts', 'git·commit·-m·a; b'], ['&&']]],
-      ['git add a.ts\ngit commit -m b', [['git·add·a.ts', 'git·commit·-m·b'], ['\n']]],
-      [
-        'while git add a.ts; do git commit -m b; done',
-        [
-          ['git·add·a.ts', 'git·commit·-m·b'],
-          ['while', ';', ';'],
-        ],
-      ],
+      ['a && b || c; d & e |& f', ['a', 'b', 'c', 'd', 'e', 'f']],
+      ['\na &&\n b |\n c\n\n# note\nd\n', ['a', 'b', 'c', 'd']],
+      ['! time git push', ['git·push']],
+      ['if a; then b; elif c; then d; else e; fi', ['a', 'b', 'c', 'd', 'e']],
+      ['while a; do b; done; until c; do { d; }; done', ['a', 'b', 'c', 'd']],
+      ['(a; b) | c', ['a', 'b', 'c']],
+      ['f() { a; }; g ()\n{\n b\n}\nfunction h { c; }', ['a', 'b', 'h·{·c']],
+      ['coproc a; b', ['a', 'b']],
+      ['sh -c "a; b" && eval "c d"', ['sh·-c·a; b', 'a', 'b', 'eval·c d', 'c·d']],
+      ["bash <<'E'\na\nE\nb", ['bash', 'a', 'b']],
     ],
   )
 })
 
-test('what the shell runs within a word is a part before it and a joint, and in single quotes it is text', () => {
+test('what the shell runs within a word stands before it, and in single quotes it is text', () => {
   holds(
-    (command) => [wordsOf(bash(command)), bash(command).joints],
+    (text) => wordsOf(bash(text)),
     [
-      ['git commit -m "a $(rm x) b"', [['rm·x', 'git·commit·-m·a $(rm x) b'], ['$(']]],
-      ['git commit -m "a `rm x` b"', [['rm·x', 'git·commit·-m·a `rm x` b'], ['`']]],
-      ['git add `ls`', [['ls', 'git·add·`ls`'], ['`']]],
-      ["git commit -m 'a $(rm x) `b`'", [['git·commit·-m·a $(rm x) `b`'], []]],
-      ['git commit -m "a \\$(rm x) \\`b\\`"', [['git·commit·-m·a $(rm x) `b`'], []]],
-      ["git commit -F - <<'E'\n$(rm x) `b`\nE", [['git·commit·-F·-'], []]],
-      ['git commit -F - <<E\n$(rm x)\nE', [['rm·x', 'git·commit·-F·-'], ['$(']]],
-      [
-        'a "$(b "$(c ")")")"',
-        [
-          ['c·)', 'b·$(c ")")', 'a·$(b "$(c ")")")'],
-          ['$(', '$('],
-        ],
-      ],
-      [
-        'a "${x:-$(b)}" $(( $(c) + 1 ))',
-        [
-          ['b', 'c', 'a·${x:-$(b)}·$(( $(c) + 1 ))'],
-          ['$(', '$((', '$('],
-        ],
-      ],
-      ['a <(b)', [['b', 'a·<(b)'], ['<(']]],
-      ['a > >(b) 2> >(c)', [['b', 'c', 'a'], ['>(', '>(']]],
-      ['a >(b) |& c', [['b', 'a·>(b)', 'c'], ['>(', '|&']]],
-      ['function f { a; }; b', [['a', 'b'], ['function', '{', ';', ';']]],
-      ['function f () { a; } > c', [['a', ''], ['function', '{', ';']]],
-      [
-        'a `b \\`c\\``',
-        [
-          ['c', 'b·`c`', 'a·`b \\`c\\``'],
-          ['`', '`'],
-        ],
-      ],
+      ['git commit -m "a $(rm x) b"', ['rm·x', 'git·commit·-m·a ^$(rm x) b']],
+      ['git commit -m "a `rm x` b"', ['rm·x', 'git·commit·-m·a ^`rm x` b']],
+      ["git commit -m 'a $(rm x) `b`' \"\\$(c) \\`d\\`\"", ['git·commit·-m·a $(rm x) `b`·$(c) `d`']],
+      ['git add `ls`', ['ls', 'git·add·^`ls`']],
+      ['git commit -F - <<E\n$(rm x)\nE', ['rm·x', 'git·commit·-F·-']],
+      ["git commit -F - <<'E'\n$(rm x)\nE", ['git·commit·-F·-']],
+      ['a "$(b "$(c ")")")"', ['c·)', 'b·^$(c ")")', 'a·^$(b "$(c ")")")']],
+      ['a "${x:-$(b)}" $((1 + (2 * 3)))', ['b', 'a·^${x:-^$(b)}·^$((1 + (2 * 3)))']],
+      ['a <(b) > >(c)', ['b', 'c', 'a·^<(b)']],
+      ["a \"$(b # it's\n)\" c", ['b', "a·^$(b # it's\n)·c"]],
+    ],
+  )
+})
+
+test('a text that `cat` prints from a heredoc within a word stands in that word', () => {
+  holds(
+    (text) => wordsOf(bash(text)),
+    [
+      ["a \"$(cat <<'E'\nit's )\n$x\nE\n)\" b", ['cat', "a·it's )\n$x·b"]],
+      ['a "$(cat <<E\nsee $x\nE\n)"', ['cat', 'a·see ^$x']],
+      ['a "$(cat b)"', ['cat·b', 'a·^$(cat b)']],
     ],
   )
 })
 
 test('a backtick that the shell runs in double quotes or in an open heredoc is told from every other', () => {
   holds(
-    (command) => bash(command).hasQuotedBacktick,
+    (text) => bash(text).commands.some(({ hasQuotedBacktick }) => hasQuotedBacktick),
     [
       ['git commit -m "the `start` page"', true],
       ['cat <<EOF\nthe `start` page\nEOF', true],
-      ['echo x > "${x:-`a`}"', true],
       ["git commit -m 'the `start` page'", false],
       ['echo "the \\`start\\` page"', false],
       ["cat <<'EOF'\nthe `start` page\nEOF", false],
-      ['cat <<EOF\nthe \\`start\\` page\nEOF', false],
       ['echo `date` "$(date)"', false],
     ],
   )
 })
 
-test('a command runs in the folder the changes before it lead to, and in null where the command does not tell', () => {
+test('a command runs in the folder the changes before it lead to, and in null where the text does not tell', () => {
   holds(
-    (command) => foldersOf(bash(command)),
+    (text) => lastFolder(bash(text)),
     [
-      ['cd src && a', ['/shop', '/shop/src']],
-      ['cd /other; a; cd ../x/./y; b', ['/shop', '/other', '/other', '/x/y']],
-      ['(cd src; a); b', ['/shop', '/shop/src', '/shop']],
-      ['{ cd src; a; }; b', ['/shop', '/shop/src', '/shop/src']],
-      ['a "$(cd src && b)"', ['/shop', '/shop/src', '/shop']],
-      ['cd src | a; b', ['/shop', '/shop', '/shop']],
-      ['cd src & a', ['/shop', '/shop']],
-      ['cd src || exit 1; a', ['/shop', '/shop', '/shop/src']],
-      ['if ! cd src; then exit 1; fi; a', ['/shop', '/shop', '/shop/src']],
-      ['cd; a; cd ~/x/../y; b', ['/shop', '~', '~', '~/y']],
-      ['D=/other; cd "$D/x" && a', ['/shop', '/other/x']],
-      ['export D=/other E=x && cd $D/$E && a', ['/shop', '/shop', '/other/x']],
-      ['cd /other && for f in 1 2; do a; done', ['/shop', '/other']],
-      [`cd '$D' && cd "~/x" && a`, ['/shop', '/shop/$D', '/shop/$D/~/x']],
-      ['cd "$D" && a; cd /other; b', ['/shop', null, null, '/other']],
-      ['D=$(pwd); cd "$D" && a', ['/shop', '/shop', null]],
-      ['D=/x; D=/y; cd $D; a', ['/shop', null]],
-      ['cd - && a', ['/shop', null]],
-      ['cd s*c && a', ['/shop', null]],
-      ['pushd src; a; popd; b', ['/shop', '/shop/src', '/shop/src', null]],
-      ['pushd +1; a; pushd /x; pushd; b', ['/shop', null, null, '/x', null]],
-      ['test -d x || cd y; a', ['/shop', '/shop', null]],
-      ['if a; then cd x; fi; b', ['/shop', '/shop', null]],
-      ['for f in 1 2; do a; cd ..; done; b', [null, null, null]],
-      ['f() { cd x; }; f; b', [null, null, null]],
-      // What stands before the place where the reading stops runs where it would in a whole command.
-      ['cd src && (cd x; a) && b && c "d', ['/shop', '/shop/src', '/shop/src/x', '/shop/src']],
+      ['cd src && a', '/shop/src'],
+      ['cd /other; a; cd x; b', '/other/x'],
+      ['(cd src; a); b', '/shop'],
+      ['a "$(cd src && b)"', '/shop'],
+      ['{ cd src; }; a', '/shop/src'],
+      ['cd; a', '~'],
+      ['D=/other; cd "$D/x" && a', '/other/x'],
+      ['cd "$D" && a', null],
+      ['D=$(pwd); cd "$D" && a', null],
+      ['D=/x; D=/y; cd $D; a', null],
+      ['cd - && a', null],
+      ['pushd src; popd; a', null],
+      ['cd "$D"; cd /other; a', '/other'],
     ],
   )
-})
-
-test('on Windows a folder is written with its drive', () => {
+  expect(lastFolder(bash('cd /c/other && a', 'C:/shop'))).toBe('c:/other')
   holds(
-    (command) => lastFolder(bash(command, 'C:\\shop')),
+    (text) => lastFolder(powerShell(text)),
     [
-      ['a', 'C:/shop'],
-      ['cd /c/other && a', 'C:/other'],
-      ["cd 'd:\\other\\x' && a", 'D:/other/x'],
-      ['cd /tmp && a', '/tmp'],
-      ['cd ../.. && a', 'C:/'],
-    ],
-  )
-  // Elsewhere a drive is a name like any other.
-  expect(lastFolder(bash('cd C:/x && a'))).toBe('/shop/C:/x')
-})
-
-test('a redirect stands with the command it belongs to, and one of a loop or a group on a part without words', () => {
-  const read = ({ words, redirects, folder }: ShellCommand['parts'][number]) =>
-    [words.join('·'), ...redirects.map(({ operator, target }) => `${operator} ${target}`), folder].join(', ')
-  holds(
-    (command) => bash(command).parts.map(read),
-    [
-      ['a > x 2>> "y z" b2>&1 </dev/null', ['a·b2, > x, 2>> y z, >& 1, < /dev/null, /shop']],
-      ['a &> x 2>&1; > "$S/d.txt"', ['a, &> x, 2>& 1, /shop', ', > $S/d.txt, /shop']],
-      ['cat <<< "a b"', ['cat, <<< a b, /shop']],
-      [`echo 'a > b' "c > d" e\\>f`, ['echo·a > b·c > d·e>f, /shop']],
-      ['cd /in; for f in 1 2; do cd /x; a; done > /out', ['cd·/in, /shop', 'cd·/x, ', 'a, /x', ', > /out, /in']],
-      ['cd /in; { cd /x; a; } > /out', ['cd·/in, /shop', 'cd·/x, /in', 'a, /x', ', > /out, /in']],
-    ],
-  )
-})
-
-test('a heredoc is a redirect with its text, and the commands go on behind it', () => {
-  const read = ({ words, redirects }: ShellCommand['parts'][number]) => [
-    words.join('·'),
-    ...redirects.map(({ target }) => target),
-  ]
-  holds(
-    (command) => bash(command).parts.map(read),
-    [
-      ['python - <<EOF\nprint(1)\nEOF\nb', [['python·-', 'print(1)\n'], ['b']]],
-      ['python <<EOF\nEOF', [['python', '']]],
-      ["python <<'EOF'", [['python', '']]],
-      ["cat <<'E' > x && b\n$(c) ' \" &&\nE", [['cat', '$(c) \' " &&\n', 'x'], ['b']]],
-      ['cat <<-E\n\ta\n\tE\nb', [['cat', 'a\n'], ['b']]],
-      ['a <<X; b <<Y\n1\nX\n2\nY\nc', [['a', '1\n'], ['b', '2\n'], ['c']]],
-      ['cat <<E\na\\\nE\nE\nb', [['cat', 'a\\\nE\n'], ['b']]],
-      ["a \"$(cat <<'E'\nit's )\nE\n)\" b", [['cat', "it's )\n"], ["a·$(cat <<'E'\nit's )\nE\n)·b"]]],
-    ],
-  )
-})
-
-test('a command knows whether a pipe or the group around it hands it its input', () => {
-  holds(
-    (command) => bash(command).parts.flatMap(({ words, isAfterPipe }) => (isAfterPipe ? [words[0]] : [])),
-    [
-      ['(a; b) | c | d; e || f', ['c', 'd']],
-      ['a | while read l; do b; done', ['read', 'b']],
-      ['{ a; } <<E\nx\nE', ['a']],
-    ],
-  )
-})
-
-test('each variable that is set stands with the values written out', () => {
-  holds(
-    (command) => bash(command).variables,
-    [
-      ['for f in a.md "b c.md" /x/*.md $(ls); do rm "$f"; done', { f: ['a.md', 'b c.md', '/x/*.md'] }],
-      ['D=/x; D="/y z"; A=(1 "2 3"); A+=(4)', { D: ['/x', '/y z'], A: ['1', '2 3', '4'] }],
-      ['T=$(mktemp); U=`a`; V=$((1+2)); W=a$X', { T: [], U: [], V: [], W: ['a$X'] }],
-      ['export P=/x; P+=:/y; echo B=1 "C"=2', { P: ['/x'] }],
-    ],
-  )
-})
-
-test('a command that cannot be read to its end is not whole, and every command before that is kept', () => {
-  holds(
-    (command) => [wordsOf(bash(command)), bash(command).isWhole],
-    [
-      ['a; b "c', [['a'], false]],
-      ["a\nb 'c", [['a'], false]],
-      ['a; b $(c', [['a', 'c'], false]],
-      ["a <<E\n$(b)\nE\nc 'd", [['b', 'a'], false]],
-      ['a; b)', [['a', 'b'], false]],
-      ['a; done', [['a'], false]],
-      ['a b (c)', [[], false]],
-      ['a; if b; then c', [['a', 'b', 'c'], false]],
-      ['a | b &&', [['a', 'b'], false]],
-      ['# a', [[], true]],
-    ],
-  )
-})
-
-test('behind a form that is not known the rest is split by its blanks alone, and behind a missing end there is none', () => {
-  holds(
-    (command) => bash(command).unread.map(({ words, redirects }) => [words.join('·'), redirects.map(({ target }) => target).join('·')]),
-    [
-      ['a; coproc b "c d" 2>&1; e -f >> g &> h', [['b·c·d', ''], ['e·-f', 'g·h']]],
-      ['select a in b; do c; done', [['select·a·in·b', ''], ['c', ''], ['done', '']]],
-      ['a; b "c', []],
-      ['a; if b; then c', []],
-      ['a; b', []],
-    ],
-  )
-  expect(powerShell('a; b (c').unread).toEqual([])
-})
-
-test('a command of PowerShell is found by its words wherever it stands', () => {
-  const places = [
-    'git push',
-    'a; git push',
-    'a\ngit push # b',
-    'if (a) { git push }',
-    '"b" + $(git push)',
-    '$b = git push 2>&1 | c',
-  ]
-  expect(places.filter((command) => !wordsOf(powerShell(command)).includes('git·push'))).toEqual([])
-})
-
-test('what stands in a string, a here-string or a comment of PowerShell is no command', () => {
-  holds(
-    (command) => [wordsOf(powerShell(command)), powerShell(command).isWhole],
-    [
-      ['git commit -m "git push later"', [['git·commit·-m·git push later'], true]],
-      [`git commit -m 'it''s; git push' "a \`"; b ""c"""`, [[`git·commit·-m·it's; git push·a "; b "c"`], true]],
-      [`git commit -m @'\nit's; git push\n(\n'@ -a`, [[`git·commit·-m·it's; git push\n(·-a`], true]],
-      ['git commit `\n  -a # ; git push\n<# git push\n #> b', [['git·commit·-a', 'b'], true]],
-      ['a; b "c', [['a'], false]],
-      ["a; b @'\nc", [['a'], false]],
-      ['a; b (c', [['a', 'b', 'c'], false]],
-      ['a } b', [['a'], false]],
-    ],
-  )
-})
-
-test("PowerShell's sign for a line break and its like stand as what they are, and in single quotes as they are written", () => {
-  holds(
-    (command) => wordsOf(powerShell(command)),
-    [
-      ['a "b`nc`r`nd`te" f`ng', ['a·b\nc\r\nd\te·f\ng']],
-      ['a @"\nb`nc ""\n"@', ['a·b\nc ""']],
-      ["a 'b`nc'", ['a·b`nc']],
-      ['a "b`"c``n`$d"', ['a·b"c`n$d']],
-    ],
-  )
-})
-
-test('PowerShell runs in the folder the changes before it lead to, and in null where the command does not tell', () => {
-  holds(
-    (command) => lastFolder(powerShell(command)),
-    [
-      ['a', 'C:/shop'],
-      ['Set-Location -Path "D:\\my shop"; a', 'D:/my shop'],
-      ['cd src; cd ..\\other; a', 'C:/shop/other'],
-      ['cd -; a', null],
-      ['sl /x; a', null],
-      ['cd $d; a', null],
-      ['if (b) { cd D:/x }; a', null],
-      ['cd D:/x; Push-Location D:/y; a', 'D:/y'],
+      ['Set-Location -Path "D:\\my shop"; a', 'D:\\my shop'],
+      ['cd src; a', 'C:/shop/src'],
+      ['sl /x; a', 'C:/x'],
+      ["$D = 'D:/x'; cd $d; a", 'D:/x'],
       ['Push-Location D:/x; Pop-Location; a', null],
     ],
   )
+})
+
+test('a redirect stands with its command, that of a group on one without words, and a heredoc with its text', () => {
+  const read = ({ words, redirects }: Command) => [words.join('·'), ...redirects.map(({ operator, target }) => `${operator} ${target}`)]
+  holds(
+    (text) => bash(text).commands.map(read),
+    [
+      ['a > x 2>> "y z" b2>&1 </dev/null', [['a·b2', '> x', '>> y z', '>& 1', '< /dev/null']]],
+      ['a &> x; > y', [['a', '> x'], ['', '> y']]],
+      ['{ a; } > x', [['a'], ['', '> x']]],
+      ["echo 'a > b' e\\>f <<< 'c d'", [['echo·a > b·e>f', '<<< c d']]],
+      ["cat <<'E' > x && b\n$(c) ' \" &&\nE", [['cat', '<< $(c) \' " &&\n', '> x'], ['b']]],
+      ['cat <<-E\n\ta\n\tE\nb', [['cat', '<< \ta\n'], ['b']]],
+      ['a <<X; b <<Y\n1\nX\n2\nY\nc', [['a', '<< 1\n'], ['b', '<< 2\n'], ['c']]],
+      ["python <<'E'\nE\nb", [['python', '<< '], ['b']]],
+    ],
+  )
+})
+
+test('a command knows whether a pipe, or the group or the function around it, hands it its input', () => {
+  holds(
+    (text) => bash(text).commands.flatMap(({ words, isFed }) => (isFed ? [words[0]] : [])),
+    [
+      ['a; b | c | d; e || f', ['c', 'd']],
+      ['a |\n b', ['b']],
+      ['a | while read l; do b; done; c', ['read', 'b']],
+      ['{ a; } < x; b', ['a']],
+      ['while read l; do a; done < x', ['read', 'a']],
+      ['f() { a; }; b', ['a']],
+      ['a | b "$(c)"', ['c', 'b']],
+    ],
+  )
+})
+
+test('a word reads as each value the text gives its variables, and as none where the shell works one out', () => {
+  const read = (text: string): unknown => {
+    const { commands, variables } = bash(text)
+    return valuesOf(commands.at(-1)?.words[1] ?? '', variables)
+  }
+  holds(read, [
+    ['a "x $y"', null],
+    ['Y=1; a "x $Y"', ['x 1']],
+    ['Y=1; Y=2; a "x ${Y}"', ['x 1', 'x 2']],
+    ['export Y=1; a "$Y$Y"', ['11']],
+    ['Y=$(b); a "$Y"', null],
+    ['Y=(1 2); a "${Y[@]}"', null],
+    ['Y=1; Y+=2; a "$Y"', null],
+    ['Y=1; Y="$Y:2"; a "$Y"', null],
+    ["Y=1; a 'x $Y'", ['x $Y']],
+  ])
+})
+
+test('a text without the end of a quote or a bracket is not whole', () => {
+  for (const text of ['a; b "c', "a\nb 'c", 'a; b $(c', 'a "`b"', '(a; b']) expect([text, bash(text).isWhole]).toEqual([text, false])
+  for (const text of ['a "b"', 'case $x in a) b;; esac', '(a; b)', '# it\'s']) expect([text, bash(text).isWhole]).toEqual([text, true])
+})
+
+test('the program is found behind each word that only starts it, and git behind its own options', () => {
+  const programOf = (text: string) => {
+    const { program, args, isElsewhere } = startedBy(bash(text).commands[0]?.words ?? [])
+    return `${program}·${args.join('·')}${isElsewhere ? ' elsewhere' : ''}`
+  }
+  holds(programOf, [
+    ['timeout -k 5 20 nice -n 5 /usr/bin/Git.exe push', 'git·push'],
+    ['A=1 env -u HOME B=2 sudo -u ada git push', 'git·push'],
+    ['command -v git', 'command·-v·git'],
+    ['env -u HOME', 'env·-u·HOME'],
+    ['env -C /other git push', 'git·push elsewhere'],
+    ['GIT_DIR=/other/.git git push', 'git·push elsewhere'],
+  ])
+  const folderOf = (text: string) => {
+    const { commands, variables } = bash(text)
+    const [command] = commands.slice(-1)
+    return command === undefined ? undefined : gitCallOf(command, variables, false)?.folder
+  }
+  holds(folderOf, [
+    ['git -c a.b=c -C src -C x push', '/shop/src/x'],
+    ['git -C "$D" push', null],
+    ['git --work-tree /other push', null],
+    ['export GIT_DIR=/other/.git; git push', null],
+    ['env -C /other git -C /shop push', null],
+  ])
+})
+
+test('a command of PowerShell is found by its words, and what stands in a string or a comment is none', () => {
+  holds(
+    (text) => [wordsOf(powerShell(text)), powerShell(text).isWhole],
+    [
+      ['if (a) { git push }', [['if', 'a', 'git·push'], true]],
+      ['$b = git push 2>&1 | c', [['git·push', 'c'], true]],
+      ['"b $(git push)"', [['git·push'], true]],
+      ['git commit -m "git push later" \'$x; b\'', [['git·commit·-m·git push later·$x; b'], true]],
+      ["git commit -m @'\nit's; git push\n(\n'@ -a", [["git·commit·-m·it's; git push\n(·-a"], true]],
+      ['git commit `\n  -a # ; git push\n<# git push\n #> b', [['git·commit·-a', 'b'], true]],
+      ['a "b`nc" d`te "`$x $X"', [['a·b\nc·d\te·$x ^$x'], true]],
+      ['a; b "c', [['a', 'b·c'], false]],
+    ],
+  )
+  expect(powerShell('git push (a) b').commands.map(({ isParted }) => isParted)).toEqual([true, false, false])
+})
+
+test('a value of PowerShell starts no program, and a variable that is set by a plain text in quotes alone reads as it', () => {
+  const read = (text: string) => {
+    const shell = powerShell(text)
+    return [wordsOf(shell), valuesOf('\0$x', shell.variables)]
+  }
+  holds(read, [
+    ['$X = "a"\nb', [['b'], ['a']]],
+    ["$x = 'a' # c\r\nb", [['b'], ['a']]],
+    ["[string]$x = @'\na\nb\n'@\nb", [['b'], ['a\nb']]],
+    ['$x = "a $y"\nb', [['b'], null]],
+    ['$x = "a" + "b"\nb', [['b'], null]],
+    ['$x = 5\nb', [['b'], null]],
+    ['$x = $true\nb', [['b'], null]],
+    ['$x = "a", "b"\nb', [['b'], null]],
+    ['$x = @("a", 5)\nb', [['b'], null]],
+    ['$x = Get-Text\nb', [['Get-Text', 'b'], null]],
+    ['$x = (Get-Text a)\nb', [['Get-Text·a', 'b'], null]],
+    ['"a"\nif ($a -eq "c") { b }', [['if', 'b'], null]],
+    // Each further way to set one counts
+    ['$x = "a"; $x += "b"', [[], null]],
+    ['$x = "a"; $x+="b"', [[], null]],
+    ['$x = "a"; $y, $x = "b", "c"', [[], null]],
+    ['$x = "a"; $x = $y = "b"', [[], null]],
+    ['$y = $x = "a"', [[], ['a']]],
+    // Behind `&` a value names a program, and a method can write a file.
+    ['& "C:/git.exe" push', [['C:/git.exe·push'], null]],
+    ['$x = & $git push', [['^$git·push'], null]],
+    ['$x = $y = git push', [['git·push'], null]],
+    ['7z a b', [['7z·a·b'], null]],
+    ['$x = [IO.File]::WriteAllText("a", "b")', [['[IO.File]::WriteAllText'], null]],
+    ['$x = "a".Trim()', [['a.Trim'], null]],
+    ['"a" > b', [[''], null]],
+  ])
 })

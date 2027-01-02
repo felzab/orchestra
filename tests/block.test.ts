@@ -16,10 +16,10 @@ const items = blockCases.map(({ kind, recommended }, index) => ({
 /** What each item of the page's block says, from what the person marked there. */
 const wanted = blockCases.map(({ mark = {} }) => {
   const words = { A: 'Round', B: 'Square', none: 'none of these' }[mark.pick ?? '']
-  return { answer: mark.text ?? words ?? mark.pick ?? null, note: mark.note ?? null }
+  return { answer: words ?? mark.pick ?? null, note: mark.note ?? null }
 })
 
-/** A comment as Claude Code hands it on: checks/payloads/windows/prompt.submit.artifact-comment.json, cut short. */
+/** A comment as Claude Code hands it on, recorded with 2.1.352 and cut short. */
 const commented = (comment: string): string =>
   [
     '[Artifact comment sent to Claude]',
@@ -32,25 +32,29 @@ const commented = (comment: string): string =>
     'First read the artifact.',
   ].join('\n')
 
-/** A paste as a terminal hands it on: checks/payloads/windows/prompt.submit.composer-pasted.json. */
+/** A paste as a terminal hands it on, recorded with Claude Code 2.1.354. */
 const pasted = (text: string, id = '0001'): string =>
   `\n\n<pasted_content id="${id}">\n${text}\n</pasted_content id="${id}">\n`
 
-test("the page's own block gives back each pick, wording and note, however it arrives", () => {
+test("the page's own block gives back each pick and note, however it arrives", () => {
   for (const [name, message] of [
     ['typed', block],
     ['with the line ends of Windows', block.replaceAll('\n', '\r\n')],
     ['with those of a terminal', block.replaceAll('\n', '\r')],
     ['with empty lines and spaces about', `\n  \n${block.replaceAll('\n', '  \n\n')}\n`],
     ['pasted', pasted(block)],
-    ['sent', commented(`\n${block}`)],
-    ['sent, and that message pasted', pasted(commented(block))],
   ] as const) {
     const found = findBlock(message)
     expect([name, found?.page, found?.round, found?.words]).toEqual([name, 'k3f2', 2, ''])
     const { given, faults } = found === null ? { given: new Map(), faults: [] } : judgeBlock(found, items)
     expect([name, faults]).toEqual([name, []])
     expect([name, items.map(({ number }) => given.get(number) as unknown)]).toEqual([name, wanted])
+  }
+})
+
+test("a comment names the page alone, and what else stands in it is nobody's answer", () => {
+  for (const message of [commented('\norchestra answers k3f2 round 2'), commented(block), pasted(commented(block))]) {
+    expect(findBlock(message)).toMatchObject({ page: 'k3f2', round: 2, lines: [], words: '' })
   }
 })
 
@@ -85,11 +89,11 @@ test("what stands around a block is the person's own, and a message without one 
     expect([message, findBlock(message)?.words ?? null]).toEqual([message, words])
   }
   // The END line within a comment stands behind the sign of a quotation, as each line of it does.
-  expect(findBlock(commented(`${own}: ${end}\n${end}\n2 fits`))?.lines).toHaveLength(3)
+  expect(findBlock(commented(`${own}: ${end}\n${end}`))?.page).toBe('k3f2')
   // Words behind a run belong to nobody but on the last line, and a line separator within a text ends no line.
   expect(findBlock(`orchestra answers k3f2 round 2\n1 as recommended or so\n2 fits`)?.lines[0]).toBeNull()
-  expect(findBlock('orchestra answers k3f2 round 2\n1 text: a\u2028b\n2 B: a\u2029b')?.lines).toMatchObject([
-    { wording: 'a\u2028b' },
+  expect(findBlock('orchestra answers k3f2 round 2\n1 note: a\u2028b\n2 B: a\u2029b')?.lines).toMatchObject([
+    { note: 'a\u2028b' },
     { note: 'a\u2029b' },
   ])
 })

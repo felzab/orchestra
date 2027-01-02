@@ -1,1193 +1,542 @@
-// A shell command taken apart, for whoever has to judge what it would do. Bash is read by its manual, once from left to
-// right and first into nodes: which folder a command runs in depends on what stands behind it too, as in
-// `cd shop || exit 1`. PowerShell is only split into its commands, with the variables set to a text in quotes, since three
-// guards alone ask for its words.
+// Splits what a shell is given into the programs it starts, for the guards, the limit on searches and the look before a push.
+//
+// It reads quotes, joints, heredocs, substitutions, plain variables and `cd`, of Bash and of PowerShell. It does not work out
+// which branch of a choice runs: every command of the text counts, and a `cd` is taken to succeed.
 
-/** One simple command of the whole, such as each side of a pipe. */
-interface ShellPart {
+/** One program with its words, as the shell would start it. */
+export interface Command {
   /**
-   * The program and its arguments, their quotes taken off. What the shell would put in stands as it is written: a
-   * variable such as `$f`, a `$(...)`, a pattern such as `*.md` or `{a,b}`, a rare escape such as `$'\x41'`. Empty where
-   * a redirect stands without a program, which one of a loop or a group does too.
+   * The words without their quotes, and with the variables in front that are set for this program alone. A NUL stands before
+   * each `$` and each backtick for which the shell puts something else in. It is empty for the redirect of a loop, of a group,
+   * and of a value of PowerShell's.
    */
   readonly words: readonly string[]
-  /**
-   * The words once more, with a NUL in front of the `$` of each variable that the shell puts in, and in PowerShell of
-   * each `$(...)` in a string too: a `$` in single quotes has none. One of Bash's own, such as `$1` or `$?`, has none
-   * either.
-   */
-  readonly filled: readonly string[]
-  /** In PowerShell, whether an opening bracket ended it in its middle, so that more of it stands behind that bracket. */
-  readonly isParted: boolean
-  /**
-   * In Bash, each with its operator as it is written, its number included, such as `2>`. For `2>&1` that is `2>&` with
-   * the target `1`. A heredoc is `<<` with its text as the target, empty where it has none. PowerShell has none here: its
-   * `>` stands among the words.
-   */
-  readonly redirects: readonly Redirect[]
-  /**
-   * The folder it runs in, or `null` where the command does not tell. It is written in full, with `/` between its parts
-   * and every `..` resolved; it opens with `~` in the home folder, and on Windows with the drive for `/c/shop` too. A
-   * `cd` is taken to succeed. In PowerShell the command does not tell it behind a change of folder that stands in a
-   * bracket or names none, nor behind one whose target holds a pattern, a variable without one written value or, on
-   * Windows, opens with `/`.
-   */
+  /** The folder it runs in, or `null` where the text does not tell it. */
   readonly folder: string | null
-  /** In Bash, whether a pipe hands it its input, or a redirect of the loop or group it stands in. */
-  readonly isAfterPipe: boolean
+  readonly redirects: readonly Redirect[]
+  /** Whether its input comes from a pipe, or from what the loop, the group or the function around it is given. */
+  readonly isFed: boolean
+  /** Whether a backtick stands in a text between double quotes or in an open heredoc, where Bash runs what follows it. */
+  readonly hasQuotedBacktick: boolean
+  /** In PowerShell, whether a bracket ended it in its middle, so that more of it stands behind that bracket. */
+  readonly isParted: boolean
 }
 
 interface Redirect {
+  /** Without the number of a stream in front: `>` for `2>`. A heredoc is `<<`. */
   readonly operator: string
+  /** The file, the stream or the text, that of a heredoc whole. */
   readonly target: string
-  /** The target as `ShellPart.filled` gives a word. */
-  readonly filled: string
 }
 
-export interface ShellCommand {
-  /**
-   * In Bash a command within a `$(...)`, backticks, a `<(...)` or a `>(...)` is a part of its own, before the one that uses it. In
-   * PowerShell each bracket ends a part, so what stands behind one is another, and a double-quoted string is one word
-   * with any `$(...)` in it.
-   */
-  readonly parts: readonly ShellPart[]
-  /**
-   * In Bash, each operator, opening bracket and opening keyword outside quotes, as they follow: `&&`, `|`, `;`, `\n` for a
-   * line break between two commands, `(` or `for`. A `$(` or a backtick is one wherever the shell runs what follows it,
-   * within double quotes and in a heredoc too, and none in single quotes, behind a backslash or in a heredoc whose
-   * delimiter is quoted. One command alone has none.
-   */
-  readonly joints: readonly string[]
-  /**
-   * In Bash, each variable set anywhere in the command, a loop's and one set for a part alone included, with the values
-   * that are written out: a loop gives several, and one the command works out gives none. In PowerShell, each plain
-   * `$name = ...`, its name in small letters since case tells none apart, with the values that are one text in quotes.
-   */
-  readonly variables: Readonly<Record<string, readonly string[]>>
-  /**
-   * In Bash, whether a backtick stands inside a double-quoted string, or inside a heredoc whose delimiter is not quoted,
-   * where the shell runs what follows it. One behind a backslash is text and does not count.
-   */
-  readonly hasQuotedBacktick: boolean
-  /** Whether it could be read to its end. Otherwise the parts are those before the place where the reading stopped. */
+/** Each variable that the text sets, with every value it writes. One that the shell works out holds a NUL. */
+export type Variables = ReadonlyMap<string, readonly string[]>
+
+export interface Shell {
+  /** A command within another one stands before it. */
+  readonly commands: readonly Command[]
+  readonly variables: Variables
+  /** Whether each quote and each bracket has its end. */
   readonly isWhole: boolean
-  /**
-   * In Bash, where a form that the reader does not know stopped it: what stands behind that place, and the command it lies
-   * in, split at each blank, joint and bracket and with its quotes taken off, which is enough to see what it names and not
-   * how it runs. None has a folder. There is none where a quote or a loop has no end, nor in PowerShell: both shells run
-   * nothing of that.
-   */
-  readonly unread: readonly ShellPart[]
 }
 
-/** The command as its shell would take it apart, `folder` being where it starts. */
-export function readShell(command: string, tool: 'Bash' | 'PowerShell', folder: string): ShellCommand {
-  const isWindows = /^[A-Za-z]:[\\/]/.test(folder)
-  const start = placeOf(folder, null, isWindows)
-  if (tool === 'PowerShell') return readPowerShell(command, start, isWindows)
-  const notes: Notes = { read: [], joints: [], hasQuotedBacktick: false, moves: 0 }
-  const reader = new BashReader(command, notes)
-  let isWhole = true
-  let unread: readonly ShellPart[] = []
-  try {
-    reader.list([])
-  } catch (error) {
-    if (!(error instanceof Unreadable)) throw error
-    isWhole = false
-    if (error instanceof UnknownForm) unread = splitUnread(command.slice(reader.began))
-  }
-  const walk = new Walk(isWindows)
-  walk.run({ kind: 'list', nodes: notes.read }, start, false)
-  const { parts, variables } = walk
-  const { joints, hasQuotedBacktick } = notes
-  return { parts, joints, variables: Object.fromEntries(variables), hasQuotedBacktick, isWhole, unread }
+// What the words of a command say
+
+const isAssignment = /^([A-Za-z_]\w*)(\+?=)([^]*)$/
+/** What only starts another program, by its options whose value is the next word. */
+const wrappers: ReadonlyMap<string, RegExp> = new Map([
+  ['timeout', /^-(?:[ks]|-(?:kill-after|signal))$/],
+  ['nice', /^-(?:n|-adjustment)$/],
+  ['nohup', /^$/],
+  ['stdbuf', /^-(?:[ioe]|-(?:input|output|error))$/],
+  ['command', /^$/],
+  ['builtin', /^$/],
+  ['winpty', /^$/],
+  ['exec', /^-[cl]*a$/],
+  ['env', /^-(?:[0iv]*[uCSP]|-(?:unset|chdir|split-string))$/],
+  ['sudo', /^-(?:[A-Za-z]*[CDghpRTUu]|-(?:user|group|host|prompt|chdir|chroot|close-from|command-timeout))$/],
+  ['xargs', /^-[IndPLsEa]$/],
+])
+/** What in front of a program has it run in another folder, or git act on another checkout. */
+const movesElsewhere = /^(?:GIT_(?:DIR|WORK_TREE)=|-[^-]*[CD]$|--chdir)/
+
+export interface Started {
+  /** Its bare name in small letters, since Windows and macOS tell no case apart. Empty where the words start none. */
+  readonly program: string
+  readonly args: readonly string[]
+  /** Whether it runs in another folder than the command. */
+  readonly isElsewhere: boolean
 }
 
-/** What opens or joins a command and is no program itself. */
-const leading = /^(?:!|time|if|then|elif|else|while|until|do|coproc|function)$/
-
-/** A text of Bash that cannot be read, as `ShellCommand.unread` gives it. */
-function splitUnread(text: string): readonly ShellPart[] {
-  const plain = text.replace(/\\\n/g, ' ').replace(/\d*[<>]&[\d-]+/g, ' ').replace(/&>|>\|/g, '>').replace(/["'\\]/g, '')
-  return plain.split(/[\n;|&(){}`]+/).flatMap((piece) => {
-    const redirects = [...piece.matchAll(/>>?\s*([^\s<>]+)/g)].map(([, target = '']) => ({ operator: '>', target, filled: target }))
-    const given = piece.replace(/\d*[<>]+\s*[^\s<>]*/g, ' ').split(/\s+/).filter((word) => word !== '')
-    const from = given.findIndex((word) => !leading.test(word))
-    const words = from < 0 ? [] : given.slice(from)
-    if (words.length + redirects.length === 0) return []
-    return [{ words, filled: words, isParted: false, redirects, folder: null, isAfterPipe: false }]
-  })
-}
-
-/** What stops the reading, as a quote or a loop without its end, behind which Bash runs nothing. It never leaves this file. */
-class Unreadable extends Error {}
-
-/** Something the reader does not know, which Bash may well run. */
-class UnknownForm extends Unreadable {}
-
-/** What a reader, and each one it starts for a text within, writes down beside the nodes. */
-interface Notes {
-  /**
-   * What was read to its end and is part of nothing larger that was. Where the reading stopped these are the commands
-   * before that.
-   */
-  readonly read: Node[]
-  readonly joints: string[]
-  hasQuotedBacktick: boolean
-  /** How many changes of folder were read that reach what follows them. */
-  moves: number
-}
-
-/** A word while it is read and after. */
-interface Word {
-  /** As `ShellPart.words` gives it. */
-  text: string
-  /** Whether a quote or a backslash stands in it. */
-  isQuoted: boolean
-  /** Each variable by its place in `text`, its name `null` where the shell makes more of it than its value. */
-  names: { readonly at: number; readonly length: number; readonly name: string | null }[]
-  /** Whether what a command prints, or a sum, stands in it. */
-  isComputed: boolean
-  /** Whether the shell may put the names of files in its place. */
-  isPattern: boolean
-  /** Whether it opens with a `~` that the shell reads as the home folder. */
-  isHome: boolean
-  /** Whether an `=` was met outside quotes. Only the first can stand behind a name. */
-  hasEquals: boolean
-  /** Where the `=` of `name=value` stands in `text`, or `null`. */
-  equalsAt: number | null
-  /** The elements of `name=(...)`. */
-  elements: Word[] | null
-  /** The commands that run within it. */
-  readonly inner: Node[]
-}
-
-const newWord = (inner: Node[] = [], text = ''): Word => ({
-  text,
-  isQuoted: false,
-  names: [],
-  isComputed: false,
-  isPattern: false,
-  isHome: false,
-  hasEquals: false,
-  equalsAt: null,
-  elements: null,
-  inner,
-})
-
-/** The word as `ShellPart.filled` gives it. */
-const filledOf = ({ text, names }: Word): string =>
-  names
-    .filter(({ at, name }) => name !== null || text[at + 1] === '{')
-    .reduceRight((filled, { at }) => `${filled.slice(0, at)}\0${filled.slice(at)}`, text)
-
-interface Setting {
-  readonly name: string
-  /** `null` where the shell computes them. */
-  readonly values: readonly Word[] | null
-}
-
-type Node =
-  | {
-      readonly kind: 'command'
-      readonly words: readonly Word[]
-      readonly redirects: readonly Redirect[]
-      /** For the command alone where it has words. */
-      readonly settings: readonly Setting[]
-      /** What it sets for those behind it though it has words, as `export` does. */
-      readonly declared: readonly Setting[]
-      readonly inner: readonly Node[]
-    }
-  /** Each side of a pipe runs in a shell of its own, so that its `cd` ends with it. */
-  | { readonly kind: 'list' | 'pipe'; readonly nodes: readonly Node[] }
-  | {
-      readonly kind: 'chain'
-      readonly first: Node
-      readonly rest: readonly { readonly isOr: boolean; readonly node: Node }[]
-    }
-  | { readonly kind: 'not'; readonly node: Node }
-  /** What runs in a shell of its own, so that its `cd` ends with it. */
-  | { readonly kind: 'apart'; readonly node: Node }
-  | {
-      readonly kind: 'choice'
-      readonly clauses: readonly { readonly test: Node | null; readonly body: Node }[]
-      readonly otherwise: Node | null
-    }
-  /** A function's body runs where the function is called. */
-  | { readonly kind: 'loop' | 'function'; readonly body: Node; readonly hasMoves: boolean }
-  /** A loop or a group with redirects of its own. */
-  | {
-      readonly kind: 'fed'
-      readonly node: Node
-      readonly redirects: readonly Redirect[]
-      readonly inner: readonly Node[]
-    }
-
-/** What sets variables or runs commands within it and is no program itself. */
-const settingNode = (settings: readonly Setting[], inner: readonly Node[]): Node => ({
-  kind: 'command',
-  words: [],
-  redirects: [],
-  settings,
-  declared: [],
-  inner,
-})
-
-/** A heredoc whose text begins behind the line it is named in. */
-interface Heredoc {
-  readonly redirect: { readonly operator: string; target: string; filled: string }
-  readonly delimiter: string
-  readonly isQuoted: boolean
-  readonly hasTabs: boolean
-  readonly inner: Node[]
-}
-
-const bashMoves: readonly string[] = ['cd', 'pushd', 'popd']
-const declaring: readonly string[] = ['export', 'declare', 'typeset', 'local', 'readonly']
-
-class BashReader {
-  private at = 0
-  private readonly text: string
-  private readonly notes: Notes
-  private waiting: Heredoc[] = []
-  /** Where the last command began that stands in no other. */
-  began = 0
-
-  constructor(text: string, notes: Notes) {
-    this.text = text
-    this.notes = notes
-  }
-
-  private get char(): string | undefined {
-    return this.text[this.at]
-  }
-
-  private get next(): string | undefined {
-    return this.text[this.at + 1]
-  }
-
-  private has(expected: string): boolean {
-    return this.text.startsWith(expected, this.at)
-  }
-
-  /** What the pattern matches here, and the place moves behind it. The pattern is a sticky one. */
-  private take(pattern: RegExp): RegExpExecArray | null {
-    pattern.lastIndex = this.at
-    const match = pattern.exec(this.text)
-    if (match !== null) this.at += match[0].length
-    return match
-  }
-
-  private takeIf(expected: string): boolean {
-    if (!this.has(expected)) return false
-    this.at += expected.length
-    return true
-  }
-
-  private expect(expected: string): void {
-    if (!this.takeIf(expected)) this.refuse()
-  }
-
-  private refuse(): never {
-    throw new UnknownForm()
-  }
-
-  /** The commands from here to `end`, and the place moves behind it. */
-  private within(end: string): Node {
-    const node = this.list([end])
-    if (this.char === undefined) throw new Unreadable()
-    this.at += end.length
-    return node
-  }
-
-  /** Reads a node, which then stands in the notes in place of those read within it. */
-  private kept(work: () => Node): Node {
-    const { read } = this.notes
-    const from = read.length
-    const node = work()
-    read.splice(from, read.length, node)
-    return node
-  }
-
-  /** Reads what runs in a shell of its own, so that its `cd` does not reach what follows. */
-  private apart(work: () => Node): Node {
-    const { moves } = this.notes
-    const node = work()
-    this.notes.moves = moves
-    return { kind: 'apart', node }
-  }
-
-  /** Reads what does not run once and here, with whether it changes the folder. */
-  private elsewhere(kind: 'loop' | 'function', work: () => Node): Node {
-    const { moves } = this.notes
-    const body = work()
-    return { kind, body, hasMoves: this.notes.moves > moves }
-  }
-
-  /** The commands up to one of the ends, or to the end of the text where there is none. */
-  list(ends: readonly string[]): Node {
-    const nodes: Node[] = []
-    let isJoined = true
-    for (;;) {
-      const isNewLine = this.lineBreaks()
-      if (ends.length === 0) this.began = this.at
-      if (this.char === undefined || this.endAt(ends) !== undefined) return { kind: 'list', nodes }
-      if (isNewLine && nodes.length > 0 && !isJoined) this.notes.joints.push('\n')
-      else if (!isJoined) this.refuse()
-      const { moves } = this.notes
-      nodes.push(
-        this.kept(() => {
-          const node = this.chain()
-          this.blank()
-          return this.char === '&' ? { kind: 'apart', node } : node
-        }),
-      )
-      const joint = this.take(/&|;(?!;)/y)?.[0]
-      isJoined = joint !== undefined
-      if (joint !== undefined) this.notes.joints.push(joint)
-      if (joint === '&') this.notes.moves = moves
-    }
-  }
-
-  /** The end that stands here. A keyword is one only as a whole word. */
-  private endAt(ends: readonly string[]): string | undefined {
-    return ends.find((end) => this.has(end) && (/^[;)]/.test(end) || this.isWordEnd(this.at + end.length)))
-  }
-
-  private isWordEnd(at: number): boolean {
-    const char = this.text[at]
-    return char === undefined || ' \t\n;&|()<>'.includes(char)
-  }
-
-  private takeWord(word: string): boolean {
-    return this.isWordEnd(this.at + word.length) && this.takeIf(word)
-  }
-
-  /** Passes over blanks, continued lines and a comment. */
-  private blank(): void {
-    this.take(/(?:[ \t]|\\\n)*(?:#[^\n]*)?/y)
-  }
-
-  private lineBreaks(): boolean {
-    let isNewLine = false
-    for (;;) {
-      this.blank()
-      if (this.char !== '\n') return isNewLine
-      this.at += 1
-      this.readHeredocs()
-      isNewLine = true
-    }
-  }
-
-  private chain(): Node {
-    const first = this.pipe()
-    const rest: { isOr: boolean; node: Node }[] = []
-    for (;;) {
-      this.blank()
-      const operator = this.take(/&&|\|\|/y)?.[0]
-      if (operator === undefined) return rest.length === 0 ? first : { kind: 'chain', first, rest }
-      this.notes.joints.push(operator)
-      this.lineBreaks()
-      rest.push({ isOr: operator === '||', node: this.pipe() })
-    }
-  }
-
-  private pipe(): Node {
-    let isNot = false
-    for (;;) {
-      this.blank()
-      const word = ['!', 'time'].find((each) => this.takeWord(each))
-      if (word === undefined) break
-      if (word === '!') isNot = !isNot
-      else this.take(/(?:[ \t]+-p(?![^\s;&|()<>]))?/y)
-      this.notes.joints.push(word)
-    }
-    const { moves } = this.notes
-    const nodes = [this.kept(() => this.command())]
-    for (;;) {
-      this.blank()
-      const operator = this.take(/\|&|\|(?!\|)/y)?.[0]
-      if (operator === undefined) break
-      this.notes.joints.push(operator)
-      this.lineBreaks()
-      nodes.push(this.kept(() => this.command()))
-    }
-    let [node] = nodes
-    if (node === undefined || nodes.length > 1) {
-      this.notes.moves = moves
-      node = { kind: 'pipe', nodes }
-    }
-    return isNot ? { kind: 'not', node } : node
-  }
-
-  private command(): Node {
-    this.blank()
-    if (this.has('((')) return this.redirected(this.sum('(('))
-    if (this.char === '(') {
-      this.open('(')
-      return this.redirected(this.apart(() => this.within(')')))
-    }
-    const keyword = this.take(
-      /(?:\{|\}|\[\[|if|then|elif|else|fi|for|while|until|do|done|case|esac|function|select|coproc)(?=[\s;&|()<>]|$)/y,
-    )?.[0]
-    if (keyword === undefined) return this.simple()
-    this.notes.joints.push(keyword)
-    return this.redirected(this.compound(keyword))
-  }
-
-  private open(opener: string): void {
-    this.at += opener.length
-    this.notes.joints.push(opener)
-  }
-
-  private compound(keyword: string): Node {
-    switch (keyword) {
-      case '{':
-        return this.within('}')
-      case '[[':
-        return this.condition()
-      case 'if':
-        return this.choice()
-      case 'while':
-      case 'until':
-        return this.elsewhere('loop', () => {
-          const test = this.upTo('do')
-          return { kind: 'list', nodes: [test, this.upTo('done')] }
-        })
-      case 'for':
-        return this.forEach()
-      case 'case':
-        return this.cases()
-      case 'function':
-        return this.named()
-      default:
-        return this.refuse()
-    }
-  }
-
-  /** The commands up to the first of the keywords, which is passed over. */
-  private upTo(...ends: string[]): Node {
-    const node = this.list(ends)
-    if (this.endAt(ends) === undefined) throw new Unreadable()
-    this.ended = this.endAt(ends) ?? ''
-    this.at += this.ended.length
-    return node
-  }
-
-  /** The keyword that ended the last `upTo`. */
-  private ended = ''
-
-  private choice(): Node {
-    const clauses: { test: Node; body: Node }[] = []
-    do {
-      const test = this.upTo('then')
-      clauses.push({ test, body: this.upTo('elif', 'else', 'fi') })
-    } while (this.ended === 'elif')
-    return { kind: 'choice', clauses, otherwise: this.ended === 'else' ? this.upTo('fi') : null }
-  }
-
-  private forEach(): Node {
-    this.blank()
-    const inner: Node[] = []
-    const settings: Setting[] = []
-    if (this.has('((')) inner.push(this.sum('(('))
-    else {
-      const name = this.take(/[A-Za-z_]\w*/y)?.[0] ?? this.refuse()
-      this.lineBreaks()
-      const values: Word[] = []
-      if (this.takeWord('in')) {
-        for (;;) {
-          this.blank()
-          if (this.char === undefined || ';\n'.includes(this.char)) break
-          values.push(this.wordHere(inner))
-        }
-      }
-      settings.push({ name, values })
-    }
-    this.blank()
-    if (this.char === ';') this.at += 1
-    this.lineBreaks()
-    const body = this.elsewhere('loop', () => {
-      if (!this.takeWord('do')) this.refuse()
-      return this.upTo('done')
-    })
-    return { kind: 'list', nodes: [settingNode(settings, inner), body] }
-  }
-
-  /** A function behind the word `function`, whose name brackets may follow. */
-  private named(): Node {
-    this.blank()
-    this.wordHere([])
-    this.take(/[ \t]*\([ \t]*\)/y)
-    this.lineBreaks()
-    return this.elsewhere('function', () => this.command())
-  }
-
-  private cases(): Node {
-    this.blank()
-    const inner: Node[] = []
-    this.wordHere(inner)
-    this.lineBreaks()
-    if (!this.takeWord('in')) this.refuse()
-    const clauses: { test: null; body: Node }[] = []
-    for (;;) {
-      this.lineBreaks()
-      if (this.takeWord('esac')) break
-      if (this.char === '(') this.at += 1
-      do {
-        this.blank()
-        this.wordHere(inner)
-        this.blank()
-      } while (this.takeIf('|'))
-      this.expect(')')
-      clauses.push({ test: null, body: this.upTo(';;', 'esac') })
-      if (this.ended === 'esac') break
-    }
-    return { kind: 'list', nodes: [settingNode([], inner), { kind: 'choice', clauses, otherwise: null }] }
-  }
-
-  /** A `[[ ... ]]`, in which `<`, `>` and brackets compare and group. */
-  private condition(): Node {
-    const inner: Node[] = []
-    for (;;) {
-      this.take(/(?:[ \t\n]|\\\n)*/y)
-      if (this.char === undefined) throw new Unreadable()
-      if (this.takeWord(']]')) return settingNode([], inner)
-      if (this.take(/[()|&]|[<>](?!\()/y) === null) this.wordHere(inner)
-    }
-  }
-
-  /** A sum in `((...))`, of which only the commands within it are kept. */
-  private sum(opener: string): Node {
-    this.open(opener)
-    const word = newWord()
-    let depth = 0
-    for (;;) {
-      const { char } = this
-      if (char === undefined) throw new Unreadable()
-      if (char === ')' && depth === 0) {
-        this.expect('))')
-        return settingNode([], word.inner)
-      }
-      if (char === '(') depth += 1
-      if (char === ')') depth -= 1
-      if (!this.isExpanded(word, false)) this.at += char === '\\' ? 2 : 1
-    }
-  }
-
-  /** A loop or a group with the redirects behind it. */
-  private redirected(node: Node): Node {
-    const redirects: Redirect[] = []
-    const inner: Node[] = []
-    for (;;) {
-      this.blank()
-      if (!this.isRedirect(redirects, inner)) break
-    }
-    return redirects.length === 0 ? node : { kind: 'fed', node, redirects, inner }
-  }
-
-  private isRedirect(redirects: Redirect[], inner: Node[]): boolean {
-    if (this.has('<(') || this.has('>(')) return false
-    const operator = this.take(/\d*(?:<<<|<<-?|<|>>|>&|>\||>)|&>>?/y)?.[0]
-    if (operator === undefined) return false
-    this.blank()
-    if (!/<<-?$/.test(operator) || operator.endsWith('<<<')) {
-      const word = this.wordHere(inner)
-      redirects.push({ operator, target: word.text, filled: filledOf(word) })
-      return true
-    }
-    const redirect = { operator: '<<', target: '', filled: '' }
-    const { text: delimiter, isQuoted } = this.wordHere([])
-    redirects.push(redirect)
-    this.waiting.push({ redirect, delimiter, isQuoted, hasTabs: operator.endsWith('-'), inner })
-    return true
-  }
-
-  /** The texts of the heredocs named in the line that ended here. One without its delimiter goes on to the end. */
-  private readHeredocs(): void {
-    const { waiting } = this
-    this.waiting = []
-    for (const { redirect, delimiter, isQuoted, hasTabs, inner } of waiting) {
-      const lines: string[] = []
-      let isContinued = false
-      while (this.at < this.text.length) {
-        if (hasTabs) this.take(/\t+/y)
-        const line = this.take(/[^\n]*/y)?.[0] ?? ''
-        const isLast = !isContinued && line === delimiter
-        if (isLast && this.char === undefined) break
-        this.at += 1
-        if (isLast) break
-        lines.push(`${line}\n`)
-        let slashes = 0
-        while (line[line.length - 1 - slashes] === '\\') slashes += 1
-        isContinued = !isQuoted && slashes % 2 === 1
-      }
-      redirect.target = lines.join('')
-      redirect.filled = redirect.target
-      if (isQuoted) continue
-      const { read } = this.notes
-      const from = read.length
-      redirect.filled = filledOf(new BashReader(redirect.target, this.notes).expandAll(inner))
-      // They stand in `inner`, which the command with the heredoc holds.
-      read.length = from
-    }
-  }
-
-  /** The text of a heredoc as it is written, with what the shell puts into it. */
-  private expandAll(inner: Node[]): Word {
-    const word = newWord(inner)
-    while (this.char !== undefined) {
-      const plain = this.take(/\\[^]?|[^\\$`]+/y)
-      if (plain === null) this.isExpanded(word, true)
-      else word.text += plain[0]
-    }
-    return word
-  }
-
-  private simple(): Node {
-    const words: Word[] = []
-    const settings: Setting[] = []
-    const redirects: Redirect[] = []
-    const inner: Node[] = []
-    for (;;) {
-      this.blank()
-      if (this.isRedirect(redirects, inner)) continue
-      const { char } = this
-      if (char === undefined || '\n;|)&'.includes(char)) break
-      if (char === '(') {
-        const [name] = words
-        const isFunction = name !== undefined && words.length + settings.length + redirects.length === 1
-        if (!isFunction || name.isQuoted || this.take(/\([ \t]*\)/y) === null) this.refuse()
-        this.lineBreaks()
-        return this.elsewhere('function', () => this.command())
-      }
-      const word = this.wordHere(inner)
-      const setting = words.length === 0 ? settingOf(word) : null
-      if (setting === null) words.push(word)
-      else settings.push(setting)
-    }
-    if (words.length + settings.length + redirects.length === 0) this.refuse()
-    const name = words[0]?.text ?? ''
-    if (bashMoves.includes(name)) this.notes.moves += 1
-    const declared = declaring.includes(name) ? words.flatMap((word) => settingOf(word) ?? []) : []
-    return { kind: 'command', words, redirects, settings, declared, inner }
-  }
-
-  /** The word that has to stand here. */
-  private wordHere(inner: Node[]): Word {
-    const from = this.at
-    const word = this.word(newWord(inner))
-    if (this.at === from) this.refuse()
-    return word
-  }
-
-  private word(word: Word): Word {
-    word.isHome = this.char === '~'
-    for (;;) {
-      word.text += this.take(/[^\s;&|()<>\\'"`$*?[{=]+/y)?.[0] ?? ''
-      const { char } = this
-      if (char === undefined || ' \t\n;&|)'.includes(char)) return word
-      if (char === '(') {
-        if (word.equalsAt !== word.text.length - 1 || word.elements !== null) return word
-        this.array(word)
-      } else if (char === '<' || char === '>') {
-        if (!this.has(`${char}(`)) return word
-        this.substitution(word, `${char}(`)
-      } else if (char === '\\') {
-        if (this.next !== '\n') {
-          word.text += this.next ?? '\\'
-          word.isQuoted = true
-        }
-        this.at += 2
-      } else if (char === "'") {
-        const end = this.text.indexOf("'", this.at + 1)
-        if (end < 0) throw new Unreadable()
-        word.text += this.text.slice(this.at + 1, end)
-        word.isQuoted = true
-        this.at = end + 1
-      } else if (char === '"') this.doubleQuoted(word)
-      else if (char === '$' && this.next === "'") this.ansiQuoted(word)
-      else if (!this.isExpanded(word, false)) {
-        if (char === '=' && !word.hasEquals) {
-          word.hasEquals = true
-          if (isSettable(word)) {
-            word.equalsAt = word.text.length
-            word.isHome = this.next === '~'
-          }
-        }
-        if ('*?['.includes(char) || (char === '{' && this.next !== '}')) word.isPattern = true
-        word.text += char
-        this.at += 1
-      }
-    }
-  }
-
-  /** The `(...)` of `name=(...)`. */
-  private array(word: Word): void {
-    const from = this.at
-    const elements: Word[] = []
-    this.at += 1
-    for (this.lineBreaks(); this.char !== ')'; this.lineBreaks()) {
-      if (this.char === undefined) throw new Unreadable()
-      elements.push(this.wordHere(word.inner))
-    }
-    this.at += 1
-    word.elements = elements
-    word.text += this.text.slice(from, this.at)
-  }
-
-  private doubleQuoted(word: Word): void {
-    this.at += 1
-    word.isQuoted = true
-    for (;;) {
-      word.text += this.take(/[^"\\$`]+/y)?.[0] ?? ''
-      const { char, next } = this
-      if (char === undefined) throw new Unreadable()
-      if (char === '"') break
-      if (char === '\\') {
-        if (next !== '\n') word.text += next !== undefined && '$`"\\'.includes(next) ? next : `\\${next ?? ''}`
-        this.at += 2
-      } else this.isExpanded(word, true)
-    }
-    this.at += 1
-  }
-
-  /** A `$'...'` with the common escapes put in. Any other stays as it is written. */
-  private ansiQuoted(word: Word): void {
-    const [, text] = this.take(/\$'([^'\\]*(?:\\[\s\S][^'\\]*)*)'/y) ?? []
-    if (text === undefined) throw new Unreadable()
-    word.isQuoted = true
-    word.text += text.replace(/\\([ntr'"\\])|\\[\s\S]/g, (written, common?: string) =>
-      common === undefined ? written : ({ n: '\n', t: '\t', r: '\r' }[common] ?? common),
-    )
-  }
-
-  /** Reads a `$` or a backtick with what belongs to it, or answers that none stands here. */
-  private isExpanded(word: Word, isInQuotes: boolean): boolean {
-    if (this.char === '`') {
-      this.backticks(word, isInQuotes)
-      return true
-    }
-    if (this.char !== '$') return false
-    const from = this.at
-    if (this.has('$((')) {
-      const node = this.sum('$((')
-      word.inner.push(node)
-      word.isComputed = true
-      word.text += this.text.slice(from, this.at)
-      return true
-    }
-    if (this.next === '(') {
-      this.substitution(word, '$(')
-      return true
-    }
-    const name = this.take(/\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\}|[0-9@*#?$!-])/y)
-    if (name !== null) {
-      const [written, plain, braced] = name
-      word.names.push({ at: word.text.length, length: written.length, name: plain ?? braced ?? null })
-      word.text += written
-    } else if (this.next === '{') {
-      const at = word.text.length
-      this.parameter(word.inner, isInQuotes)
-      word.text += this.text.slice(from, this.at)
-      word.names.push({ at, length: this.at - from, name: null })
-    } else {
-      word.text += '$'
-      this.at += 1
-    }
-    return true
-  }
-
-  /** A `${...}` that is more than a name. */
-  private parameter(inner: Node[], isInQuotes: boolean): void {
-    this.at += 2
-    if (/[\s|]/.test(this.char ?? '')) this.refuse()
-    this.take(/[!#]?(?:\w+|[@*?$!#-])?/y)
-    const word = newWord(inner)
-    for (;;) {
-      const { char } = this
-      if (char === undefined) throw new Unreadable()
-      if (char === '}') break
-      if (char === '\\') this.at += 2
-      else if (char === '"') this.doubleQuoted(word)
-      else if (char === "'") {
-        // Bash pairs these within a double-quoted string too, though it leaves them in the value there.
-        const end = this.text.indexOf("'", this.at + 1)
-        if (end < 0) throw new Unreadable()
-        this.at = end + 1
-      } else if (!this.isExpanded(word, isInQuotes)) this.at += 1
-    }
-    this.at += 1
-  }
-
-  private substitution(word: Word, opener: string): void {
-    const from = this.at
-    const { waiting } = this
-    this.waiting = []
-    this.open(opener)
-    const node = this.apart(() => this.within(')'))
-    // What is written into a `>(...)` is its input, as behind a pipe.
-    word.inner.push(opener === '>(' ? { kind: 'pipe', nodes: [{ kind: 'list', nodes: [] }, node] } : node)
-    this.waiting = waiting
-    word.isComputed = true
-    word.text += this.text.slice(from, this.at)
-  }
-
-  private backticks(word: Word, isInQuotes: boolean): void {
-    const from = this.at
-    this.open('`')
-    if (isInQuotes) this.notes.hasQuotedBacktick = true
-    let command = ''
-    for (;;) {
-      command += this.take(/[^`\\]+/y)?.[0] ?? ''
-      const { char, next } = this
-      if (char === undefined) throw new Unreadable()
-      if (char === '`') break
-      const isEscaped = next !== undefined && (isInQuotes ? '$`\\"' : '$`\\').includes(next)
-      command += isEscaped ? next : `\\${next ?? ''}`
-      this.at += 2
-    }
-    this.at += 1
-    word.inner.push(this.apart(() => new BashReader(command, this.notes).list([])))
-    word.isComputed = true
-    word.text += this.text.slice(from, this.at)
+/** The program that a command starts in the end, behind any that only starts another, as `timeout 20` does. */
+export function startedBy(words: readonly string[]): Started {
+  let at = 0
+  for (;;) {
+    while (isAssignment.test(words[at] ?? '')) at += 1
+    const program = (words[at] ?? '').replace(/^.*[\\/]/, '').replace(/\.(?:exe|cmd)$/i, '').toLowerCase()
+    const args = words.slice(at + 1)
+    const valued = wrappers.get(program)
+    let next = 0
+    while (valued !== undefined && /^(?:-|\w+=)/.test(args[next] ?? '')) next += valued.test(args[next] ?? '') ? 2 : 1
+    if (program === 'timeout') next += 1
+    // `command -v` asks where a program lies, and `env` alone prints the environment.
+    const isLast = valued === undefined || next >= args.length || (program === 'command' && /^-p*[vV]/.test(args[0] ?? ''))
+    if (isLast) return { program, args, isElsewhere: words.slice(0, at).some((word) => movesElsewhere.test(word)) }
+    at += 1 + next
   }
 }
 
-/** Whether an `=` behind the word so far makes it the name of a variable. */
-const isSettable = ({ text, isQuoted }: Word): boolean => !isQuoted && /^[A-Za-z_]\w*\+?$/.test(text)
-
-/** What a word of the form `name=value` sets, or `null` for any other. */
-function settingOf(word: Word): Setting | null {
-  const { equalsAt, elements, text } = word
-  if (equalsAt === null) return null
-  const name = /^\w+/.exec(text)?.[0] ?? ''
-  if (elements !== null) return { name, values: elements }
-  if (text[equalsAt - 1] === '+') return { name, values: null }
-  const from = equalsAt + 1
-  const names = word.names.filter(({ at }) => at >= from).map((each) => ({ ...each, at: each.at - from }))
-  return { name, values: [{ ...word, text: text.slice(from), names, equalsAt: null }] }
+export interface GitCall {
+  /** What git is to do, such as `push`. */
+  readonly command: string
+  readonly args: readonly string[]
+  /** The settings behind `-c`, each as `name=value`. */
+  readonly settings: readonly string[]
+  /** The folder it acts from, or `null` where the text does not tell it or names a checkout of its own. */
+  readonly folder: string | null
 }
 
-const powerShellString = /'([^']*(?:''[^']*)*)'|"([^"`]*(?:(?:""|`[\s\S])[^"`]*)*)"/y
-const powerShellMove = /^(?:(?:set|push|pop)-location|cd|chdir|sl|pushd|popd)$/i
+/** What a command asks of git, or `null` where it starts another program. */
+export function gitCallOf({ words, folder }: Command, variables: Variables, isPowerShell: boolean): GitCall | null {
+  const { program, args, isElsewhere } = startedBy(words)
+  if (program !== 'git') return null
+  const settings: string[] = []
+  let isTold = !isElsewhere && ![...variables.keys()].some((name) => /^(?:env:)?git_(?:dir|work_tree)$/i.test(name))
+  let from = folder
+  let at = 0
+  for (; args[at]?.startsWith('-') === true; at += 1) {
+    const [option = '', value = ''] = args.slice(at)
+    if (option === '-C') from = moveTo(from, value, variables, isPowerShell)
+    if (option === '-c') settings.push(value)
+    if (/^--(?:git-dir|work-tree)/.test(option)) isTold = false
+    // Those whose value may be the next word (https://git-scm.com/docs/git, "OPTIONS").
+    if (/^(?:-[Cc]|--(?:git-dir|work-tree|namespace|config-env|attr-source))$/.test(option)) at += 1
+  }
+  return { command: args[at] ?? '', args: args.slice(at + 1), settings, folder: isTold ? from : null }
+}
 
-/** A text of PowerShell outside single quotes, with a NUL where `ShellPart.filled` has one. */
-const withFilled = (text: string): string => text.replace(/\$(?=[A-Za-z_{(])/g, '\0$')
+/** Every way a word can read with the values of its variables put in, or `null` where the text does not write one of them. */
+export function valuesOf(word: string, variables: Variables): readonly string[] | null {
+  const [marked, plain, braced] = /\0(?:\$(?:(\w+)|\{(\w+)\})?)?/.exec(word) ?? []
+  if (marked === undefined) return [word]
+  const values = variables.get(plain ?? braced ?? '') ?? []
+  // One made of another variable can be made of itself, as in `P="$P:x"`.
+  if (values.length === 0 || values.some((value) => value.includes('\0'))) return null
+  const read = values.map((value) => valuesOf(word.replace(marked, () => value), variables))
+  return read.includes(null) ? null : read.flatMap((texts) => texts ?? [])
+}
 
 /**
- * What PowerShell makes of the letter behind a backtick, in double quotes, in a `@"..."@` and outside both, by its page
- * `about_Special_Characters`. Any other stands for itself. The null of `` `0 `` is a space here, since a NUL marks a variable.
+ * A path as the program gets it, seen from a folder, or `null` where the text does not tell it. On Windows, where a folder
+ * opens with its drive, Git Bash hands a program `/c/shop` as `C:/shop`, and in PowerShell a `/` in front is the drive's root.
+ */
+export function pathFrom(folder: string | null, path: string, isPowerShell: boolean): string | null {
+  if (/[\0*?[]/.test(path)) return null
+  const [drive] = /^[A-Za-z]:/.exec(folder ?? '') ?? []
+  const onDrive = (): string =>
+    isPowerShell ? path.replace(/^[\\/](?![\\/])/, `${drive ?? ''}/`) : path.replace(/^\/([A-Za-z])(?=\/|$)/, '$1:')
+  const plain = drive === undefined ? path : onDrive()
+  if (/^(?:[\\/~]|[A-Za-z]:)/.test(plain)) return plain
+  return folder === null ? null : `${folder}/${plain}`
+}
+
+function moveTo(folder: string | null, word: string, variables: Variables, isPowerShell: boolean): string | null {
+  const [path, another] = valuesOf(word, variables) ?? []
+  return path === undefined || another !== undefined ? null : pathFrom(folder, path, isPowerShell)
+}
+
+/** Whether a redirect of its own changes a file. One as `2>&1` leads into another stream. */
+export const writesFile = ({ redirects }: Command): boolean =>
+  redirects.some(({ operator, target }) => operator.includes('>') && !/^(?:\d*-?|\/dev\/null|\0\$null)$/i.test(target))
+
+/** What only reads, and behind a pipe may write what a search found into a file. */
+const readers = ['sort', 'uniq', 'head', 'tail', 'wc', 'grep', 'cut', 'tr', 'cat', 'sed']
+/** What walks through folders and changes nothing. An empty one is a variable that is set, or the redirect of a loop or a group. */
+const searches = ['', 'rg', 'du', 'tree']
+/** What changes nothing where it writes into no file. */
+const harmless = [
+  ...[...readers, 'cd', 'echo', 'printf', 'true', 'ls', 'date', 'pwd', 'test', '[', '[[', 'stat'],
+  ...['for', 'case', 'read', 'export', 'exit', 'break', 'continue', 'pushd', 'popd'],
+  // Of PowerShell, whose names Bash does not know
+  ...['set-location', 'push-location', 'pop-location', 'get-location', 'get-content', 'get-childitem', 'get-date', 'test-path'],
+  ...['write-output', 'write-host', 'select-object', 'select-string', 'measure-object', 'out-string', 'out-null', 'if'],
+]
+/** Git's commands that only read, whatever stands behind them. */
+const ofGit = /^(?:log|show|diff|status|grep|blame|rev-parse|rev-list|merge-base|ls-files|ls-tree|ls-remote|cat-file|describe)$/
+
+/** Whether a command changes nothing, so that a limit cuts no work of its own and a push behind it sends nothing new. */
+export function onlyReads(command: Command): boolean {
+  const { program, args } = startedBy(command.words)
+  // One with a limit of its own, or another starter, is left as it is.
+  const first = command.words.find((word) => !isAssignment.test(word)) ?? ''
+  if (!first.toLowerCase().replace(/\.exe$/, '').endsWith(program)) return false
+  // What a search finds may go into a file: a limit cuts the list, and the model is told so.
+  if (searches.includes(program)) return true
+  if (program === 'find') return !args.some((arg) => /^-(?:exec|execdir|ok|okdir|delete)$/.test(arg))
+  if (writesFile(command) && !(command.isFed && readers.includes(program))) return false
+  switch (program) {
+    case 'sed':
+      return !args.some((arg) => /^-(?:[^-]*i|-in-place)/.test(arg))
+    case 'tail':
+      // One that follows a file waits for what is still to be written, and may do so for hours.
+      return !args.some((arg) => /^-(?:[^-]*[fF]|-follow)/.test(arg))
+    case 'sort':
+      return command.isFed || !args.some((arg) => /^-(?:[^-]*o|-output)/.test(arg))
+    case 'git': {
+      const call = gitCallOf(command, new Map(), false)
+      // With a name behind it, or any other option, `branch` makes one, moves one or deletes one.
+      if (call?.command === 'branch') return call.args.every((arg) => /^(?:-[alrv]+|--(?:all|list|remotes|show-current))$/.test(arg))
+      return ofGit.test(call?.command ?? '')
+    }
+    default:
+      return harmless.includes(program)
+  }
+}
+
+// The reading
+
+/** Where the double quote that opened before `from` closes, past every quote within a `$(...)` or backticks inside it. */
+function quoteEnd(text: string, from: number, escape: string): number {
+  let at = from
+  while (at < text.length && text[at] !== '"') {
+    if (text[at] === escape) at += 2
+    else if (text.startsWith('$(', at)) at = closing(text, at + 2, escape) + 1
+    else if (text[at] === '`' && tickEnd(text, at + 1) < text.length) at = tickEnd(text, at + 1) + 1
+    else at += 1
+  }
+  return Math.min(at, text.length)
+}
+
+/** Where the backtick that opened before `from` closes. */
+function tickEnd(text: string, from: number): number {
+  let at = from
+  while (at < text.length && text[at] !== '`') at += text[at] === '\\' ? 2 : 1
+  return Math.min(at, text.length)
+}
+
+/** Where the bracket that opened before `from` closes, past quotes, comments, brackets and heredocs inside. */
+function closing(text: string, from: number, escape: string): number {
+  let depth = 1
+  for (let at = from; at < text.length; at += 1) {
+    const sign = text[at]
+    if (sign === escape) at += 1
+    else if (sign === "'") at = endOr(text.indexOf("'", at + 1), text)
+    else if (sign === '"') at = quoteEnd(text, at + 1, escape)
+    else if (sign === '#' && /\s/.test(text[at - 1] ?? '')) at = endOr(text.indexOf('\n', at), text)
+    else if (text.startsWith('<<', at)) at = heredocEnd(text, at)
+    else if (sign === '(') depth += 1
+    else if (sign === ')' && (depth -= 1) === 0) return at
+  }
+  return text.length
+}
+
+const endOr = (at: number, text: string): number => (at < 0 ? text.length : at)
+
+/** The last sign of the heredoc that opens at `from`, or of its operator where none is read. */
+function heredocEnd(text: string, from: number): number {
+  const [opening = '<<<', end] = /^<<-?[ \t]*[\\'"]?(\w+)/.exec(text.slice(from, from + 80)) ?? []
+  const last = end === undefined ? null : new RegExp(`\\n\\t*${end}(?=\\r?\\n|\\)|$)`).exec(text.slice(from))
+  if (last !== null) return from + last.index + last[0].length - 1
+  return from + (text.startsWith('<<<', from) ? opening.length : 2) - 1
+}
+
+/**
+ * What PowerShell makes of the letter behind a backtick, by its page `about_Special_Characters`; any other stands for itself.
+ * The null of `` `0 `` is a space here, since a NUL marks what the shell puts in.
  */
 const powerShellSigns: Readonly<Record<string, string>> = {
   ...{ '0': ' ', a: '\x07', b: '\b', e: '\x1b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' },
 }
-const signOf = (letter: string): string => powerShellSigns[letter] ?? letter
-/** A text of PowerShell with `withFilled` applied, with each sign for its backtick and letter. */
-const withSigns = (text: string): string => text.replace(/`\0?([\s\S])/g, (_, letter: string) => signOf(letter))
 
-/** The commands of PowerShell, told apart by what ends one, with no knowledge of its keywords. */
-function readPowerShell(text: string, start: string | null, isWindows: boolean): ShellCommand {
-  const commands: { filled: string[]; isInner: boolean; isParted: boolean }[] = []
-  let [at, depth] = [0, 0]
-  /** The words of the command that is read, as `ShellPart.filled` gives them. */
-  let filled: string[] = []
-  /** The pieces of the word that is read. */
-  let pieces: string[] = []
-  /** What each plain variable is set to, `null` for a value the command works out. */
-  const settings = new Map<string, (string | null)[]>()
-  const take = (pattern: RegExp): RegExpExecArray | null => {
-    pattern.lastIndex = at
-    const match = pattern.exec(text)
-    if (match !== null) at += match[0].length
-    return match
-  }
-  const takeString = (): string | null => {
-    const quoted = take(powerShellString)
-    if (quoted === null) return null
-    const [, single, double = ''] = quoted
-    return (
-      single?.replaceAll("''", "'") ??
-      withFilled(double).replace(/(["`])\0?([\s\S])/g, (_, before: string, letter: string) => (before === '`' ? signOf(letter) : letter))
-    )
-  }
-  const endWord = (): void => {
-    if (pieces.length > 0) filled.push(pieces.join(''))
-    pieces = []
-  }
-  const endCommand = (isParted: boolean): void => {
-    endWord()
-    if (filled.length > 0) commands.push({ filled, isInner: depth > 0, isParted })
-    filled = []
-  }
-  /** Reads one thing and answers whether it could. */
-  const step = (): boolean => {
-    const isStart = pieces.length === 0
-    // A stream sent into another, such as `2>&1`, holds a `&` that ends nothing.
-    if (take(/[^\S\n]+|`\r?\n|<#[\s\S]*?#>/y) !== null || (isStart && take(/#.*|[\d*]?>&\d/y) !== null)) {
-      endWord()
-      return true
-    }
-    // What a variable is set to can be a command.
-    const setting = isStart && filled.length === 0 ? take(/\$(?:(\w+)|[\w:]+)\s*=\s*/y) : null
-    if (setting !== null) {
-      const from = at
-      const value = takeString()?.replaceAll('\0', '') ?? null
-      const isAlone = take(/[^\S\n]*(?=[;\n})#]|$)/y) !== null
-      at = from
-      const name = setting[1]?.toLowerCase()
-      if (name !== undefined) settings.set(name, [...(settings.get(name) ?? []), isAlone ? value : null])
-      return true
-    }
-    const opener = isStart ? take(/@(['"])[^\S\n]*\n/y) : null
-    if (opener !== null) {
-      const [, quote = ''] = opener
-      const end = text.indexOf(`\n${quote}@`, at - 1)
-      if (end < 0) return false
-      const written = text.slice(at, end)
-      pieces.push(quote === '"' ? withSigns(withFilled(written)) : written)
-      at = end + 3
-      return true
-    }
-    const quoted = takeString()
-    if (quoted !== null) {
-      pieces.push(quoted)
-      return true
-    }
-    const variable = take(/\$\{[^{}]*\}/y)
-    const bracket = variable === null ? take(/[$@]?[({]|[)}\n;|&]/y)?.[0] : undefined
-    if (bracket !== undefined) {
-      endCommand(/[({]/.test(bracket))
-      if (/[({]/.test(bracket)) depth += 1
-      if (/[)}]/.test(bracket)) depth -= 1
-      return depth >= 0
-    }
-    const plain = variable ?? take(/`([\s\S])|\$[A-Za-z_]?|[@#`]|<(?!#)|[^\s'"`$@#(){};|&<]+/y)
-    if (plain === null) return false
-    pieces.push(plain[1] === undefined ? withFilled(plain[0]) : signOf(plain[1]))
-    return true
-  }
-  let isWhole = true
-  while (at < text.length && isWhole) isWhole = step()
-  if (isWhole) {
-    endCommand(false)
-    isWhole = depth === 0
-  }
-  /** The one value of a variable, or `null`. */
-  const knownOf = (name = ''): string | null => {
-    const values = settings.get(name.toLowerCase()) ?? []
-    return values.length === 1 ? (values[0] ?? null) : null
-  }
+/** What opens a loop, a choice or a group of Bash's where a command can begin, what closes one, and what stands between. */
+const opens = /^(?:\{|if|while|until|for|case|select)$/
+const closes = /^(?:\}|fi|done|esac)$/
+const joins = /^(?:then|elif|else|do|!|time|coproc|function)$/
+
+interface Group {
+  readonly opener: string
+  /** The folder and `isAround` as they were before it. */
+  readonly folder: string | null
+  readonly isAround: boolean
+  /** The place of its first command among all. */
+  readonly first: number
+}
+
+interface Reading {
+  readonly commands: Command[]
+  readonly variables: Map<string, string[]>
+  isWhole: boolean
+}
+
+/** The text as its shell would take it apart, `start` being the folder it begins in. */
+export function readShell(text: string, isPowerShell: boolean, start: string): Shell {
+  const read: Reading = { commands: [], variables: new Map(), isWhole: true }
+  readInto(read, text, isPowerShell, start, false)
+  return read
+}
+
+/** `isGiven` says whether what the text stands in is handed an input. */
+function readInto(read: Reading, text: string, isPowerShell: boolean, start: string | null, isGiven: boolean): void {
+  const escape = isPowerShell ? '`' : '\\'
+  const { commands, variables } = read
+  const groups: Group[] = []
   let folder = start
-  const parts = commands.map(({ filled: read, isInner, isParted }): ShellPart => {
-    const words = read.map((word) => word.replaceAll('\0', ''))
-    const part = { words, filled: read, isParted, redirects: [], folder, isAfterPipe: false }
-    if (powerShellMove.test(words[0] ?? '')) {
-      const [given = '', ...more] = words.slice(1).filter((word) => !/^-(?:Path|LiteralPath)$/i.test(word))
-      const target = given.replace(
-        /\$(?:(\w+)|\{(\w+)\})/g,
-        (written, plain?: string, braced?: string) => knownOf(plain ?? braced) ?? written,
-      )
-      // `/shop` lies on the drive PowerShell stands on, and a `$`, a pattern and a second word are not worked out.
-      // `cd -` and an option alone, as in `Pop-Location -PassThru`, name no folder.
-      const isPlain = !isInner && more.length === 0 && !/^(?:$|[-+])|[$*?[]/.test(target)
-      folder = isPlain && !(isWindows && /^[\\/]/.test(target)) ? placeOf(target, folder, isWindows) : null
+  let isAround = isGiven
+  let words: string[] = []
+  let redirects: Redirect[] = []
+  let isAfterPipe = false
+  let hasQuotedBacktick = false
+  /** The word that is read, `null` between two. */
+  let word: string | null = null
+  let isQuoted = false
+  /** The operator whose target comes next. */
+  let operator: string | null = null
+  /** Those whose text is still to come, behind the line, in which another command may have begun by then. */
+  let heredocs: { readonly end: string; readonly isOpen: boolean; readonly redirect: { readonly operator: string; target: string } }[] = []
+  /** In PowerShell, the variable that the command sets. */
+  let setting: string | null = null
+  /**
+   * In PowerShell, what the command begins with. A value starts no program, and `text` is one in quotes:
+   * https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing, "Expression mode"
+   */
+  let lead: 'program' | 'value' | 'text' = 'program'
+  /** Whether PowerShell's `&` stands before it, behind which a value names a program. */
+  let isCalled = false
+  /** The first command of the group that just closed, since a redirect behind it feeds all of them. */
+  let closed: number | null = null
+
+  const add = (more: string): void => void (word = `${word ?? ''}${more}`)
+  const soFar = (): string => word ?? ''
+  const wordsSoFar = (): readonly string[] => (word === null ? words : [...words, word])
+  const endOf = (at: number): number => {
+    if (at < 0 || at >= text.length) read.isWhole = false
+    return endOr(at, text)
+  }
+  const inside = (body: string, isFed = false): void => {
+    readInto(read, body, isPowerShell, folder, isFed || isAround || isAfterPipe)
+  }
+  const set = (name: string, value: string): void => void variables.set(name, [...(variables.get(name) ?? []), value])
+  const open = (opener: string): void => {
+    groups.push({ opener, folder, isAround, first: commands.length })
+    isAround ||= isAfterPipe
+  }
+  const close = (): void => {
+    const group = groups.pop()
+    if (group === undefined) return
+    ;({ isAround } = group)
+    closed = group.first
+    if (group.opener === '(') ({ folder } = group)
+  }
+
+  /** What the shell puts in for the sign at a place, marked, with its last sign, or `null` where the sign stands for itself. */
+  const putIn = (within: string, at: number): { readonly text: string; readonly end: number } | null => {
+    if (within[at] === '`' && !isPowerShell) {
+      const end = tickEnd(within, at + 1)
+      if (end === within.length) read.isWhole = false
+      inside(within.slice(at + 1, end).replace(/\\([\\`$])/g, '$1'))
+      return { text: `\0${within.slice(at, end + 1)}`, end }
     }
-    return part
-  })
-  const variables = Object.fromEntries(
-    [...settings].map(([name, values]) => [name, values.filter((value) => value !== null)]),
-  )
-  return { parts, joints: [], variables, hasQuotedBacktick: false, isWhole, unread: [] }
-}
-
-/** A folder, `null` for one the command does not tell, and `undefined` where nothing runs any more. */
-type Folder = string | null | undefined
-
-/** The folder behind a command that succeeded and behind one that failed. */
-interface Outcome {
-  readonly done: Folder
-  readonly failed: Folder
-}
-
-const either = (one: Folder, other: Folder): Folder => {
-  if (one === undefined || one === other) return other
-  return other === undefined ? one : null
-}
-
-/** Where the next command runs: a command is taken to succeed. */
-const behind = ({ done, failed }: Outcome): Folder => (done === undefined ? failed : done)
-
-/** Goes through the nodes in the order they run and writes down the parts, the variables and the folders. */
-class Walk {
-  readonly parts: ShellPart[] = []
-  readonly variables = new Map<string, string[]>()
-  /** The one value of each variable by which a folder can be told, `null` where it is not known. */
-  private readonly known = new Map<string, string | null>()
-  private readonly isWindows: boolean
-
-  constructor(isWindows: boolean) {
-    this.isWindows = isWindows
-  }
-
-  run(node: Node, from: Folder, isFed: boolean): Outcome {
-    switch (node.kind) {
-      case 'command':
-        return this.command(node, from, isFed)
-      case 'list': {
-        let outcome: Outcome = { done: from, failed: from }
-        for (const each of node.nodes) outcome = this.run(each, behind(outcome), isFed)
-        return outcome
-      }
-      case 'pipe':
-        for (const [index, each] of node.nodes.entries()) this.run(each, from, isFed || index > 0)
-        return { done: from, failed: from }
-      case 'chain':
-        return this.chain(node, from, isFed)
-      case 'not': {
-        const { done, failed } = this.run(node.node, from, isFed)
-        return { done: failed, failed: done }
-      }
-      case 'apart':
-        this.run(node.node, from, isFed)
-        return { done: from, failed: from }
-      case 'choice': {
-        let last = from
-        let end: Folder
-        for (const { test, body } of node.clauses) {
-          const tested = test === null ? { done: last, failed: last } : this.run(test, last, isFed)
-          end = either(end, behind(this.run(body, tested.done, isFed)))
-          last = tested.failed
-        }
-        end = either(end, node.otherwise === null ? last : behind(this.run(node.otherwise, last, isFed)))
-        return { done: end, failed: end }
-      }
-      case 'loop': {
-        // From the second round on it starts where the round before ended.
-        const end = behind(this.run(node.body, node.hasMoves ? null : from, isFed))
-        const folder = node.hasMoves ? either(from, end) : from
-        return { done: folder, failed: folder }
-      }
-      case 'function': {
-        this.run(node.body, null, false)
-        const folder = node.hasMoves ? null : from
-        return { done: folder, failed: folder }
-      }
-      case 'fed': {
-        for (const each of node.inner) this.run(each, from, isFed)
-        const outcome = this.run(node.node, from, isFed || node.redirects.some(({ operator }) => /^0?</.test(operator)))
-        this.parts.push({
-          words: [],
-          filled: [],
-          isParted: false,
-          redirects: node.redirects,
-          folder: from ?? null,
-          isAfterPipe: isFed,
-        })
-        return outcome
-      }
+    if (within.startsWith('$(', at)) {
+      const end = closing(within, at + 2, escape)
+      if (end === within.length) read.isWhole = false
+      const first = commands.length
+      const isSum = !isPowerShell && within[at + 2] === '('
+      if (!isSum) inside(within.slice(at + 2, end))
+      const [only, more] = commands.slice(first)
+      const typed = more === undefined && only?.words.join(' ') === 'cat' && only.redirects.length === 1 ? only.redirects[0] : undefined
+      // `$(cat <<'EOF' ...)` prints a text that stands here.
+      return { text: typed?.operator === '<<' ? typed.target.replace(/\n+$/, '') : `\0${within.slice(at, end + 1)}`, end }
     }
+    if (isPowerShell) {
+      // It tells no case apart in a name.
+      const [name] = /^\$(?:\{[^}]*\}|[A-Za-z_][\w:]*)/.exec(within.slice(at, at + 200)) ?? []
+      return name === undefined ? null : { text: `\0${name.toLowerCase()}`, end: at + name.length - 1 }
+    }
+    return within[at] === '$' && /[A-Za-z_{]/.test(within[at + 1] ?? '') ? { text: '\0$', end: at } : null
   }
 
-  private chain(node: Extract<Node, { kind: 'chain' }>, from: Folder, isFed: boolean): Outcome {
-    let { done, failed } = this.run(node.first, from, isFed)
-    for (const { isOr, node: each } of node.rest) {
-      if (isOr) {
-        const right = this.run(each, failed, isFed)
-        // Where the left side changed the folder it is taken to have succeeded, and the right side did not run.
-        if (done === failed || done === undefined) done = either(done, right.done)
-        failed = right.failed
-      } else {
-        const right = this.run(each, done, isFed)
-        done = right.done
-        failed = either(failed, right.failed)
+  /** A text between double quotes, or of an open heredoc, with what the shell puts in marked. */
+  const filled = (body: string): string => {
+    let made = ''
+    for (let at = 0; at < body.length; at += 1) {
+      const sign = body[at] ?? ''
+      if (sign === escape) {
+        at += 1
+        const next = body[at] ?? ''
+        made += isPowerShell ? (powerShellSigns[next] ?? next) : /["\\$`]/.test(next) ? next : next === '\n' ? '' : `\\${next}`
+        continue
       }
+      if (sign === '`') hasQuotedBacktick = true
+      const put = sign === '$' || sign === '`' ? putIn(body, at) : null
+      made += put?.text ?? sign
+      at = put?.end ?? at
     }
-    return { done, failed }
+    return made
   }
 
-  private command(node: Extract<Node, { kind: 'command' }>, from: Folder, isFed: boolean): Outcome {
-    for (const each of node.inner) this.run(each, from, isFed)
-    for (const setting of [...node.settings, ...node.declared]) this.note(setting)
-    if (node.words.length === 0) {
-      for (const setting of node.settings) this.learn(setting)
+  const endWord = (): void => {
+    if (word === null) return
+    const [ended, wasQuoted] = [word, isQuoted]
+    ;[word, isQuoted] = [null, false]
+    if (operator !== null) {
+      if (/^<<-?$/.test(operator)) {
+        const redirect = { operator: '<<', target: '' }
+        heredocs.push({ end: ended, isOpen: !wasQuoted, redirect })
+        redirects.push(redirect)
+      } else redirects.push({ operator, target: ended })
+      if (operator === '<' && words.length === 0 && closed !== null) {
+        for (let at = closed; at < commands.length; at += 1) commands[at] = { ...(commands[at] as Command), isFed: true }
+      }
+      operator = null
+    } else if (words.length > 0 || wasQuoted || isPowerShell) words.push(ended)
+    else if (opens.test(ended)) {
+      open(ended)
+      if (/^(?:for|case|select)$/.test(ended)) words.push('for')
+    } else if (closes.test(ended)) close()
+    else if (!joins.test(ended)) words.push(ended)
+  }
+
+  const endCommand = (isPipe = false, isParted = false): void => {
+    endWord()
+    if (setting !== null) {
+      const isAlone = lead === 'text' && words.length === 1 && !isPipe && !isParted
+      set(setting, isAlone ? (words[0] ?? '') : '\0')
+      setting = null
     }
-    for (const setting of node.declared) this.learn(setting)
-    if (node.words.length + node.redirects.length > 0) {
-      this.parts.push({
-        words: node.words.map(({ text }) => text),
-        filled: node.words.map(filledOf),
-        isParted: false,
-        redirects: node.redirects,
-        folder: from ?? null,
-        isAfterPipe: isFed,
-      })
+    if (isPowerShell && (lead !== 'program' || (!isCalled && /^\d[\d.,]*$/.test(words[0] ?? '')))) words = []
+    const isEmpty = words.length + redirects.length === 0
+    if (!isEmpty) {
+      const command: Command = { words, folder, redirects, isFed: isAround || isAfterPipe, hasQuotedBacktick, isParted }
+      commands.push(command)
+      const { program, args } = startedBy(words)
+      const isDeclared = /^(?:export|declare|typeset|local|readonly)$/.test(program)
+      for (const given of isPowerShell ? [] : words) {
+        const [, name = '', sign = '', value = ''] = isAssignment.exec(given) ?? []
+        if (name !== '') set(name, sign === '=' ? value : '\0')
+        else if (!isDeclared) break
+      }
+      if (/^(?:cd|chdir|sl|pushd|set-location|push-location)$/.test(program)) {
+        const to = args.find((arg) => !/^-./.test(arg)) ?? (program === 'cd' ? '~' : '\0')
+        folder = to === '-' ? null : moveTo(folder, to, variables, isPowerShell)
+      } else if (/^(?:popd|pop-location)$/.test(program)) folder = null
+      if (/^(?:ba|z|da)?sh$/.test(program)) {
+        const at = args.findIndex((arg) => /^-[a-z]*c$/.test(arg))
+        const codes = args.length === 0 ? redirects.flatMap((one) => (one.operator === '<<' ? [one.target] : [])) : at < 0 ? [] : [args[at + 1] ?? '']
+        for (const code of codes) readInto(read, code.replaceAll('\0', ''), false, folder, command.isFed || redirects.some((one) => one.operator === '<'))
+      }
+      if (program === 'eval') inside(args.join(' ').replaceAll('\0', ''))
+      closed = null
     }
-    const name = node.words[0]?.text ?? ''
-    if (name === 'exit' || name === 'return') return { done: undefined, failed: undefined }
-    return { done: this.targetOf(name, node.words.slice(1), from), failed: from }
+    // A line may break behind a pipe, and the name of a function stands before its body.
+    isAfterPipe = isPipe || (isEmpty && isAfterPipe)
+    ;[words, redirects, hasQuotedBacktick] = [[], [], false]
+    ;[lead, isCalled] = ['program', false]
   }
 
-  /** Where the command leads, which for most is where it runs. */
-  private targetOf(name: string, args: readonly Word[], from: Folder): Folder {
-    if (from === undefined || !bashMoves.includes(name)) return from
-    const [operand] = args
-    if (operand === undefined) return name === 'cd' ? '~' : null
-    // A `-`, and a `+1` of `pushd`, name a folder the shell remembers.
-    if (name === 'popd' || args.length > 1 || /^[-+]\d*$/.test(operand.text) || operand.isPattern) return null
-    const value = this.valueOf(operand)
-    if (value === null) return null
-    return placeOf(this.isWindows ? value.replace(/^\/([A-Za-z])(?=\/|$)/, '$1:') : value, from, this.isWindows)
-  }
-
-  /** Writes down the values of a variable for whoever judges the command. */
-  private note({ name, values }: Setting): void {
-    const written = this.variables.get(name) ?? []
-    for (const { isComputed, text } of values ?? []) if (!isComputed) written.push(text)
-    this.variables.set(name, written)
-  }
-
-  private learn({ name, values }: Setting): void {
-    const [value] = values ?? []
-    const isOne = values?.length === 1 && value !== undefined && !value.isPattern && value.elements === null
-    const worth = isOne ? this.valueOf(value) : null
-    // One that is set twice can hold either at a place, since not every command runs.
-    this.known.set(name, this.known.has(name) && this.known.get(name) !== worth ? null : worth)
-  }
-
-  /** A word with the values of its variables put in, or `null` where one is not known. */
-  private valueOf({ text, names, isComputed, isHome }: Word): string | null {
-    if (isComputed || (isHome && !/^~(?:\/|$)/.test(text))) return null
-    // A quoted `~` is a name like any other, which the rest of the path must not hide.
-    let value = !isHome && text.startsWith('~') ? './' : ''
-    let end = 0
-    for (const { at, length, name } of names) {
-      const known = name === null ? null : (this.known.get(name) ?? null)
-      if (known === null) return null
-      value += text.slice(end, at) + known
-      end = at + length
+  /** The texts of the heredocs named in the line that ends at `at`, and the last sign of them. */
+  const takeHeredocs = (at: number): number => {
+    let from = at
+    for (const [index, { end, isOpen, redirect }] of heredocs.entries()) {
+      // The first begins behind this line, and each other one behind the last line of the one before.
+      if (index > 0) from += 1
+      const rest = text.slice(from + 1)
+      const last = new RegExp(`^\\t*${end.replace(/\W/g, '\\$&')}\\r?$`, 'm').exec(rest)
+      const body = rest.slice(0, last?.index)
+      redirect.target = isOpen ? filled(body) : body
+      from += last === null ? rest.length : last.index + last[0].length
     }
-    value += text.slice(end)
-    return value
+    heredocs = []
+    return from
   }
-}
 
-/** The path written in full, seen from a folder, or `null` where it cannot be told. */
-function placeOf(written: string, from: string | null, isWindows: boolean): string | null {
-  let path = isWindows ? written.replaceAll('\\', '/') : written
-  if (isWindows && /^[A-Za-z]:[^/]/.test(path)) return null
-  const full = isWindows ? /^(?:~(?=\/|$)|[A-Za-z]:(?=\/|$)|\/(?=\/[^/])|(?=\/))/ : /^(?:~(?=\/|$)|(?=\/))/
-  if (!full.test(path)) {
-    if (from === null) return null
-    path = `${from}/${path}`
+  for (let at = 0; at < text.length; at += 1) {
+    const sign = text[at] ?? ''
+    const next = text[at + 1] ?? ''
+    const isFirst = isPowerShell && !isCalled && wordsSoFar().length === 0
+    if (sign === escape) {
+      // Behind it the end of a line is none.
+      if (next === '\r') at += 1
+      else if (next !== '\n') {
+        add(isPowerShell ? (powerShellSigns[next] ?? next) : next)
+        isQuoted = true
+      }
+      at += 1
+    } else if (isPowerShell && sign === '@' && /^@['"][^\S\n]*\n/.test(text.slice(at, at + 40))) {
+      const from = text.indexOf('\n', at)
+      const end = endOf(text.indexOf(`\n${next}@`, from))
+      const body = text.slice(from + 1, Math.max(end, from + 1))
+      add(next === '"' ? filled(body) : body)
+      isQuoted = true
+      at = end + 2
+    } else if (sign === "'") {
+      // In Bash a backslash counts in a `$'...'` alone.
+      const [ansi] = !isPowerShell && soFar().endsWith('$') ? (/^'(?:[^'\\]|\\[^])*'/.exec(text.slice(at)) ?? []) : []
+      const end = ansi === undefined ? endOf(text.indexOf("'", at + 1)) : at + ansi.length - 1
+      add(text.slice(at + 1, end))
+      isQuoted = true
+      at = end
+    } else if (sign === '"') {
+      const end = endOf(quoteEnd(text, at + 1, escape))
+      add(filled(text.slice(at + 1, end)))
+      isQuoted = true
+      at = end
+    } else if (sign === '$' || sign === '`') {
+      const put = putIn(text, at)
+      add(put?.text ?? sign)
+      at = put?.end ?? at
+    } else if (sign === '#' && wordsSoFar().length === words.length) {
+      at = endOr(text.indexOf('\n', at), text) - 1
+    } else if (sign === '<' && next === '#' && isPowerShell) {
+      at = endOf(text.indexOf('#>', at)) + 1
+    } else if ((sign === '<' || sign === '>') && next === '(') {
+      const end = endOf(closing(text, at + 2, escape))
+      inside(text.slice(at + 2, end), sign === '>')
+      add(`\0${text.slice(at, end + 1)}`)
+      at = end
+    } else if (sign === '<' || sign === '>') {
+      if (!isQuoted && /^[\d*]$/.test(soFar())) word = null
+      endWord()
+      operator = /^(?:<<<|<<-?|<&|<>|<|>>|>&|>\||>)/.exec(text.slice(at, at + 3))?.[0] ?? sign
+      at += operator.length - 1
+    } else if (sign === '&' && next === '>') {
+      endWord()
+    } else if (sign === '=' && lead === 'value') {
+      const left = wordsSoFar().join(' ')
+      const [, plain = null] = /^(?:\[[^\]]*\])?\0\$([\w:]+|\{[^}]*\})$/.exec(left) ?? []
+      // Behind `+=`, and where several are set at once, the shell works out what each holds.
+      const others = plain === null ? Array.from(left.matchAll(/\0\$([\w:]+)/g), ([, name = '']) => name) : []
+      for (const name of setting === null ? others : [setting, ...others]) set(name, '\0')
+      ;[setting, words, word, lead] = [plain, [], null, 'program']
+    } else if (sign === '\n') {
+      endWord()
+      at = takeHeredocs(at)
+      endCommand()
+    } else if (sign === ';' || sign === '|' || sign === '&') {
+      endCommand(sign === '|' && next !== '|')
+      isCalled = sign === '&' && next !== sign
+      if (next === sign || (sign === '|' && next === '&')) at += 1
+    } else if (sign === '(' && !isPowerShell && isAssignment.exec(soFar())?.[3] === '') {
+      const end = endOf(closing(text, at + 1, escape))
+      add(`\0${text.slice(at, end + 1)}`)
+      at = end
+    } else if (sign === '(' && !isPowerShell && /^\([ \t]*\)/.test(text.slice(at, at + 9))) {
+      // The name of a function. What its body reads is handed to it where it is called.
+      ;[words, word, isAfterPipe] = [[], null, true]
+      at = text.indexOf(')', at)
+    } else if (sign === '(' || (isPowerShell && sign === '{')) {
+      // A method of a value can do anything, as write a file, so it counts as a program.
+      if (/[.:]\w+$/.test(soFar())) lead = 'program'
+      endCommand(false, isPowerShell && wordsSoFar().length > 0)
+      open(sign)
+    } else if (sign === ')' || (isPowerShell && sign === '}')) {
+      endCommand()
+      // Behind the pattern of a choice it closes no group.
+      if (isPowerShell || groups.at(-1)?.opener === '(') close()
+    } else if (/\s/.test(sign)) endWord()
+    else add(sign)
+    if (isFirst && wordsSoFar().length > 0) lead = /^@?['"]/.test(sign + next) ? 'text' : /[$@[!+,-]/.test(sign) ? 'value' : 'program'
   }
-  const root = full.exec(path)?.[0] ?? ''
-  const segments: string[] = []
-  for (const segment of path.slice(root.length).split('/')) {
-    if (segment === '' || segment === '.') continue
-    if (segment !== '..') segments.push(segment)
-    else if (segments.pop() === undefined && root === '~') return null
-  }
-  if (root === '~' && segments.length === 0) return root
-  return `${root.toUpperCase()}/${segments.join('/')}`
+  endWord()
+  endCommand()
+  if (groups.some(({ opener }) => opener === '(')) read.isWhole = false
 }

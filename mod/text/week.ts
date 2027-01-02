@@ -1,0 +1,90 @@
+// What is said of the person's stop for the week.
+import { hasRoomForCheck, type WeekHold } from '../core/week-stop.ts'
+import { raised } from './words.ts'
+
+const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** The day and the time of a moment on this computer's clock, to the nearest minute, with `between` in the middle. */
+export function momentOf(moment: string, between = ' '): string {
+  const at = new Date(Math.round(Date.parse(moment) / 60_000) * 60_000)
+  return `${days[at.getDay()] ?? ''}${between}${at.toTimeString().slice(0, 5)}`
+}
+
+/** In front of each prompt the program submits, which the person sees in the conversation. */
+export const opening = 'Orchestra wrote this for Claude, not the person, who does not need to do anything.'
+
+const onceAnew = (resetsAt: string | null): string =>
+  `once the weekly limit has reset${resetsAt === null ? '' : `, on ${momentOf(resetsAt, ' at ')}`}`
+
+/** For Claude, wherever the person is offered to run to the limit. */
+export const onToLimit =
+  'Where the person says "run to the limit", first call config with "set" as {"usageStopPercent":100} and "forThisWork" as true: it holds for this work alone.'
+
+/** How a work that waits at the stop goes on, in the words the person reads. A phone may cut off what comes behind the first. */
+export const howHeldGoesOn = ({ share, resetsAt }: WeekHold): string =>
+  [
+    `${raised(onceAnew(resetsAt))}, a message of yours lets it go on.`,
+    'If the conversation is closed by then, type /orchestra:start in a new one.',
+    ...(share < 100 ? ['To go on now all the same, say "run to the limit".'] : []),
+  ].join(' ')
+
+/** What the person reads at the stop, and behind it what Claude does on the words it offers them. */
+function message(work: string, hold: WeekHold): string {
+  const { share, stop } = hold
+  const words = `${String(share)} % of your weekly limit is used, and orchestra stops at ${String(stop)} %. So no new agent starts, and what is left of "${work}" waits. ${howHeldGoesOn(hold)}`
+  return [`"${words}"`, ...(share < 100 ? [onToLimit] : [])].join(' ')
+}
+
+/** For Claude. The check needs a commit, and the work that it finds undone waits. */
+const checkFirst = (hold: WeekHold): readonly string[] =>
+  hasRoomForCheck(hold) ? ['Where the work is built to its end, send its check first: that one still goes out.'] : []
+
+export const weekTexts = {
+  /**
+   * For the conversation while its turn runs. Where the reply that brought the figure was the turn's last, it is read in the
+   * next one, which may begin with the person's word or after the reset.
+   */
+  stopBuilding: (work: string, hold: WeekHold): string =>
+    [
+      `Unless the person has just said "run to the limit" or the weekly limit has reset since, commit what stands, end this turn, and tell them, in these words: ${message(work, hold)}`,
+      ...checkFirst(hold),
+    ].join(' '),
+  /** The refusal of an agent, for a conversation that had no message on the stop yet. */
+  held: (work: string, hold: WeekHold): string =>
+    [
+      `The week holds new agents, so this one did not start. Commit what stands, end this turn, and tell the person, in these words: ${message(work, hold)}`,
+      ...checkFirst(hold),
+    ].join(' '),
+  /** The same for one that had it. */
+  stillHeld: (hold: WeekHold): string =>
+    [
+      `The week still holds new agents, so this one did not start: ${String(hold.share)} % is used and the person's stop is ${String(hold.stop)} %. Say so in this reply, and that a message of theirs lets the work go on ${onceAnew(hold.resetsAt)}${hold.share < 100 ? ', or "run to the limit" now' : ''}.`,
+      ...(hold.share < 100 ? [onToLimit] : []),
+      ...checkFirst(hold),
+    ].join(' '),
+
+  /** On the phone of a person who is away, and as they are back. */
+  phone: (work: string, hold: WeekHold): string =>
+    `"${work}" waits: ${hold.share < 100 ? `your weekly stop of ${String(hold.stop)} %` : 'your weekly limit'} is reached. ${howHeldGoesOn(hold)}`,
+}
+
+/** What the person reads of paid use above the weekly limit, which Claude Code calls usage credits, or extra usage. */
+export const creditTexts = {
+  question: (resetsAt: string | null): string =>
+    [
+      'Extra usage. Usage credits, also called extra usage, are switched on for your account. Once your weekly limit is reached, Claude can go on with them, and that is billed on top of your plan.',
+      `An example: the limit is reached at 2 in the morning with much still to do. If orchestra stops there, an agent already at work still finishes, which can cost a little extra, and the rest waits for a message of yours ${onceAnew(resetsAt)}. If it goes on, it works until everything is done or the credits are used up.`,
+      'What should it do at 100 %? Your answer counts for this work alone.',
+    ].join('\n\n'),
+  stop: 'Stop at 100 % (Recommended)',
+  goOn: 'Go on with extra usage',
+
+  // The reply
+  goesOn: 'Once the weekly limit is reached, this work goes on with extra usage, as the person has just chosen.',
+  stops: 'The work stops at 100 %, since the person did not choose to go on with extra usage.',
+  /** Typed in place of an option. `words` stand on one line. */
+  ownWords: (words: string): string =>
+    `The work stops at 100 %. The person answered in their own words: "${words}". If that is a yes to extra usage, have them say "run to the limit" again and choose it.`,
+  away: 'The work stops at 100 %. Extra usage is switched on for your account: once you are back, say "run to the limit" again, and I ask whether to go on with it.',
+  unread: 'I could not read whether extra usage is switched on for your account, so the work stops at 100 %.',
+}

@@ -1,26 +1,58 @@
+// What goes on of a prompt: each step stands by itself, so that one that breaks costs the person nothing else.
+import type { PromptSubmitInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { promptOf } from '../mod/core/prompt.ts'
+import { takePrompt } from '../mod/events/prompt.ts'
+import { awayTexts } from '../mod/text/away.ts'
+import { sessionTexts } from '../mod/text/work.ts'
+import { data, makeCaller, workRecord } from './caller.ts'
+import { standIn } from './engine.ts'
 
-const documentOf = (index: number, source: string, text: string): string =>
-  `<document index="${String(index)}">\n<source>${source}</source>\n<document_content>\n${text}</document_content>\n</document>\n`
+const typed: PromptSubmitInput = { text: 'How far are you?', wait: false, origin: { kind: 'composer' } }
+const since = workRecord().wishAt
 
-test('the prompt gives each part whole, in a document that names it, and then the line that names the order', () => {
-  // More than 20,000 bytes, which stand whole.
-  const goals = `# Our goals\n${'Every agent keeps its tests green.\n'.repeat(600)}`
-  const prompt = promptOf({
-    pages: ['method', 'traps'].map((name) => ({ path: `C:/orchestra/guide/${name}.md`, text: `# ${name}\n` })),
-    goalAdditions: { path: 'C:/shop/.claude/orchestra/goals.md', text: goals },
-    jobPage: { path: 'C:/orchestra/jobs/build.md', text: '# build\n' },
-    order: { path: 'C:/data/shop/briefs/S1-BUILD.md', text: '# order' },
-  })
-  const documents = [
-    documentOf(1, 'C:/orchestra/guide/method.md', '# method\n'),
-    documentOf(2, 'C:/orchestra/guide/traps.md', '# traps\n'),
-    documentOf(3, "C:/shop/.claude/orchestra/goals.md, this project's own goals", goals),
-    documentOf(4, 'C:/orchestra/jobs/build.md', '# build\n'),
-    documentOf(5, 'C:/data/shop/briefs/S1-BUILD.md', '# order\n'),
-  ]
-  expect(prompt).toBe(
-    `<documents>\n${documents.join('')}</documents>\n\nYour order is the file \`C:/data/shop/briefs/S1-BUILD.md\`.`,
-  )
+test('a message of a person who is away ends nothing, and Claude reads beside it that they still are', async () => {
+  const { $, record } = makeCaller({ work: { awaySince: since } })
+  const context = ['of another plugin', awayTexts.forClaude(since)]
+  expect(await takePrompt($, { ...typed, context: ['of another plugin'] })).toEqual({ ...typed, context })
+  expect(record().awaySince).toBe(since)
+})
+
+test('what nobody typed goes on as it came, and so does a prompt to somebody who is there', async () => {
+  const { $ } = makeCaller({ work: { awaySince: since } })
+  const notice: PromptSubmitInput = { ...typed, origin: { kind: 'task-notification' } }
+  expect(await takePrompt($, notice)).toEqual(notice)
+  expect(await takePrompt(makeCaller({ work: {} }).$, typed)).toEqual(typed)
+})
+
+test('where their words cannot be written down, all else of a prompt is still done', async () => {
+  const { $ } = makeCaller({ work: { awaySince: since } })
+  const messages = () => Promise.reject(new Error('planted'))
+  const { context } = await takePrompt(standIn($, { session: { messages } }), typed)
+  expect(context).toEqual([awayTexts.forClaude(since)])
+})
+
+test("a page's answers are none of the person's typed words", async () => {
+  const { $, files } = makeCaller({ work: {} })
+  await takePrompt($, { ...typed, text: 'orchestra answers k3f2 round 1\n1 B' })
+  expect(files.has(`${data}/works/shop/answers.jsonl`)).toBe(false)
+})
+
+test('a start that was pasted counts as typed, though Claude Code runs no command in a paste', async () => {
+  const framed = (text: string) => `\n\n<pasted_content id="1">\n${text}\n</pasted_content id="1">\n`
+  const request = 'Build a till.\n\nWith a receipt.\nIn red.'
+  for (const [text, words] of [
+    [framed(`/orchestra:start ${request}`), request],
+    [`${framed(`/orchestra:start ${request}`)}\nGood night`, `${request}\n\nGood night`],
+    [framed(`They wrote:\n/orchestra:start ${request}`), undefined],
+    [`What does this do?${framed(`/orchestra:start ${request}`)}`, undefined],
+  ] as const) {
+    // Their work went on elsewhere, which is not told beside a start.
+    const { $, state, appended } = makeCaller({ work: { gaveWayTo: 'till' } })
+    const { context } = await takePrompt($, { ...typed, text })
+    const isStart = words !== undefined
+    const saidBefore = state.get('saidBefore') as { words: string }[] | undefined
+    expect([state.get('offered') === true, context !== undefined, appended.length === 0]).toEqual([isStart, isStart, isStart])
+    if (isStart) expect(saidBefore?.[0]?.words).toBe(words)
+    if (isStart) expect(context).toEqual([sessionTexts.startWasPasted(`${$.plugin.root}/skills/start/SKILL.md`)])
+  }
 })

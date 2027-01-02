@@ -14,23 +14,6 @@ type Whole =
 /** `early` are words of the person's own from before the last part: they answer no question about the whole list. */
 type Asked = Whole | { readonly kind: 'early'; readonly words: string }
 
-interface ShortQuestion {
-  /** The question with the whole list in it. */
-  readonly whole: string
-  /** How many entries the list has. */
-  readonly count: number
-  /** The question with so many of the entries in it, which says how the person gets to the others. */
-  readonly short: (shown: number) => string
-}
-
-/** Asks about a list that the person can have as an answer: the question names as many of the entries as fit. */
-export function askShort($: EngineInterface, { whole, count, short }: ShortQuestion, options: string[]): Promise<Whole> {
-  let shown = count
-  let question = whole
-  while (question.length > longest && shown >= 0) question = short(shown--)
-  return ask($, question, options)
-}
-
 interface Listed {
   /** What stands above the list, and below it: each with the line breaks that part it from the list. */
   readonly above: string

@@ -1,4 +1,4 @@
-// Claude Code's sandbox, in which the project's own commands run where the person has turned it on.
+// Claude Code's sandbox, in which the project's own check runs where the person has turned it on.
 import type { EngineInterface } from 'claude-code'
 
 /**

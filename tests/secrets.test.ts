@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { cutPieces, findKeys, findMasked, findSecrets, takeOut } from '../mod/core/secrets.ts'
+import { cutPieces, findKeys, findMasked, takeOut } from '../mod/core/secrets.ts'
 
 // Every key here is made up and put together as the test runs, so that no scanner takes this file for a leak.
 const body = (length: number): string => 'Zq7Rw2Lx9Tb4'.repeat(Math.ceil(length / 12)).slice(0, length)
@@ -8,7 +8,7 @@ const dashes = '-'.repeat(5)
 const line = (edge: 'BEGIN' | 'END', kind = ''): string => `${dashes}${edge} ${kind}PRIVATE KEY${dashes}`
 const signed = [`eyJ${body(20)}`, `eyJ${body(30)}`, body(43)].join('.')
 
-const clean = (text: string): string => takeOut(text, findSecrets(text), '#')
+const clean = (text: string): string => takeOut(text, findKeys(text), '#')
 
 const keys: Readonly<Record<string, string>> = {
   'an API key of Anthropic': ['sk', 'ant', 'api03', `${body(40)}_${body(20)}-${body(31)}AA`].join('-'),
@@ -82,12 +82,23 @@ test('a private key whose first dashes were not marked is taken out whole', () =
   expect(clean(`Use\n${key}\nfor it.`)).toBe('Use\n#\nfor it.')
 })
 
-test('a text made to slow the look down ends within five seconds', () => {
-  const texts = ['_ghs_1_eyJ', 'sk-ant-', 'xoxb-', `AKIA${capitals(16)} `].map((part) => part.repeat(100_000))
-  const start = performance.now()
-  expect(texts.slice(0, 3).flatMap(findSecrets)).toEqual([])
-  findSecrets(texts[3] ?? '')
-  expect(performance.now() - start).toBeLessThan(5000)
+test('the time of the look grows with a text made to slow it down, and not with its square', () => {
+  /** The shortest of several looks, since whatever else the computer does only adds to one. */
+  const timeOf = (text: string): number => {
+    const times = Array.from({ length: 5 }, () => {
+      const start = performance.now()
+      findKeys(text)
+      return performance.now() - start
+    })
+    return Math.min(...times)
+  }
+  const parts = ['_ghs_1_eyJ', 'sk-ant-', 'xoxb-']
+  for (const part of parts) expect(findKeys(part.repeat(2000))).toEqual([])
+  // Ten times the text takes about ten times as long, on a slow computer too, and with a square about a hundred times. What
+  // else the computer does can lengthen one measure, and not each of five.
+  const isSlow = (part: string): boolean => timeOf(part.repeat(20_000)) / timeOf(part.repeat(2000)) > 30
+  const slow = parts.filter((part) => Array.from({ length: 5 }, () => part).every(isSlow))
+  expect(slow).toEqual([])
 })
 
 test('the secret half of a key of AWS is found behind its id, and a commit there is not', () => {
@@ -99,6 +110,9 @@ test('the secret half of a key of AWS is found behind its id, and a commit there
   )
   const commit = 'c00f888a'.repeat(5)
   expect(clean(`${id} went with ${commit}.`)).toBe(`# went with ${commit}.`)
+  // Far behind the id it may be anything.
+  const between = 'and so on '.repeat(20)
+  expect(clean(`${id} ${between}${half}`)).toBe(`# ${between}${half}`)
 })
 
 test('a token of GitLab is found by each of its beginnings', () => {
@@ -202,15 +216,16 @@ test('words on the two lines of a private key stay, and a key in a quotation goe
 
 test('two shapes that overlap give one replacement', () => {
   const text = `${['ya29', signed].join('.')} and ${signed}`
-  expect(findSecrets(text).length).toBe(2)
+  expect(findKeys(text).length).toBe(2)
   expect(clean(text)).toBe('# and #')
   const spans = [
     { start: 4, end: 6 },
     { start: 1, end: 3 },
     { start: 2, end: 4 },
+    { start: 7, end: 10 },
     { start: 8, end: 9 },
   ]
-  expect(takeOut('0123456789', spans, '#')).toBe('0#67#9')
+  expect(takeOut('0123456789', spans, '#')).toBe('0#6#')
 })
 
 test('a long text is cut into pieces that overlap and part no character', () => {

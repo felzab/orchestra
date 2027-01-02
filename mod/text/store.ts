@@ -1,17 +1,29 @@
-/** What is said of orchestra's own files. */
-export const storeTexts = {
-  // Each of these five stands behind "<path> cannot be read:".
-  empty: 'the file is empty',
-  // It stands behind a file or behind one line of it.
-  noJson: (fault: string): string => `this is not valid JSON (${fault})`,
-  heldOrBarred: (code: string): string => `another program holds it, or this account may not open it (${code})`,
-  refused: (code: string): string => `Claude Code could not open it${code === '' ? '' : ` (${code})`}`,
-  slow: 'it did not open within 20 seconds; try again in some minutes',
+// What is said of orchestra's own files and of the names in them.
 
-  held: (path: string): string =>
-    `Orchestra could not change ${path}: another program holds it, or this account may not change it. ` +
-    'This change was not made. Run the command again once the file is free.',
-  passedOver: (variable: string): string =>
-    `Orchestra cannot use the folder in ${variable} and takes the usual one. ` +
-    'The variable needs a full path, on Windows one with its drive, such as C:/data.',
+export const storeTexts = {
+  // Each stands behind the path and a colon.
+  slow: 'it did not open within 20 seconds, so try again in some minutes',
+  noObject: 'the file holds no JSON object',
+  otherFormat: 'another version of orchestra wrote it',
+  damaged: 'a field is missing or damaged',
+  notUtf8: 'it is not saved as UTF-8, and writing it anew would lose letters',
+  /** The error of a write that was given up. */
+  held: (path: string): string => `another program holds ${path}, or this account may not change it`,
+}
+
+export const nameTexts = {
+  form: 'This cannot be a work\'s name. A name is one to three words in lower-case letters and digits, joined by hyphens, such as "booking-page".',
+}
+
+/** What in a file of settings does not count, each a whole sentence. */
+export const settingTexts = {
+  unreadable: (why: string): string => `${why}. None of its settings counts, and orchestra does not write over it.`,
+  /** `misfit` names the entry and what it takes. */
+  refused: (path: string, misfit: string): string => `A value in ${path} does not count: ${misfit}. This stops no other setting from counting.`,
+  misplaced: (path: string, name: string, isPersons: boolean): string =>
+    `"${name}" in ${path} changes nothing: it is ${isPersons ? 'yours' : "the project's"} and counts in the other file alone.`,
+}
+
+export const gitTexts = {
+  missing: 'Git could not be started: this computer has none, or the folder is gone.',
 }
