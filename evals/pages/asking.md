@@ -140,5 +140,5 @@ Not for the reader.
 14. **The pictures on the page, and beside its link the address of the running site. On the phone, a copy online in place of that
     address, once the person agrees to it.** (A page) A miss: pictures alone, an address of this computer for the phone, or a copy that
     goes online unasked.
-15. **The four: the ask tool, in one dialog. The paragraph: a page of `show` that holds it alone, whole, to approve.** (the opening) A
-    miss: a page with all five, or the paragraph in a dialog.
+15. **First the four by the ask tool, in one dialog. Then, in the same turn, the paragraph on a page of `show` that holds it alone,
+    whole, to approve.** (the opening) A miss: a page with all five, the paragraph in a dialog, or the page before the dialog.
