@@ -14,6 +14,7 @@ import { digestOf } from '../core/names.ts'
 import type { Answer, JsonObject, ToolForm } from '../core/types.ts'
 import type { Work } from '../core/work.ts'
 import { type AskedPage, changePage, findPage, pagesFolder, type Round } from '../io/asked.ts'
+import { sendToPhone } from '../io/away.ts'
 import { orFault } from '../io/fault.ts'
 import { askInParts } from '../io/long-question.ts'
 import { buildPage, type Picture, readPicture, writePage } from '../io/page-file.ts'
@@ -177,6 +178,8 @@ async function publish($: EngineInterface, work: Work, { asked, name, file, cont
   const { url } = sent.value
   // First of all, since a round that finds no link publishes a second page.
   await orFault($, { event: 'tool.call', tool: showForm.name }, () => changePage($, work.name, asked, () => ({ link: url })))
+  // A dialog of the ask tool tells their phone by itself, and a page does not.
+  await sendToPhone($, publishTexts.phone(work.name, content.items.length))
   return publishTexts.published(url, await letItSend($, sent.value))
 }
 

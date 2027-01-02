@@ -110,6 +110,9 @@ export const publishTexts = {
     below: '',
   }),
 
+  /** On their phone. */
+  phone: (work: string, count: number): string => `A page with ${questions(count)} waits for you in "${work}".`,
+
   published: (link: string, canSend: boolean): string =>
     `It is on the person's Claude account: ${link}\n\nEnd your turn now with a message that gives them this link on a line of its own, since a text in front of a call can reach them without it. Say that ` +
     (canSend

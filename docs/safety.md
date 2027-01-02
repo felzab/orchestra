@@ -20,7 +20,7 @@ Orchestra has no server and collects nothing. It speaks only with services you u
   work begins it fetches the newest state, and may ask by `gh`, GitHub's own program, whether an earlier part of it was
   merged. Once a work is merged, Claude deletes its branch there too.
 - **Claude Code:** orchestra asks which plan you have and how much of your limit is used. It can have Claude Code send a
-  message to your phone, such as when a question waits for you while you are away.
+  message to your phone, such as when a page of questions is ready, or when nothing goes on while you are away.
 - **Your Claude account,** only if you [allow it](configuration.md#the-settings): a page with questions to you, with its
   pictures, is published there, on Anthropic's servers. Your answers and notes are saved with it, also while you still fill
   them in. Nobody else can open the page unless you share it, and nobody you share it with sees your answers. All of it stays

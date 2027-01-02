@@ -63,6 +63,8 @@ function desk({ work = {}, publishPages = 'always', files = {}, answers = [], ca
   const documents: Record<string, JsonObject> = {}
   /** What was done, in its order. */
   const done: string[] = []
+  /** What was sent to the person's phone. */
+  const phone: unknown[] = []
   const left = [...answers]
   const sayOf = (link: string, { version, title, read, capabilities }: Page) => ({
     url: link,
@@ -105,6 +107,10 @@ function desk({ work = {}, publishPages = 'always', files = {}, answers = [], ca
   const $ = standIn(
     standIn(engine.$, {
       tool: {
+        call: ({ tool, message }: { readonly tool: string; readonly message: string }) => {
+          phone.push([tool, message])
+          return Promise.resolve({ result: { pushSent: true } })
+        },
         check: ({ tool }: { readonly tool: string }) => {
           if (!tool.startsWith('mcp__claude-artifacts__')) return Promise.resolve({ decision: 'allow' })
           if (tool === `mcp__claude-artifacts__${state.denied}`) return Promise.resolve({ decision: 'deny' })
@@ -141,7 +147,7 @@ function desk({ work = {}, publishPages = 'always', files = {}, answers = [], ca
     const [page] = Object.values(account)
     return JSON.parse(page?.file.slice(head.length, -foot.length) ?? '') as { readonly items: readonly { readonly question: string; readonly was: unknown }[] }
   }
-  return { ...engine, $, account, state, documents, done, ask, pages, onPage }
+  return { ...engine, $, account, state, documents, done, phone, ask, pages, onPage }
 }
 
 const picture = { file: '/shop/a.png', text: 'The header, wide.' }
@@ -267,6 +273,7 @@ test('one call puts the page on the account, lets its button send and gives the 
   const [link = ''] = Object.keys(one.account)
   expect(one.done).toEqual(['publish_files', 'declare_capabilities'])
   expect(text).toContain(texts.published(link, true))
+  expect(one.phone).toEqual([['PushNotification', texts.phone('shop', 1)]])
   const { file, title, capabilities } = one.account[link] ?? {}
   expect([file?.startsWith(head), title]).toEqual([true, 'The header'])
   // Nobody but the person reads what they answered, also where they share the page.
