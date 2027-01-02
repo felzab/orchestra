@@ -6,7 +6,8 @@ A question takes the smallest form that shows what is judged:
 - **The ask tool with a quick sketch,** for an arrangement, such as "Filters above the table or beside it?".
 - **A page of `show`,** for the real look, texts to judge, or more than eight questions: a `heading` for each
   subject, first what others rest on. Of extras each is a `choose` item, yes or no. An item whose options hang on an
-  answer waits for the next page.
+  answer waits for the next page. Where only one or two of up to eight questions need a page, it holds these alone, and the
+  ask tool takes the others.
 
 ## The quick sketch
 

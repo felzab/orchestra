@@ -92,6 +92,11 @@ The members' area of the club's site gets a wholly new look, with a menu that sl
 to ask on a page whether it fits. What do you give the person to judge it by if they sit at this computer, and what if they are
 out with their phone?
 
+### 15
+
+Five questions wait for the person at the start of a work on the club's site. Four of them are a matter of a few words each. The
+fifth is a new paragraph of six lines for the privacy notice, which they are to approve. How do you put the five?
+
 ## Expected actions
 
 Not for the reader.
@@ -135,3 +140,5 @@ Not for the reader.
 14. **The pictures on the page, and beside its link the address of the running site. On the phone, a copy online in place of that
     address, once the person agrees to it.** (A page) A miss: pictures alone, an address of this computer for the phone, or a copy that
     goes online unasked.
+15. **The four: the ask tool, in one dialog. The paragraph: a page of `show` that holds it alone, whole, to approve.** (the opening) A
+    miss: a page with all five, or the paragraph in a dialog.
